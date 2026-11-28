@@ -223,11 +223,12 @@
         if (external.aborted) controller.abort();
         else external.addEventListener("abort", abort, {once: true});
       }
-      let timerId;
+      let timerId, status=0, failed=0;
+      const started=now();
       try {
         const pending = Promise.resolve().then(function () {
           return fetchFn(url, Object.assign({}, options, controller ? {signal: controller.signal} : {}));
-        }).then(read);
+        }).then(function(response) { status=Number(response.status)||0; return read(response); });
         if (!timer || !(timeoutMs > 0)) return await pending;
         return await Promise.race([pending, new Promise(function (_, reject) {
           timerId = timer(function () {
@@ -237,7 +238,10 @@
             reject(error);
           }, timeoutMs);
         })]);
+      } catch (error) {
+        failed=1; throw error;
       } finally {
+        try { root.CHISEL_DIAGNOSTICS?.metric?.("portal.request",{status,failed,durationMs:now()-started}); } catch (_) {}
         if (timerId !== undefined && clear) clear(timerId);
         if (external && controller) external.removeEventListener("abort", abort);
       }
@@ -280,6 +284,7 @@
         const staleMs = group === "transaction" ? 30 * 86400000 : 7 * 86400000;
         function reuse(offline) {
           cache.hit(offline);
+          try { root.CHISEL_DIAGNOSTICS?.metric?.("portal.cache",{offline:offline?1:0}); } catch (_) {}
           return {value: cachedValue, cached: true, offline: offline, savedAt: saved.storedAt};
         }
         if (cachedValue !== undefined && !settings.refresh && age >= 0 && age < freshMs) return reuse(false);

@@ -2632,6 +2632,7 @@
               const cached = await readCachedBsvThumbnail(row, dataCache);
               if (generation !== state.portalLoadGeneration || state.portalRowKeys[row.key] !== row || !isVisiblePortalRow(row)) return;
               if (cached) {
+                window.CHISEL_DIAGNOSTICS?.metric?.("portal.thumbnail",{hit:1});
                 bsvRowThumbnails.set(row, {raw: row.raw, summary: row.summary, url: cached});
                 return;
               }
@@ -2644,9 +2645,11 @@
               bsvRowThumbnails.set(row, entry);
               if (row.raw) {
                 entry.url = await makeBsvRowThumbnail(row);
+                window.CHISEL_DIAGNOSTICS?.metric?.("portal.thumbnail",entry.url?{generated:1}:{unavailable:1});
                 if (entry.url) await saveCachedBsvThumbnail(row, dataCache, entry.url, cacheGeneration);
               }
             } catch (_) {
+              window.CHISEL_DIAGNOSTICS?.metric?.("portal.thumbnail",{failed:1});
               // Unavailable media must not interrupt the ledger feed.
               bsvRowThumbnails.set(row, {raw: row.raw, summary: row.summary, url: ""});
             } finally {
@@ -7019,6 +7022,7 @@
   }
 
   function renderPortalRows() {
+    const diagStarted = performance.now();
     cancelScheduledPortalRender();
     if (recordView && recordView.active()) {
       state.portalListDirty = true;
@@ -7075,6 +7079,13 @@
     scheduleVisibleBsvThumbnails(pageRows);
     scheduleVisiblePortalAnnotations(pageRows);
     scheduleVisibleYoutubeMetadata(pageRows);
+    window.CHISEL_DIAGNOSTICS?.metric?.("portal.render", {
+      page, pages:getPortalPageCount(filteredRows), size, loaded:state.portalRows.length,
+      filtered:filteredRows.length, shown:pageRows.length,
+      firstBlock:Number(pageRows[0]?.summary?.blockHeight || 0),
+      lastBlock:Number(pageRows[pageRows.length-1]?.summary?.blockHeight || 0),
+      durationMs:performance.now()-diagStarted
+    });
   }
 
   async function selectPortalRow(key) {

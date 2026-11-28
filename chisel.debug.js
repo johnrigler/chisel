@@ -38,6 +38,48 @@
       sessionStorage.setItem(KEY,json);
     } catch (_) {}
   }
+  // Portal telemetry is intentionally restricted to fixed event names and numbers.
+  // No URLs, transaction IDs, search terms, payloads, or signing data enter this path.
+  const metricFields = Object.freeze({
+    "portal.render":["page","pages","size","loaded","filtered","shown","firstBlock","lastBlock","durationMs"],
+    "portal.request":["status","durationMs","failed"],
+    "portal.cache":["offline"],
+    "portal.thumbnail":["hit","generated","unavailable","failed"]
+  });
+  let saveTimer = null, panelTimer = null;
+  function scheduleSave() {
+    if (saveTimer !== null) return;
+    saveTimer = setTimeout(function () { saveTimer = null; save(); }, 500);
+  }
+  function refreshPanel() {
+    if (panelTimer !== null) return;
+    panelTimer = setTimeout(function () {
+      panelTimer = null;
+      const panel = document.getElementById("portalDiagnosticTrace");
+      if (!panel || !panel.open) return;
+      const rows = events.filter(e => Object.prototype.hasOwnProperty.call(metricFields,e.type));
+      const errors = events.filter(e => e.level === "error").length;
+      const warnings = events.filter(e => e.level === "warn").length;
+      panel.querySelector("pre").textContent = events.length + " events · " + errors + " errors · " + warnings + " warnings\n" +
+        rows.slice(-30).map(e => e.at.slice(11,19) + " " + e.type + " " + e.detail).join("\n");
+    }, 250);
+  }
+  function metric(type, values) {
+    try {
+      if (!Object.prototype.hasOwnProperty.call(metricFields,type)) return;
+      const metrics = {};
+      for (const field of metricFields[type]) {
+        const value = values && values[field];
+        if (typeof value === "number" && Number.isFinite(value) && value >= 0) metrics[field] = Math.round(value);
+      }
+      const detail = Object.entries(metrics).map(([key,value]) => key+"="+value).join(" ");
+      const level = metrics.failed ? "warn" : "info";
+      const entry = {at:new Date().toISOString(),type,detail,level,metrics};
+      events.push(entry); if (events.length > MAX) events.shift();
+      scheduleSave(); refreshPanel();
+    } catch (_) { /* Diagnostics must not interrupt portal operations. */ }
+  }
+  window.addEventListener("pagehide", save);
   function record(type, detail, context) {
     const entry={at:new Date().toISOString(),type:clean(type),detail:clean(detail)};
     const info=context || {};
@@ -50,7 +92,7 @@
     if (Number.isFinite(info.durationMs)) entry.durationMs=Math.max(0,Math.round(info.durationMs));
     if (info.error) entry.error=errorInfo(info.error);
     events.push(entry); if(events.length>MAX) events.shift();
-    save();
+    scheduleSave(); refreshPanel();
     return entry;
   }
   function recordError(type, error, context) {
@@ -116,6 +158,7 @@
   }
   function download() {
     record("diagnostics","User exported debug JSON");
+    save();
     const data=JSON.stringify(snapshot(),null,2);
     const url=URL.createObjectURL(new Blob([data],{type:"application/json"}));
     const a=document.createElement("a");
@@ -123,7 +166,7 @@
     document.body.appendChild(a);a.click();a.remove();
     setTimeout(()=>URL.revokeObjectURL(url),30000);
   }
-  window.CHISEL_DIAGNOSTICS={record:record,error:recordError,clean:clean,endpoint:endpoint,snapshot:snapshot,download:download,clear:function(){events=[];try{sessionStorage.removeItem(KEY)}catch(_){};try{if(window.CHISEL_SHARE_DIAGNOSTICS&&typeof window.CHISEL_SHARE_DIAGNOSTICS.clear==="function")window.CHISEL_SHARE_DIAGNOSTICS.clear()}catch(_){}}};
+  window.CHISEL_DIAGNOSTICS={record:record,metric:metric,error:recordError,clean:clean,endpoint:endpoint,snapshot:snapshot,download:download,clear:function(){events=[];try{sessionStorage.removeItem(KEY)}catch(_){};try{if(window.CHISEL_SHARE_DIAGNOSTICS&&typeof window.CHISEL_SHARE_DIAGNOSTICS.clear==="function")window.CHISEL_SHARE_DIAGNOSTICS.clear()}catch(_){}}};
   window.addEventListener("error",function(e){
     const target=e.target, tag=String(target && target.tagName || "").toUpperCase();
     // Resource error events have no runtime message, filename or stack.
@@ -142,6 +185,8 @@
   },true);
   window.addEventListener("unhandledrejection",function(e){recordError("javascript.rejection",e.reason || "promise rejected");});
   document.addEventListener("DOMContentLoaded",function(){
+    const panel=document.getElementById("portalDiagnosticTrace");
+    if(panel) panel.addEventListener("toggle",refreshPanel);
     const button=document.getElementById("downloadDebugJson");
     if(button) button.addEventListener("click",download);
     const clear=document.getElementById("clearDebugJson");
