@@ -3487,6 +3487,45 @@
     return report;
   }
 
+  async function loadCustodianFeed(opts) {
+    const target=$("#portalCustodianStatus");
+    const feeds=normalizePathList(configValue("staticDiscoveryManifestPaths",null),[]);
+    const scan=feeds.find(url=>/^https?:/i.test(url)&&/\/bsv\/manifest\.json$/i.test(url));
+    if(!scan)return null;
+    const base=new URL("custodian/",scan).href;
+    const generation=state.portalLoadGeneration;
+    try{
+      const loaded=await staticTransport.loadManifest(new URL("manifest.json",base).href,{refresh:!!(opts&&opts.refresh)});
+      if(generation!==state.portalLoadGeneration)return null;
+      const rows=normalizeStaticDatasetRows(loaded.index,{baseUrl:loaded.baseUrl,sourceLabel:"BSV Custodian",sourceBadge:"custodian"});
+      const result=mergeStaticRows(rows,{silent:true});
+      if(target){
+        target.textContent="Loaded "+rows.length.toLocaleString()+" chronological records; checking audit status…";
+        try{
+          const status=await staticTransport.request(new URL("status.json",base).href,{cache:"no-cache"},async response=>{
+            if(!response.ok)throw Error("HTTP "+response.status);return response.json();
+          },10000);
+          if(generation!==state.portalLoadGeneration)return result;
+          if(status.kind!=="bsv-custodian"||status.version!==1)throw Error("Unexpected audit format");
+          const n=v=>Number.isFinite(v)?v.toLocaleString():"unknown";
+          const stamp=Date.parse(status.generatedAt);
+          target.textContent=[
+            "Last successful audit: "+String(status.generatedAt||"unknown")+(Number.isFinite(stamp)&&Date.now()-stamp>3600000?" (stale)":""),
+            "Scanned: "+n(status.scanned)+" · selected: "+n(status.selected),
+            "Dated: "+n(status.dated)+" · undated: "+n(status.undated)+" · curator entries: "+n(status.classified),
+            "Incomplete payloads: "+n(status.incomplete_payloads)+" · duplicate selected IDs: "+n(status.duplicate_selected_txids),
+            "Newest selected block: "+n(status.newest_selected_block)+" · published: "+n(status.catalog_records),
+            "Archive sample: "+n(status.archive_files_verified)+" checked · "+n(status.archive_files_invalid_in_sample)+" invalid · "+n(status.archive_files_missing_in_examined_rows)+" missing among examined candidates"
+          ].join("\n");
+        }catch(error){target.textContent="Chronological catalog loaded; audit status unavailable: "+(error.message||String(error));}
+      }
+      return Object.assign({source:"BSV Custodian",records:rows.length},result);
+    }catch(error){
+      if(target&&generation===state.portalLoadGeneration)target.textContent="Custodian not available. Run the publisher on the data host; existing feeds are unaffected.";
+      return null;
+    }
+  }
+
   async function loadConfiguredStaticDatasets(opts) {
     const reports = [];
     const httpLoad = loadStaticHttpSources(opts);
@@ -3516,6 +3555,8 @@
       catch (error) { reports.push({source: manifest, error: error.message || String(error)}); }
     }
     reports.push.apply(reports, http.reports);
+    const custodian=await loadCustodianFeed(opts);
+    if(custodian)reports.push(custodian);
     requestPortalRender();
     setText("#portalThunderwordRaw", pretty({ staticDatasets: reports }));
     if (!(opts && opts.quiet)) {
@@ -3834,6 +3875,7 @@
     const summary = row.summary || {};
     const exact = Number(summary.blockTime || row.blockTime || extractBlockTime(row.raw) || 0) || 0;
     if (exact) return exact;
+    if (/^(?:bsv|bsvTestnet)$/.test(canonicalCoinForRow(row))) return 0;
     const estimated = estimateUtxoBlockTime(canonicalCoinForRow(row), summary.blockHeight || extractBlockHeight(row.raw));
     return Number(row.receivedTime || estimated || row.modified || (row.publication && row.publication.submittedAt / 1000) || 0) || 0;
   }
@@ -3841,7 +3883,7 @@
   function formatRowTime(row) {
     if (row.draftRecord) return "draft";
     const t = rowTime(row);
-    if (!t) return "unknown";
+    if (!t) return /^(?:bsv|bsvTestnet)$/.test(canonicalCoinForRow(row)) && row.summary && row.summary.blockHeight ? "Block " + row.summary.blockHeight + " · date unknown" : "unknown";
     const d = new Date(t * 1000);
     if (Number.isNaN(d.getTime())) return "unknown";
     return d.toISOString().slice(0, 16).replace("T", " ");
@@ -4004,6 +4046,19 @@
     const rows = state.portalRows.filter(portalRowIsVisible);
     const ids = skulkerFinds.get(getPortalSearchText());
     if (ids) rows.sort(function (a, b) { return ids.indexOf(a.txid) - ids.indexOf(b.txid); });
+    else if (rows.length && rows.every(row => sourceIdForRow(row) === "bsv")) {
+      // A blockchain position is authoritative even when the date is missing.
+      // Undated filename-only discoveries cannot displace positioned records.
+      rows.sort(function(a,b) {
+        const as=a.summary||{}, bs=b.summary||{};
+        const ah=Number(as.blockHeight)||0,bh=Number(bs.blockHeight)||0;
+        if(ah!==bh)return bh-ah;
+        const ai=as.transactionIndex==null?-1:Number(as.transactionIndex);
+        const bi=bs.transactionIndex==null?-1:Number(bs.transactionIndex);
+        if(ah&&ai!==bi)return (Number.isFinite(bi)?bi:-1)-(Number.isFinite(ai)?ai:-1);
+        return rowTime(b)-rowTime(a)||String(b.txid||"").localeCompare(String(a.txid||""));
+      });
+    }
     return rows;
   }
 
