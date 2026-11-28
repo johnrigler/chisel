@@ -1278,6 +1278,11 @@
       treechat.warningCode?"source returned "+treechat.warningCode:""].filter(Boolean).join(" · ");
     const encrypted=encryptedBsvFilesForRow(row);
     if (encrypted.length) return encrypted.map(window.CHISEL_BSV_MEDIA.encryptedLabel).join("\n");
+    if(row && /^(?:bsv|bsvTestnet)$/.test(canonicalCoinForRow(row)) && window.CHISEL_BSV_MEDIA){
+      const files=row.raw?window.CHISEL_BSV_MEDIA.files(row.raw):safeArray(row.summary&&row.summary.files);
+      const binary=files.filter(f=>f.protocol==="B"&&!/^text\//.test(f.mime));
+      if(binary.length)return binary.map(f=>["Bitcoin B",f.name||f.mime,f.bytes.toLocaleString()+" bytes",f.containerFragment?"Ogg stream fragment":"",f.complete?"":"incomplete payload"].filter(Boolean).join(" · ")).join("\n");
+    }
     const outputs = extractOutputs(row && row.raw).filter(function (output) { return output.opReturnPayload; });
     if (outputs.length) {
       const structured = new Map(portalStructuredPayloadsForRow(row).map(function (payload) { return [payload.output, payload]; }));
@@ -4250,77 +4255,67 @@
   }
 
   function bindPortalPageSwipe() {
-    const host = $("#portalListView");
-    const list = $("#portalTransactionList");
+    const host = $("#portalListView"), list = $("#portalTransactionList");
     if (!host || !list) return;
     let swipe = null;
     const edgeTolerance = 3;
-
     function active() {
       return document.body.dataset.mode === "portal" && !host.hidden && !(recordView && recordView.active());
     }
-    function atBottom(node) {
-      return node && node.clientHeight > 0 && node.scrollTop + node.clientHeight >= node.scrollHeight - edgeTolerance;
+    function atEdge(node, direction) {
+      return node && node.clientHeight > 0 && (direction < 0 ? node.scrollTop <= edgeTolerance :
+        node.scrollTop + node.clientHeight >= node.scrollHeight - edgeTolerance);
     }
     function scrollable(node) {
       return node.scrollHeight > node.clientHeight + edgeTolerance && /^(auto|scroll)$/.test(window.getComputedStyle(node).overflowY);
     }
-    function bottomScroller(target) {
-      // Expanded JSON and other nested readers keep their own scrolling.
-      for (let node = target; node && node !== document.body && node !== document.documentElement; node = node.parentElement) {
-        if (scrollable(node)) return node === list && atBottom(list) ? list : null;
+    function edgeScroller(target,direction) {
+      for (let node=target;node&&node!==document.body&&node!==document.documentElement;node=node.parentElement) {
+        if(scrollable(node)) return node===list&&atEdge(list,direction)?list:null;
       }
-      if (scrollable(list) && !atBottom(list)) return null;
-      const page = document.scrollingElement || document.documentElement;
-      const controls = $("#portalPageControls");
-      const viewportHeight = window.innerHeight || document.documentElement.clientHeight;
-      // On phones the rows scroll with the document. The page controls mark
-      // the end of the results, before the optional storage/settings drawers.
-      const end = controls && controls.getBoundingClientRect().bottom;
-      const resultsEnd = controls && (list.contains(target) || controls.contains(target)) && end > 0 && end <= viewportHeight + edgeTolerance;
-      return atBottom(page) || resultsEnd ? page : null;
+      if(scrollable(list)&&!atEdge(list,direction))return null;
+      const page=document.scrollingElement||document.documentElement, controls=$("#portalPageControls");
+      const viewportHeight=window.innerHeight||document.documentElement.clientHeight;
+      if(direction<0){
+        const top=list.getBoundingClientRect().top;
+        return atEdge(page,direction)||(list.contains(target)&&top>=-edgeTolerance&&top<viewportHeight)?page:null;
+      }
+      const end=controls&&controls.getBoundingClientRect().bottom;
+      const resultsEnd=controls&&(list.contains(target)||controls.contains(target))&&end>0&&end<=viewportHeight+edgeTolerance;
+      return atEdge(page,direction)||resultsEnd?page:null;
     }
-    function canAdvance() {
-      return active() && state.portalPage < getPortalPageCount();
-    }
-
-    host.addEventListener("touchstart", function (event) {
-      swipe = null;
-      if (event.touches.length !== 1 || !canAdvance()) return;
-      const target = event.target;
-      if (target.closest("input,select,textarea,video,audio,iframe,canvas,[contenteditable]:not([contenteditable='false']),[role='slider']")) return;
-      const scroller = bottomScroller(target);
-      if (!scroller) return;
-      const touch = event.touches[0];
-      swipe = {id: touch.identifier, x: touch.clientX, y: touch.clientY, scroller: scroller,
-        context: visibleDateLookupContextToken()};
-    }, {passive: true});
-    host.addEventListener("touchmove", function (event) {
-      if (!swipe) return;
-      if (event.touches.length !== 1 || event.touches[0].identifier !== swipe.id) { swipe = null; return; }
-      const touch = event.touches[0];
-      const dx = Math.abs(touch.clientX - swipe.x);
-      const dy = swipe.y - touch.clientY;
-      if (dx > 16 && dx > Math.abs(dy)) { swipe = null; return; }
-      // Suppress the native overscroll only for an upward gesture that began
-      // at the boundary; ordinary scrolling and pinch zoom remain native.
-      if (dy > 10 && dy > dx * 1.5 && event.cancelable) event.preventDefault();
-    }, {passive: false});
-    host.addEventListener("touchend", function (event) {
-      const gesture = swipe;
-      swipe = null;
-      if (!gesture || event.touches.length) return;
-      const touch = Array.from(event.changedTouches).find(function (item) { return item.identifier === gesture.id; });
-      if (!touch) return;
-      const dy = gesture.y - touch.clientY;
-      const dx = Math.abs(touch.clientX - gesture.x);
-      if (dy < 64 || dy <= dx * 1.5 || !canAdvance() || gesture.context !== visibleDateLookupContextToken()) return;
-      if (bottomScroller(event.target) !== gesture.scroller) return;
-      if (event.cancelable) event.preventDefault();
-      setPortalPage(state.portalPage + 1);
-      list.scrollIntoView({block: "start", behavior: "instant"});
-    }, {passive: false});
-    host.addEventListener("touchcancel", function () { swipe = null; }, {passive: true});
+    function canMove(direction) {return active()&&(direction<0?state.portalPage>1:state.portalPage<getPortalPageCount());}
+    host.addEventListener("touchstart",function(event){
+      swipe=null;if(event.touches.length!==1||!active())return;
+      const target=event.target;
+      if(target.closest("input,select,textarea,video,audio,iframe,canvas,[contenteditable]:not([contenteditable='false']),[role='slider']"))return;
+      const top=canMove(-1)?edgeScroller(target,-1):null,bottom=canMove(1)?edgeScroller(target,1):null;
+      if(!top&&!bottom)return;
+      const touch=event.touches[0];
+      swipe={id:touch.identifier,x:touch.clientX,y:touch.clientY,top,bottom,page:state.portalPage,context:visibleDateLookupContextToken()};
+    },{passive:true});
+    host.addEventListener("touchmove",function(event){
+      if(!swipe)return;
+      if(event.touches.length!==1||event.touches[0].identifier!==swipe.id){swipe=null;return;}
+      const touch=event.touches[0],dx=Math.abs(touch.clientX-swipe.x),dy=swipe.y-touch.clientY;
+      if(dx>16&&dx>Math.abs(dy)){swipe=null;return;}
+      if(Math.abs(dy)>10&&Math.abs(dy)>dx*1.5&&((dy>0&&swipe.bottom)||(dy<0&&swipe.top))&&event.cancelable)event.preventDefault();
+    },{passive:false});
+    host.addEventListener("touchend",function(event){
+      const gesture=swipe;swipe=null;if(!gesture||event.touches.length)return;
+      const touch=Array.from(event.changedTouches).find(item=>item.identifier===gesture.id);if(!touch)return;
+      const dy=gesture.y-touch.clientY,dx=Math.abs(touch.clientX-gesture.x),direction=dy>0?1:-1;
+      const scroller=direction>0?gesture.bottom:gesture.top;
+      if(!scroller||Math.abs(dy)<64||Math.abs(dy)<=dx*1.5||!canMove(direction)||gesture.page!==state.portalPage||gesture.context!==visibleDateLookupContextToken())return;
+      if(edgeScroller(event.target,direction)!==scroller)return;
+      if(event.cancelable)event.preventDefault();
+      setPortalPage(state.portalPage+direction);
+      if(direction<0){
+        if(scrollable(list)){list.scrollTop=list.scrollHeight;list.scrollIntoView({block:"start",behavior:"instant"});}
+        else {const controls=$("#portalPageControls");(controls||list).scrollIntoView({block:"end",behavior:"instant"});}
+      }else list.scrollIntoView({block:"start",behavior:"instant"});
+    },{passive:false});
+    host.addEventListener("touchcancel",function(){swipe=null;},{passive:true});
   }
 
   function resetPortalRowsForNewLoad() {
@@ -4463,7 +4458,9 @@
     controls.querySelector(".portalPreviousPage").disabled = page <= 1;
     controls.querySelector(".portalNextPage").disabled = page >= count;
     controls.querySelector(".portalLastPage").disabled = page >= count;
-    controls.querySelector(".portalPaginationSwipeHint").hidden = page >= count;
+    const hint=controls.querySelector(".portalPaginationSwipeHint");
+    hint.hidden=count<=1;
+    hint.textContent=[page>1?"Pull down at the top for the previous page.":"",page<count?"Swipe up at the bottom for the next page.":""].filter(Boolean).join(" ");
   }
 
   function mergePortalSummary(existingSummary, incomingSummary) {
@@ -6088,6 +6085,34 @@
       section.appendChild(button);section.appendChild(status);container.appendChild(section);
     });
   }
+  function appendBProtocolDetails(container,row) {
+    const api=window.CHISEL_BSV_MEDIA;
+    if(!api||!row.raw||!/^(?:bsv|bsvTestnet)$/.test(canonicalCoinForRow(row)))return;
+    api.files(row.raw).filter(f=>f.protocol==="B"&&!/^image\//.test(f.mime)).forEach(file=>{
+      const section=document.createElement("section");section.className="portalInterpretedRecord";
+      const title=document.createElement("div");title.className="stepTitle";title.textContent="Bitcoin B · "+(file.name||file.mime);
+      const status=document.createElement("p");status.className="muted";status.setAttribute("role","status");
+      const description=[file.availableBytes.toLocaleString()+" / "+file.bytes.toLocaleString()+" bytes",file.mimeSource==="declared"?"declared MIME":"MIME "+file.mimeSource,file.containerFragment?"Ogg stream fragment; not necessarily independently playable":"",file.complete?"complete":"incomplete output"].filter(Boolean).join(" · ");
+      status.textContent=description;
+      const button=document.createElement("button");button.type="button";button.className="secondaryButton";button.textContent=file.complete?"DOWNLOAD FILE":"RETRIEVE FULL FILE";
+      section.append(title,status,button);
+      button.onclick=async event=>{
+        event.preventDefault();event.stopPropagation();button.disabled=true;
+        try{
+          if(file.bytes>32*1024*1024)throw Error("File exceeds the 32 MiB browser limit.");
+          const full=file.complete?file:await api.loadFile(canonicalCoinForRow(row),row.txid,file,window.fetch.bind(window),AbortSignal.timeout(30000));
+          if(!section.isConnected)return;
+          if(!full.complete||full.data.length!==full.bytes)throw Error("Complete file unavailable.");
+          const url=URL.createObjectURL(new Blob([full.data],{type:"application/octet-stream"}));
+          const link=document.createElement("a");link.href=url;link.download=(full.name||("bsv-"+row.txid+"-"+full.output+(/ogg/.test(full.mime)?".ogg":/^text\//.test(full.mime)?".txt":".bin"))).replace(/[^a-zA-Z0-9._-]/g,"_");
+          document.body.appendChild(link);try{link.click();}finally{link.remove();window.setTimeout(()=>URL.revokeObjectURL(url),60000);}
+          status.textContent="Download requested · "+full.data.length.toLocaleString()+" bytes · "+full.mime+(full.containerFragment?" · Ogg stream fragment":"");
+        }catch(error){status.textContent=description+" · "+(error.message||String(error));}
+        finally{button.disabled=false;}
+      };
+      container.appendChild(section);
+    });
+  }
   function appendTreechatCaptureDetails(container,post) {
     if(!post)return;
     const section=document.createElement("section");section.className="portalInterpretedRecord";
@@ -6185,6 +6210,7 @@
     }
 
     if (!(options && options.recordPage) && window.CHISEL_PORTAL_EXPLORE) window.CHISEL_PORTAL_EXPLORE.appendInlineBsvMedia(supportTarget,row);
+    appendBProtocolDetails(supportTarget,row);
     const encryptedFiles=encryptedBsvFilesForRow(row);
     if(encryptedFiles.length) appendEncryptedBsvDetails(supportTarget,row,encryptedFiles);
     const lines = extractLines(row.raw);

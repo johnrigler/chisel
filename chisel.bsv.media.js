@@ -68,6 +68,25 @@
     if (decoder.decode(data.slice(0, 4)) === "RIFF" && decoder.decode(data.slice(8, 12)) === "WEBP") return "image/webp";
     return "";
   }
+  // Ogg stream fragments can begin inside a page. Require consecutive, structurally
+  // consistent page headers before classifying a non-header prefix as Ogg.
+  function oggInfo(data) {
+    const page = i => {
+      if (i+27>data.length || data[i]!==79 || data[i+1]!==103 || data[i+2]!==103 || data[i+3]!==83 || data[i+4]!==0 || data[i+5]>7) return null;
+      const count=data[i+26]; if(i+27+count>data.length)return null;
+      const view=new DataView(data.buffer,data.byteOffset+i,27);
+      let end=i+27+count; for(let j=0;j<count;j++)end+=data[i+27+j];
+      return {start:i,end,serial:view.getUint32(14,true),sequence:view.getUint32(18,true),bos:!!(data[i+5]&2)};
+    };
+    const first=page(0);
+    if(first)return {fragment:!first.bos,sequence:first.sequence};
+    for(let i=1;i+27<=data.length;i++){
+      const a=page(i);if(!a)continue;
+      const b=page(a.end);
+      if(b&&b.serial===a.serial&&b.sequence===((a.sequence+1)>>>0))return {fragment:true,sequence:a.sequence};
+    }
+    return null;
+  }
   function bField(parts,index,start,limit) {
     for(let j=start;j<=index;j++) if(!parts[j]||!parts[j].complete||decoder.decode(parts[j].data)==="|") return "";
     return decoder.decode(parts[index].data).slice(0,limit);
@@ -76,13 +95,23 @@
     const script = output && (output.scriptPubKey || output.script) || {};
     const parts = pushes(typeof script === "string" ? script : script.hex), files = [];
     parts.forEach(function (part, i) {
-      if (!part.complete || decoder.decode(part.data) !== PROTOCOL || !parts[i + 1]) return;
+      if (!part.complete || part.data.length !== 34 || decoder.decode(part.data) !== PROTOCOL || !parts[i + 1] || (i>0 && !(parts[i-1].complete && parts[i-1].data.length===1 && parts[i-1].data[0]===124))) return;
       const payload = parts[i + 1], declared = parts[i + 2] && parts[i + 2].complete ? decoder.decode(parts[i + 2].data).trim().toLowerCase() : "";
-      const mime = /^[a-z0-9!#$&^_.+-]+\/[a-z0-9!#$&^_.+-]+$/.test(declared) ? declared : sniff(payload.data);
-      if (!mime) return;
+      const validDeclared = /^[a-z0-9!#      const mime = /^[a-z0-9!#$&^_.+-]+\/[a-z0-9!#$&^_.+-]+$/.test(declared) ? declared : sniff(payload.data);
+      if (!mime) return;^_.+-]+\/[a-z0-9!#      const mime = /^[a-z0-9!#$&^_.+-]+\/[a-z0-9!#$&^_.+-]+$/.test(declared) ? declared : sniff(payload.data);
+      if (!mime) return;^_.+-]+(?:\s*;.*)?$/.test(declared);
+      const ogg=oggInfo(payload.data), signature=sniff(payload.data) || (ogg ? "application/ogg" : "");
+      let textLike=false;
+      if (!validDeclared && !signature && payload.data.length) {
+        try {
+          const sample=new TextDecoder("utf-8",{fatal:true}).decode(payload.data.subarray(0,8192),{stream:payload.data.length>8192||!payload.complete});
+          textLike=!!sample.trim()&&!/[\x00-\x08\x0b\x0c\x0e-\x1f\x7f]/.test(sample);
+        } catch (_) {}
+      }
+      const mime=validDeclared ? declared.split(";")[0].trim() : signature || (textLike?"text/plain":"application/octet-stream");
       files.push({protocol: "B", protocolLabel: "Bitcom B", protocolAddress: PROTOCOL, output: output.n == null ? index : output.n, part: i + 1,
-        mime: mime, mimeSource: declared === mime ? "declared" : "signature", bytes: payload.bytes,
-        availableBytes: payload.data.length, complete: payload.complete,
+        mime: mime, mimeSource: validDeclared ? "declared" : signature ? "signature" : textLike ? "inferred" : "unknown", bytes: payload.bytes,
+        availableBytes: payload.data.length, complete: payload.complete && !script.isTruncated, containerFragment: !!(ogg && ogg.fragment), containerSequence: ogg ? ogg.sequence : null,
         encoding: bField(parts,i+3,i+2,40),
         name: bField(parts,i+4,i+2,200),
         data: payload.data});
@@ -385,7 +414,7 @@
     if (hex[0] === '"') hex = JSON.parse(hex);
     if (typeof hex !== "string" || !hex.length || hex.length % 2 || !/^[0-9a-f]+$/i.test(hex)) throw new Error("Provider returned an incomplete output script.");
     const result = fromOutput({n: file.output, scriptPubKey: {hex: hex}}, file.output).find(function (entry) { return entry.part === file.part && entry.protocol === file.protocol; });
-    if (!result || !result.complete || result.bytes !== file.bytes || result.mime !== file.mime) throw new Error("Provider file does not match the saved record.");
+    if (!result || !result.complete || result.bytes !== file.bytes || (file.mimeSource === "declared" && result.mime !== file.mime)) throw new Error("Provider file does not match the saved record.");
     if (file.data && !file.data.every(function (byte, i) { return result.data[i] === byte; })) throw new Error("Provider file differs from the saved preview.");
     return result;
   }
