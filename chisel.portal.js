@@ -3490,8 +3490,67 @@
     return report;
   }
 
+  // Load one catalog shard at a time. Imported rows remain available to
+  // the regular portal filters; this is not global server-side pagination.
+  function installCustodianPagePicker(target, loaded, manifestUrl, generation) {
+    const prior=$("#portalCustodianPages");
+    if(prior)prior.remove();
+    const pages=loaded.manifest.pages;
+    if(!target||!Array.isArray(pages)||pages.length<2)return;
+    const control=document.createElement("div");
+    control.id="portalCustodianPages";
+    const select=document.createElement("select");
+    select.setAttribute("aria-label","Custodian catalog page");
+    const imported=new Set([loaded.manifest.defaultIndex]);
+    pages.forEach((page,i)=>{
+      const option=document.createElement("option");
+      option.value=String(i);
+      option.textContent="Catalog "+(i+1)+" / "+pages.length+" · blocks "+page.newestBlock+"–"+page.oldestBlock;
+      select.append(option);
+    });
+    select.value="1";
+    const button=document.createElement("button");
+    button.type="button";
+    button.textContent="Load catalog page";
+    const note=document.createElement("span");
+    note.className="help";
+    note.setAttribute("role","status");
+    const update=()=>{
+      const page=pages[Number(select.value)];
+      button.disabled=!page||imported.has(page.path);
+      note.textContent=imported.size+" / "+pages.length+" catalog pages imported this load.";
+    };
+    select.addEventListener("change",update);
+    button.addEventListener("click",async()=>{
+      const page=pages[Number(select.value)];
+      if(!page||imported.has(page.path)||generation!==state.portalLoadGeneration)return;
+      button.disabled=true;
+      select.disabled=true;
+      note.textContent="Loading catalog page…";
+      try{
+        const shard=await staticTransport.loadManifest(manifestUrl,{},Object.assign({},loaded.manifest,{defaultIndex:page.path}));
+        if(generation!==state.portalLoadGeneration||!control.isConnected)return;
+        const rows=normalizeStaticDatasetRows(shard.index,{baseUrl:shard.baseUrl,sourceLabel:"BSV Custodian",sourceBadge:"custodian"});
+        mergeStaticRows(rows,{silent:true});
+        imported.add(page.path);
+        requestPortalRender();
+        update();
+      }catch(error){
+        if(generation===state.portalLoadGeneration&&control.isConnected){
+          button.disabled=false;
+          note.textContent="Page load failed: "+(error.message||String(error));
+        }
+      }finally{select.disabled=false;}
+    });
+    control.append(select,button,note);
+    target.after(control);
+    update();
+  }
+
   async function loadCustodianFeed(opts) {
     const target=$("#portalCustodianStatus");
+    const prior=$("#portalCustodianPages");
+    if(prior)prior.remove();
     const feeds=normalizePathList(configValue("staticDiscoveryManifestPaths",null),[]);
     const scan=feeds.find(url=>/^https?:/i.test(url)&&/\/bsv\/manifest\.json$/i.test(url));
     if(!scan)return null;
@@ -3502,6 +3561,7 @@
       if(generation!==state.portalLoadGeneration)return null;
       const rows=normalizeStaticDatasetRows(loaded.index,{baseUrl:loaded.baseUrl,sourceLabel:"BSV Custodian",sourceBadge:"custodian"});
       const result=mergeStaticRows(rows,{silent:true});
+      installCustodianPagePicker(target,loaded,new URL("manifest.json",base).href,generation);
       if(target){
         target.textContent="Loaded "+rows.length.toLocaleString()+" chronological records; checking audit status…";
         try{
