@@ -5470,6 +5470,71 @@
     return block;
   }
 
+  function notepadId(row) {
+    const id=notesData.identity(row);
+    return ["chisel",id.coin].concat(id.coin==="evm"?[id.chainId,id.sourceId]:[],[id.txid]).join(":");
+  }
+
+  function notepadMarked(row) {
+    const annotation=getPortalAnnotation(row), status=row.notepadStatus;
+    if(status&&status.sourceUpdatedAt===annotation.updatedAt&&status.status)
+      return status.status==="pending";
+    return portalAnnotationHasContent(annotation)&&annotation.metadata.notepadReview!==false;
+  }
+
+  function refreshNotepadMarker(row) {
+    const annotation=getPortalAnnotation(row);
+    if(!annotation.updatedAt||!portalAnnotationHasContent(annotation))return;
+    if(row.notepadStatusRead&&Date.now()-row.notepadStatusRead<60000)return;
+    row.notepadStatusRead=Date.now();
+    const stamp=annotation.updatedAt;
+    try{
+      const url=getFileProxyUrl()+"/notepad-status?"+new URLSearchParams({id:notepadId(row)});
+      staticTransport.request(url,{cache:"no-store"},async response=>{
+        if(!response.ok)return null;
+        return response.json();
+      },5000).then(result=>{
+        if(!result||!result.available||getPortalAnnotation(row).updatedAt!==stamp)return;
+        const next={status:result.status,sourceUpdatedAt:result.sourceUpdatedAt};
+        if(JSON.stringify(next)!==JSON.stringify(row.notepadStatus)){
+          row.notepadStatus=next;requestPortalRender();
+        }
+      }).catch(()=>{});
+    }catch(_){}
+  }
+
+  function updateNotepadButton(button,row) {
+    const marked=notepadMarked(row);
+    button.textContent=marked?"✓ Note":"+ Note";
+    button.setAttribute("aria-pressed",String(marked));
+    button.title=marked?"Unmark this transaction for Notepad review":"Mark this transaction for Notepad review";
+    refreshNotepadMarker(row);
+  }
+
+  function makeNotepadButton(row) {
+    const button=document.createElement("button");
+    button.type="button";button.className="secondaryButton portalNotepadMark";
+    updateNotepadButton(button,row);
+    button.onclick=async function(event){
+      event.preventDefault();event.stopPropagation();
+      const target=event.currentTarget, marked=target.getAttribute("aria-pressed")==="true";
+      target.disabled=true;
+      try{
+        const previous=await readSharedPortalAnnotation(row);
+        const key=portalAnnotationKey(row);
+        annotationReads.set(key,{checkedAt:Date.now(),source:"FileProxy",remoteUpdatedAt:previous?previous.updatedAt:0});
+        const base=previous||getPortalAnnotation(row);
+        await savePortalAnnotationToFileProxy(row,Object.assign({},base,{metadata:Object.assign({},base.metadata,{notepadReview:!marked})}));
+        row.notepadStatus=null;row.notepadStatusRead=0;
+        updateNotepadButton(target,row);
+        setStatus(marked?"Unmarked for review; awaiting Notepad sync.":"Marked for review; awaiting Notepad sync.",false);
+        requestPortalRender();
+      }catch(error){setStatus(error.message||String(error),true);}
+      finally{target.disabled=false;}
+    };
+    return button;
+  }
+
   function appendPortalAnnotationEditor(container, row) {
     const annotation = getPortalAnnotation(row), hasContent = portalAnnotationHasContent(annotation);
     let view = annotationViews.get(container);
@@ -5478,6 +5543,7 @@
       const block = document.createElement("section");
       block.className = "portalAnnotationBlock portalTransactionNotes";
       const heading = document.createElement("h5"); heading.textContent = "Notes"; block.appendChild(heading);
+      const marker=makeNotepadButton(row);block.appendChild(marker);
       const text = document.createElement("div"); text.className = "portalAnnotationText"; block.appendChild(text);
       const runtime = document.createElement("div"); runtime.style.display = "contents"; block.appendChild(runtime);
       const metadataDrawer = makeInlinePre("Metadata", "", false); block.appendChild(metadataDrawer);
@@ -5501,7 +5567,9 @@
       save.onclick = async function (event) {
         event.preventDefault(); event.stopPropagation(); rememberDraft(); save.disabled = true;
         try {
-          const saved = await savePortalAnnotationToFileProxy(row, value());
+          const next=value();next.metadata.notepadReview=true;
+          const saved = await savePortalAnnotationToFileProxy(row, next);
+          row.notepadStatus=null;row.notepadStatusRead=0;
           row.annotationDraft = null;
           setStatus("Saved transaction note through FileProxy: " + saved.path + ".", false); requestPortalRender();
         } catch (error) { setStatus(error.message || String(error), true); }
@@ -5530,9 +5598,10 @@
       const stamp = document.createElement("p"); stamp.className = "muted"; block.appendChild(stamp);
       container.appendChild(block);
       view = {row: row, block: block, text: text, runtime: runtime, metadataDrawer: metadataDrawer,
-        metadataPre: metadataPre, editor: editor, summary: summary, note: note, metadata: metadata, stamp: stamp};
+        metadataPre: metadataPre, editor: editor, summary: summary, note: note, metadata: metadata, stamp: stamp, marker:marker};
       annotationViews.set(container, view);
     }
+    updateNotepadButton(view.marker,row);
     view.text.hidden = !annotation.note;
     if (view.text.textContent !== annotation.note) view.text.textContent = annotation.note;
     view.metadataDrawer.hidden = !Object.keys(annotation.metadata).length;
@@ -5795,7 +5864,7 @@
   function portalDisplayStamp(row) {
     return JSON.stringify([bsvThumbnailForRow(row), row.raw, row.summary, row.publication, row.index, row.localPath,
       row.rawSourceUrl, row.blockTime, row.confirmed, row.ledgerObserved, row.loadError, row.dateLookupError,
-      getPortalAnnotation(row), state.personalAccount, !!state.pendingHydration[row.key],
+      getPortalAnnotation(row), row.notepadStatus, state.personalAccount, !!state.pendingHydration[row.key],
       !!state.pendingDateLookup[row.key], !!state.attemptedFinanceLookup[row.key],
       rowExplorerUrl(row), portalRecordUrl(row),
       collectEvmMediaCards(row).map(function (card) { return readPageMetadata(card.url); }),
@@ -6580,6 +6649,7 @@
     const stamp = portalDisplayStamp(row) + ":" + expanded + ":" + (row.key === state.selectedRowKey);
     if (existing && existing.stamp === stamp) {
       if (expanded) appendPortalInlineDetails(existing.detail, row);
+      refreshNotepadMarker(row);
       return opts.item;
     }
     const primaryUrl = recordTargetUrlForRow(row);
@@ -6702,6 +6772,7 @@
       headingSpan.textContent = expanded ? heading : embeddedImagePreview && !post ? "" : compactPortalHeading(heading);
       titleWrap.appendChild(headingSpan);
     }
+    if (!row.draftRecord && tickerForCoin(canonicalCoinForRow(row)) && /^[0-9a-f]{64}$/i.test(String(row.txid||""))) titleWrap.appendChild(makeNotepadButton(row));
     if (appendCollapsedMediaMetadata(titleWrap, row)) item.classList.add("hasMediaMetadata");
     const taggedFormats = new Set();
     portalPayloadFormatsForRow(row).forEach(function (payload) {
