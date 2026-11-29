@@ -4928,25 +4928,25 @@
   }
 
   function normalizeHandwrittenYaml(value) {
-    const source = String(value || "").replace(/\\r\\n?/g, "\\n").trim();
+    const source = String(value || "").replace(/\r\n?/g, "\n").trim();
     if (!source) return "";
-    const lines = source.split("\\n");
+    const lines = source.split("\n");
     let header = lines.shift().trim();
     if (header === "---") header = String(lines.shift() || "").trim();
     else if (header.slice(0, 3) === "---") header = header.slice(3).trim();
-    if (!header || /^-\\s/.test(header)) return "";
+    if (!header || /^-\s/.test(header)) return "";
     const items = [];
     for (const line of lines) {
       if (!line.trim()) continue;
-      const item = line.match(/^\\s*-\\s+(.+?)\\s*$/);
+      const item = line.match(/^\s*-\s+(.+?)\s*$/);
       if (!item) return "";
       items.push(item[1]);
     }
     if (!items.length) return "";
-    header = header.replace(/:\\s*$/, "");
-    return "---\\n" + header + ":\\n" + items.map(function (item) {
+    header = header.replace(/:\s*$/, "");
+    return "---\n" + header + ":\n" + items.map(function (item) {
       return "  - " + item;
-    }).join("\\n");
+    }).join("\n");
   }
 
   function appendYamlRecord(container, value) {
