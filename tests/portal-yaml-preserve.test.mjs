@@ -40,7 +40,7 @@ for (const [input, expected] of cases) {
 }
 test('YAML renderer uses original text, not markup or normalization', () => {
   const renderer = source.slice(source.indexOf('  function appendYamlRecord('), source.indexOf('  function extractUrlsFromText('));
-  assert.match(renderer, /makeYamlPre\(value\)/);
+  assert.match(renderer, /appendReadablePortalText\(section, value, true\)/);
   assert.match(renderer, /copyPortalText\(value, copy\)/);
   assert.doesNotMatch(renderer, /innerHTML/);
 });
@@ -73,7 +73,7 @@ test('record titles, media cards and thumbnails are not external anchors', () =>
 test('stream and expanded records share the same real pre enclosure', () => {
   const stream = source.slice(source.indexOf('  function renderPortalStreamItem('), source.indexOf('  function appendPortalDraftDetails('));
   assert.match(stream, /const yamlText = findYamlBlock\(yamlSource\);/);
-  assert.match(stream, /titleWrap\.appendChild\(makeYamlPre\(yamlText\)\);/);
+  assert.match(stream, /appendReadablePortalText\(titleWrap, yamlText, true\);/);
   assert.match(stream, /if \(!yamlText && opText && !post\)/);
   const helper = source.slice(source.indexOf('  function makeYamlPre('), source.indexOf('  function appendYamlRecord('));
   assert.match(helper, /document\.createElement\("pre"\)/);
@@ -94,4 +94,41 @@ test('YAML source selection prefers original text and rejects flattened summarie
 
 test('YAML stream bypasses the clamped title class', () => {
   assert.match(source, /titleWrap\.className = yamlText \? "portalStreamYaml" : "portalStreamTitle";/);
+});
+
+test('record search results use the shared renderer and a separate navigation anchor', async () => {
+  const explore = await readFile(new URL('../chisel.portal.explore.js', import.meta.url), 'utf8');
+  assert.match(source, /renderPayload: appendReadablePortalText/);
+  assert.match(explore, /deps.renderPayload\(view.title, title, payload.yaml\)/);
+  assert.match(explore, /const node = doc.createElement\("div"\); node.className = "portalRecordResult"/);
+});
+test('shared renderer preserves the first ten lines and expands to the original text', () => {
+  const code = source.slice(source.indexOf('  function makeYamlPre('), source.indexOf('  function appendYamlRecord('));
+  function node(tag) {
+    return {tag, children: [], style: {}, attributes: {}, textContent: '',
+      appendChild(child) { child.parentNode = this; this.children.push(child); },
+      replaceChild(next, old) { next.parentNode = this; this.children[this.children.indexOf(old)] = next; },
+      get firstChild() { return this.children[0]; },
+      setAttribute(key, value) { this.attributes[key] = value; },
+      getAttribute(key) { return this.attributes[key]; }};
+  }
+  const append = vm.runInNewContext(code + '\nappendReadablePortalText', {
+    document: {createElement: node}, appendLinkedTransactionText: (el, text) => { el.textContent = text; }
+  });
+  const lines = Array.from({length: 13}, (_, i) => '  - line ' + i + '  \r\n');
+  const container = node('div');
+  append(container, lines.join(''), true);
+  const wrapper = container.firstChild, button = wrapper.children[1];
+  assert.equal(wrapper.firstChild.tag, 'pre');
+  assert.equal(wrapper.firstChild.textContent, lines.slice(0, 10).join(''));
+  assert.equal(button.textContent, '[more]');
+  const click = {currentTarget: button, preventDefault() {}, stopPropagation() {}};
+  button.onclick(click);
+  assert.equal(wrapper.firstChild.textContent, lines.join(''));
+  assert.equal(button.textContent, '[less]');
+  button.onclick(click);
+  assert.equal(wrapper.firstChild.textContent, lines.slice(0, 10).join(''));
+  const short = node('div');
+  append(short, '---\n  - one\n', true);
+  assert.equal(short.firstChild.children.length, 1);
 });

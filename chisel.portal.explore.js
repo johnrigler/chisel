@@ -226,16 +226,28 @@
         const key = scope(row) + ":" + row.txid; visible.add(key);
         let view = resultNodes.get(key);
         if (!view) {
-          const node = doc.createElement("a"); node.className = "portalRecordResult";
-          const title = doc.createElement("strong"), detail = doc.createElement("span"); node.appendChild(title); node.appendChild(detail);
+          const node = doc.createElement("div"); node.className = "portalRecordResult";
+          const title = doc.createElement("div"), detail = doc.createElement("a");
+          node.appendChild(title); node.appendChild(detail);
           view = {node: node, title: title, detail: detail}; resultNodes.set(key, view);
-          node.onclick = function (event) {
+          detail.onclick = function (event) {
             if (event.button > 0 || event.metaKey || event.ctrlKey || event.shiftKey || event.altKey) return;
             event.preventDefault(); deps.open(view.row);
           };
+          node.onclick = function (event) {
+            if (root.CHISEL_PORTAL_VIEW.shouldOpenRecordRow(event, doc)) deps.open(view.row);
+          };
         }
-        view.row = row; view.node.href = deps.recordUrl(row); view.title.textContent = facts(row).name || (row.summary || {}).title || row.txid.slice(0, 16);
-        if (imageRow(row) && /^(?:BSV data output|Truncated OP_RETURN preview)$/.test(view.title.textContent)) view.title.textContent = "BSV image file";
+        view.row = row; view.detail.href = deps.recordUrl(row);
+        const payload = deps.payload(row);
+        let title = payload.text || facts(row).name || (row.summary || {}).title || row.txid.slice(0, 16);
+        if (!payload.yaml && imageRow(row) && /^(?:BSV data output|Truncated OP_RETURN preview)$/.test(title)) title = "BSV image file";
+        const stamp = JSON.stringify([title, payload.yaml]);
+        if (view.payloadStamp !== stamp) {
+          view.title.replaceChildren();
+          deps.renderPayload(view.title, title, payload.yaml);
+          view.payloadStamp = stamp;
+        }
         const formats = Array.from(new Set(fileList(row).map(function (file) { return file.mime; }))).join(", ");
         const related=facts(row).parents.filter(p=>facet&&facet.kind==="parent"&&p.txid===facet.value).map(p=>"parent output "+p.vout).join(", ");
         view.detail.textContent = [related,formats, "block " + ((row.summary || {}).blockHeight || "unknown"), row.txid.slice(0, 16) + "…"].filter(Boolean).join(" · ");

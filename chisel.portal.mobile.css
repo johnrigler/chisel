@@ -433,6 +433,20 @@
   overflow-wrap: anywhere;
 }
 
+/* Shared ledger text owns its preview limit, not the surrounding card. */
+.portalReadableText, .portalReadableProse {
+  display: block;
+  min-width: 0;
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+  font-weight: 500;
+}
+.portalTextMore { margin-top: 4px; }
+.portalStreamItem:not(.isExpanded) .portalStreamRow > .portalStreamTitle:has(.portalReadableText) {
+  max-height: none;
+  overflow: visible;
+}
+
 /* YAML is ledger content, not a clipped stream title. Only grid placement is shared. */
 .portalStreamRow > .portalStreamYaml {
   display: block;

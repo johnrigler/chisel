@@ -4977,6 +4977,47 @@
     return pre;
   }
 
+  // All record surfaces use the same text renderer and disclosure.
+  function appendReadablePortalText(container, value, yaml) {
+    const text = String(value || "");
+    const lines = /(?:[^\r\n]*(?:\r\n|\r|\n)|[^\r\n]+$)/g;
+    let end = 0;
+    for (let i = 0; i < 10; i++) {
+      const line = lines.exec(text);
+      if (!line) break;
+      end = lines.lastIndex;
+    }
+    if (!yaml) end = Math.min(end, 400);
+    function makeContent(source) {
+      if (yaml) return makeYamlPre(source);
+      const content = document.createElement("span");
+      content.className = "portalReadableProse";
+      appendLinkedTransactionText(content, source);
+      return content;
+    }
+    const wrapper = document.createElement(yaml ? "div" : "span");
+    wrapper.className = "portalReadableText";
+    wrapper.appendChild(makeContent(text.slice(0, end)));
+    if (end < text.length) {
+      const button = document.createElement("button");
+      button.type = "button";
+      button.className = "secondaryButton portalTextMore";
+      button.textContent = "[more]";
+      button.setAttribute("aria-expanded", "false");
+      button.onclick = function (event) {
+        event.preventDefault(); event.stopPropagation();
+        const control = event.currentTarget;
+        const open = control.getAttribute("aria-expanded") !== "true";
+        const parent = control.parentNode;
+        parent.replaceChild(makeContent(open ? text : text.slice(0, end)), parent.firstChild);
+        control.setAttribute("aria-expanded", String(open));
+        control.textContent = open ? "[less]" : "[more]";
+      };
+      wrapper.appendChild(button);
+    }
+    container.appendChild(wrapper);
+  }
+
   function appendYamlRecord(container, source) {
     const value = findYamlBlock(source);
     if (!value) return;
@@ -4994,7 +5035,7 @@
     const heading = document.createElement("h5");
     heading.textContent = "YAML record";
     section.appendChild(heading);
-    section.appendChild(makeYamlPre(value));
+    appendReadablePortalText(section, value, true);
     const actions = document.createElement("div");
     actions.className = "actions";
     const copy = document.createElement("button");
@@ -6034,7 +6075,7 @@
     const yamlText = findYamlBlock(yamlSource);
     updatePortalDetailPart(view, "yaml", yamlSource, function (target) {
       if (yamlText) appendYamlRecord(target, yamlSource);
-    }, true);
+    });
     if (options && options.recordPage) {
       updatePortalDetailPart(view, "readingText", stamp, function (target) { appendPortalReadingText(target, row); }, true);
     }
@@ -6082,7 +6123,7 @@
     const content = document.createElement("div");
     content.className = "portalRecordText portalStreamOpReturn";
     content.setAttribute("aria-label", "Transaction text");
-    appendLinkedTransactionText(content, text);
+    appendReadablePortalText(content, text, false);
     container.appendChild(content);
   }
 
@@ -6092,7 +6133,7 @@
     header.className = "portalInlineHeader";
 
     const title = document.createElement("h4");
-    title.textContent = displayTitleForRow(row);
+    title.textContent = yamlSourceForRow(row) ? "Transaction details" : compactPortalHeading(displayTitleForRow(row));
     const bsv = /^(?:bsv|bsvTestnet)$/.test(canonicalCoinForRow(row));
     const inlineImage = bsvInlineImageForRow(row);
     const interpreted=bsv && window.CHISEL_PORTAL_EXPLORE;
@@ -6729,13 +6770,6 @@
     });
   }
 
-  // Bound both logical lines and long unbroken strings before building DOM.
-  function compactPortalText(value) {
-    const source = String(value || "").trim();
-    const preview = source.slice(0, 900).split(/\r\n|\r|\n/).slice(0, 8).join("\n").trimEnd();
-    return {text: preview + (preview.length < source.length ? "…" : ""), truncated: preview.length < source.length};
-  }
-
   function compactPortalHeading(value) {
     const source = String(value || "").replace(/\s+/g, " ").trim();
     return source.length > 120 ? source.slice(0, 119).trimEnd() + "…" : source;
@@ -6855,8 +6889,7 @@
       titleWrap.style.whiteSpace = "normal";
       titleWrap.style.minWidth = "0";
       titleWrap.title = "";
-      // The stream itself displays the original block, not a title or excerpt.
-      titleWrap.appendChild(makeYamlPre(yamlText));
+      appendReadablePortalText(titleWrap, yamlText, true);
       item.classList.add("hasOpReturnText");
     } else {
       const heading = primaryUrl ? titleText : post ? window.CHISEL_PORTAL_EXPLORE.twetchTitle(post) : genericTitle || bsvInlineImage || titleText === truncateText(opText, 96) ? "" : titleText;
@@ -6925,22 +6958,7 @@
       link.onclick=event=>event.stopPropagation();titleWrap.appendChild(link);
     }
     if (!yamlText && opText && !post) {
-      const payload = document.createElement("span");
-      payload.className = "portalStreamOpReturn";
-      const preview = expanded ? {text: opText, truncated: false} : compactPortalText(opText);
-      if (!expanded && !embeddedImagePreview && preview.text.length > 400) {
-        preview.text = preview.text.slice(0, 399).trimEnd() + "…";
-        preview.truncated = true;
-      }
-      appendLinkedTransactionText(payload, preview.text);
-      if (preview.truncated) {
-        payload.title = "Excerpt · expand to read the full payload";
-        const label = document.createElement("span");
-        label.className = "portalStreamPreviewLabel";
-        label.textContent = "Long text / data · open for full record";
-        titleWrap.appendChild(label);
-      }
-      titleWrap.appendChild(payload);
+      appendReadablePortalText(titleWrap, opText, false);
       item.classList.add("hasOpReturnText");
     }
 
@@ -7538,6 +7556,11 @@
     if (recordView) return recordView;
     if (window.CHISEL_PORTAL_EXPLORE) recordExplore = window.CHISEL_PORTAL_EXPLORE.createController({
       document: document, rows: function () { return state.portalRows; },
+      payload: function (row) {
+        const yaml = findYamlBlock(yamlSourceForRow(row));
+        return yaml ? {text: yaml, yaml: true} : {text: bsvInlineImageForRow(row) || bsvThumbnailForRow(row) ? "" : opReturnTextForRow(row), yaml: false};
+      },
+      renderPayload: appendReadablePortalText,
       open: openPortalRecord, recordUrl: portalRecordUrl, parentUrl: relatedRecordUrl, openParent: openRelatedRecord, showTwetch:showTwetchFeed,
       hydrate: function (row) { return hydratePortalRow(row.key, {quiet: true, silent: true, suppressRender: true}); },
       refresh: async function () {
