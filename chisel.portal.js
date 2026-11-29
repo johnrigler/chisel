@@ -5240,7 +5240,6 @@
     cards.forEach(function (card) {
       const display = mediaCardPresentation(card);
       const url = display.url;
-      const netflix = isNetflixLink(url);
       const saved = display.saved;
       const media = document.createElement("div");
       media.className = "portalEvmMediaCard";
@@ -5249,26 +5248,15 @@
       const previewUrl = display.previewUrl;
       const thumb = display.thumbnailUrl;
 
-      function makePreviewFallback() {
-        const fallback = document.createElement("div");
-        fallback.className = "portalEvmMediaThumb portalEvmMediaThumbFallback";
-        fallback.style.overflowWrap = "anywhere";
-        fallback.textContent = netflix ? "Netflix series preview" : String(card.kind || "link").toUpperCase();
-        return fallback;
-      }
       if (thumb) {
         const img = document.createElement("img");
         img.className = "portalEvmMediaThumb";
         img.alt = display.title || card.kind || "media thumbnail";
         img.loading = "lazy";
         img.referrerPolicy = "no-referrer";
-        img.onerror = function () {
-          img.replaceWith(makePreviewFallback());
-        };
+        img.onerror = function () { this.remove(); };
         img.src = thumb;
         media.appendChild(img);
-      } else {
-        media.appendChild(makePreviewFallback());
       }
 
       const body = document.createElement("div");

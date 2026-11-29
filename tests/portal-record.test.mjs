@@ -736,3 +736,28 @@ test("raw BSV JSON downloads locally without FileProxy or any network request", 
   assert.deepEqual(JSON.parse(await f.blobs[0].text()),raw);
   assert.equal(f.calls.length,0);
 });
+
+test("shared media renderer omits empty thumbnails and removes failed images without losing URLs", () => {
+  const f = fixture(), doc = f.context.document;
+  const source = sources.find(([file]) => file === "chisel.portal.js")[1];
+  const code = source.slice(source.indexOf("  function appendPortalEvmMediaCards("), source.indexOf("  function appendPortalEvmDecodedBlock("));
+  const url = "https://example.org/reference";
+  const card = {kind: "link", url, title: "Reference"};
+  const render = vm.runInNewContext(code + "\nappendPortalEvmMediaCards", {
+    document: doc, collectEvmMediaCards: () => [card],
+    mediaCardPresentation: value => ({...value, thumbnailUrl: value.thumbnailUrl || "", saved: null}),
+    makeRecordLink: href => {const a = doc.createElement("a"); a.href = href; a.textContent = href; return a;}
+  });
+  for (const thumbnail of ["", "https://example.org/preview.png"]) {
+    card.thumbnailUrl = thumbnail;
+    const target = doc.createElement("div");
+    render(target, {draftRecord: true});
+    const media = descendants(target).find(node => node.classList.contains("portalEvmMediaCard"));
+    const images = descendants(media).filter(node => node.classList.contains("portalEvmMediaThumb"));
+    assert.equal(images.length, thumbnail ? 1 : 0);
+    if (thumbnail) images[0].onerror();
+    assert.equal(descendants(media).filter(node => node.classList.contains("portalEvmMediaThumb")).length, 0);
+    assert.equal(descendants(media).find(node => node.tagName === "a").href, url);
+    assert.match(media.textContent, /Reference/);
+  }
+});
