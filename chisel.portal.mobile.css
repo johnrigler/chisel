@@ -432,3 +432,16 @@
   white-space: normal;
   overflow-wrap: anywhere;
 }
+
+/* YAML is ledger content, not a clipped stream title. Only grid placement is shared. */
+.portalStreamRow > .portalStreamYaml {
+  display: block;
+  min-width: 0;
+  max-width: 100%;
+}
+@media (min-width: 761px) {
+  .portalStreamRow > .portalStreamYaml { grid-column: 5; }
+}
+@media (max-width: 760px) {
+  .portalStreamRow > .portalStreamYaml { grid-area: title; }
+}

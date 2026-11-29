@@ -6833,7 +6833,7 @@
     const yamlSource = yamlSourceForRow(row);
     const yamlText = findYamlBlock(yamlSource);
     const titleWrap = document.createElement(yamlText ? "div" : "span");
-    titleWrap.className = "portalStreamTitle";
+    titleWrap.className = yamlText ? "portalStreamYaml" : "portalStreamTitle";
     const titleText = displayTitleForRow(row);
     const rawOpText = opReturnTextForRow(row);
     const bsvInlineImage = bsvInlineImageForRow(row);
@@ -6844,7 +6844,7 @@
     const post=twetchForRow(row);
     const treechat=treechatForRow(row);
     const genericTitle = /^(?:transaction(?:\s+[0-9a-f…]+)?|untitled transaction)$/i.test(titleText.trim());
-    const compactGeneric = !primaryUrl && !opText && genericTitle && thumb.classList.contains("isEmpty");
+    const compactGeneric = !yamlText && !primaryUrl && !opText && genericTitle && thumb.classList.contains("isEmpty");
     if (compactGeneric) item.classList.add("isCompactGeneric");
     titleWrap.title = !expanded && embeddedImagePreview
       ? "Embedded image · expand for full record"

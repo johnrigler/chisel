@@ -91,3 +91,7 @@ test('YAML source selection prefers original text and rejects flattened summarie
   assert.equal(pick({summary:{originalText:original,title:flattened}}), original);
   assert.equal(pick({summary:{title:flattened,cleanText:flattened}}), '');
 });
+
+test('YAML stream bypasses the clamped title class', () => {
+  assert.match(source, /titleWrap\.className = yamlText \? "portalStreamYaml" : "portalStreamTitle";/);
+});
