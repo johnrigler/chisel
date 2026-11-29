@@ -10059,7 +10059,11 @@ function getPortalFirstCharacter() {
         };
       });
       const link = document.createElement("a");
-      const url = URL.createObjectURL(new Blob([pretty(bundled) + "\n"], {type: "application/json"}));
+      // Preserve actual line breaks in title strings for source-level YAML editing.
+      const text = pretty(bundled).replace(/^    "title": ("(?:\\.|[^"\\])*")/gm, (_, value) =>
+        '    "title": ' + value.replace(/\\(?:u[0-9a-fA-F]{4}|.)/g, token =>
+          token === "\\n" ? "\n" : token === "\\r" ? "\r" : token));
+      const url = URL.createObjectURL(new Blob([text + "\n"], {type: "application/json"}));
       try {
         link.href = url;
         link.download = "bundled.json";
