@@ -4943,7 +4943,7 @@
     return end ? tail.slice(0, end.index + end[0].length) : tail;
   }
 
-  function yamlSourceForRow(row) {
+  function yamlTextForRow(row) {
     const summary = row && row.summary || {};
     const decoded = rawDecodedForRow(row);
     const sources = [
@@ -4953,22 +4953,28 @@
       row && row.draftRecord && row.draftRecord.ledger.opReturnText,
       ...[summary.cleanText, summary.title].filter(value => typeof value === "string" && /[\r\n]/.test(value))
     ];
-    return sources.find(value => typeof value === "string" && findYamlBlock(value)) || "";
+    for (const source of sources) {
+      if (typeof source !== "string") continue;
+      const yaml = findYamlBlock(source);
+      if (yaml) return yaml;
+    }
+    return "";
+  }
+
+  function portalPayloadForRow(row) {
+    const yaml = yamlTextForRow(row);
+    return {text: yaml || opReturnTextForRow(row), yaml: Boolean(yaml)};
   }
 
   function makeYamlPre(value) {
     const pre = document.createElement("pre");
     pre.className = "portalYamlPre";
     pre.textContent = value;
-    pre.style.whiteSpace = "pre";
-    pre.style.overflowX = "auto";
-    pre.style.maxWidth = "100%";
-    pre.style.margin = "0";
     return pre;
   }
 
   // All record surfaces use the same text renderer and disclosure.
-  function appendReadablePortalText(container, value, yaml) {
+  function appendReadablePortalText(container, value, yaml, copyYaml) {
     const text = String(value || "");
     const lines = /(?:[^\r\n]*(?:\r\n|\r|\n)|[^\r\n]+$)/g;
     let end = 0;
@@ -4986,8 +4992,7 @@
       return content;
     }
     const wrapper = document.createElement(yaml ? "div" : "span");
-    wrapper.className = "portalReadableText";
-    if (yaml) wrapper.style.marginBottom = "1em";
+    wrapper.className = yaml ? "portalReadableText portalYamlText" : "portalReadableText";
     wrapper.appendChild(makeContent(text.slice(0, end)));
     if (end < text.length) {
       const button = document.createElement("button");
@@ -5006,44 +5011,18 @@
       };
       wrapper.appendChild(button);
     }
-    container.appendChild(wrapper);
-  }
-
-  function appendYamlRecord(container, source) {
-    const value = findYamlBlock(source);
-    if (!value) return;
-    const start = source.indexOf(value);
-    function appendSurroundingText(text) {
-      if (!text) return;
-      const pre = document.createElement("pre");
-      pre.className = "json";
-      pre.textContent = text;
-      container.appendChild(pre);
+    if (yaml && copyYaml) {
+      const copy = document.createElement("button");
+      copy.type = "button";
+      copy.className = "secondaryButton";
+      copy.textContent = "COPY YAML";
+      copy.onclick = function (event) {
+        event.preventDefault(); event.stopPropagation();
+        copyPortalText(text, copy).catch(error => setStatus(error.message || String(error), true));
+      };
+      wrapper.appendChild(copy);
     }
-    appendSurroundingText(source.slice(0, start));
-    const section = document.createElement("section");
-    section.className = "portalInterpretedRecord portalYamlRecord";
-    const heading = document.createElement("h5");
-    heading.textContent = "YAML record";
-    section.appendChild(heading);
-    appendReadablePortalText(section, value, true);
-    const actions = document.createElement("div");
-    actions.className = "actions";
-    const copy = document.createElement("button");
-    copy.type = "button";
-    copy.className = "secondaryButton";
-    copy.textContent = "COPY YAML";
-    copy.title = "Copy the original YAML record";
-    copy.onclick = function (event) {
-      event.preventDefault(); event.stopPropagation();
-      copyPortalText(value, copy).catch(function (error) {
-        setStatus(error.message || String(error), true);
-      });
-    };
-    actions.appendChild(copy);
-    section.appendChild(actions);
-    container.appendChild(section);
-    appendSurroundingText(source.slice(start + value.length));
+    container.appendChild(wrapper);
   }
 
   function extractUrlsFromText(text) {
@@ -5444,7 +5423,7 @@
     block.appendChild(meta);
 
     if (decoded.decodeError) block.appendChild(makeInlinePre("Input decoding error", decoded.decodeError, false));
-    const yamlRecord = findYamlBlock(rawText);
+    const yamlRecord = yamlTextForRow(row);
     if (!yamlRecord && (decoded.message || decoded.body)) {
       block.appendChild(makeInlinePre("Original ledger message", decoded.message || decoded.body, false));
     }
@@ -6062,14 +6041,11 @@
       }
     }, true);
     updatePortalDetailPart(view, "header", stamp + !!(options && options.recordPage), function (target) { appendPortalInlineHeader(target, row, options); }, true);
-    const yamlSource = yamlSourceForRow(row);
-    const yamlText = findYamlBlock(yamlSource);
-    updatePortalDetailPart(view, "yaml", yamlSource, function (target) {
-      if (yamlText) appendYamlRecord(target, yamlSource);
+    const payload = portalPayloadForRow(row);
+    updatePortalDetailPart(view, "readingText", payload.yaml ? payload.text : stamp, function (target) {
+      if (payload.yaml) appendReadablePortalText(target, payload.text, true, true);
+      else if (options && options.recordPage) appendPortalReadingText(target, row, payload.text);
     });
-    if (options && options.recordPage) {
-      updatePortalDetailPart(view, "readingText", stamp, function (target) { appendPortalReadingText(target, row); }, true);
-    }
     // Lazy JSON branches own their toggle handlers and mounted children. Keep
     // them intact through unrelated notes, connectivity and metadata updates.
     const payloadStamp = JSON.stringify([canonicalCoinForRow(row), row.txid,
@@ -6101,15 +6077,13 @@
       function (target) { appendPortalInlineBody(target, row, options); });
   }
 
-  function appendPortalReadingText(container, row) {
-    if (findYamlBlock(yamlSourceForRow(row))) return;
-    // The stream already displays this text in its title column. Carry the
-    // same decoded prose into the separate record page, without a preview cap.
+  function appendPortalReadingText(container, row, fallbackText) {
+    // Preserve the existing prose and media filtering on the record page.
     if (twetchForRow(row) || treechatForRow(row) || bsvInlineImageForRow(row) || encryptedBsvFilesForRow(row).length) return;
     const payloads = extractOutputs(row.raw).map(function (output) { return output.opReturnPayload; }).filter(Boolean);
     const text = row.raw ? payloads.filter(function (payload) {
       return (payload.kind === "ascii" || payload.kind === "utf8") && payload.text && !portalStructuredPayload(payload.text);
-    }).map(function (payload) { return payload.text; }).join("\n") : opReturnTextForRow(row);
+    }).map(function (payload) { return payload.text; }).join("\n") : fallbackText;
     if (!text || !row.raw && findJsonPayload(text)) return;
     const content = document.createElement("div");
     content.className = "portalRecordText portalStreamOpReturn";
@@ -6124,7 +6098,7 @@
     header.className = "portalInlineHeader";
 
     const title = document.createElement("h4");
-    title.textContent = yamlSourceForRow(row) ? "Transaction details" : compactPortalHeading(displayTitleForRow(row));
+    title.textContent = compactPortalHeading(displayTitleForRow(row));
     const bsv = /^(?:bsv|bsvTestnet)$/.test(canonicalCoinForRow(row));
     const inlineImage = bsvInlineImageForRow(row);
     const interpreted=bsv && window.CHISEL_PORTAL_EXPLORE;
@@ -6135,6 +6109,7 @@
     if(post)title.textContent=options&&options.recordPage?"Transaction details":interpreted.twetchTitle(post);
     else if(interpreted && !getPortalAnnotation(row).metadata.title)title.textContent=interpreted.facts(row).name||title.textContent;
     if (inlineImage) title.textContent = "Embedded " + inlineImage.mime.slice(6).toUpperCase() + " image";
+    if (yamlTextForRow(row)) title.textContent = "Transaction details";
 
     const tx = document.createElement("code");
     tx.textContent = row.txid || "";
@@ -6855,12 +6830,12 @@
     coin.className = "portalStreamCoin";
     coin.textContent = coinLabelForRow(row).toUpperCase();
 
-    const yamlSource = yamlSourceForRow(row);
-    const yamlText = findYamlBlock(yamlSource);
+    const payload = portalPayloadForRow(row);
+    const yamlText = payload.yaml ? payload.text : "";
     const titleWrap = document.createElement(yamlText ? "div" : "span");
     titleWrap.className = yamlText ? "portalStreamYaml" : "portalStreamTitle";
     const titleText = displayTitleForRow(row);
-    const rawOpText = opReturnTextForRow(row);
+    const rawOpText = payload.text;
     const bsvInlineImage = bsvInlineImageForRow(row);
     const embeddedImagePreview = !!(bsvInlineImage || bsvThumbnailForRow(row));
     const opText = bsvInlineImage
@@ -6876,11 +6851,8 @@
       : compactGeneric ? (recordLink ? "Open Chisel record page" : "Expand for transaction details") : expanded ? titleText : compactPortalHeading(titleText);
     // Titles and payloads are not external link wrappers.
     if (yamlText) {
-      titleWrap.style.display = "block";
-      titleWrap.style.whiteSpace = "normal";
-      titleWrap.style.minWidth = "0";
       titleWrap.title = "";
-      appendReadablePortalText(titleWrap, yamlText, true);
+      if (!expanded) appendReadablePortalText(titleWrap, payload.text, payload.yaml);
       item.classList.add("hasOpReturnText");
     } else {
       const heading = primaryUrl ? titleText : post ? window.CHISEL_PORTAL_EXPLORE.twetchTitle(post) : genericTitle || bsvInlineImage || titleText === truncateText(opText, 96) ? "" : titleText;
@@ -7043,8 +7015,8 @@
     const mediaHero = appendPortalEvmMediaCards(container, row);
     if (mediaHero) mediaHero.classList.add("portalMediaHero");
     const title = document.createElement("h4");
-    const yamlSource = yamlSourceForRow(row);
-    title.textContent = yamlSource ? "Transaction details" : row.summary.title;
+    const payload = portalPayloadForRow(row);
+    title.textContent = payload.yaml ? "Transaction details" : row.summary.title;
     container.appendChild(title);
 
     const note = document.createElement("p");
@@ -7052,8 +7024,7 @@
     note.textContent = "OP_RETURN and the configured outputs are sent to the ledger. Linked pictures and metadata are displayed from their sources; they are not embedded in OP_RETURN. TXID, inputs and change become available when the transaction is built.";
     container.appendChild(note);
 
-    if (yamlSource) appendYamlRecord(container, yamlSource);
-    else appendReadablePortalText(container, draft.ledger.opReturnText || (draft.ledger.opReturnHex ? "Binary OP_RETURN — see HEX below." : "No OP_RETURN"), false);
+    appendReadablePortalText(container, payload.text || draft.ledger.opReturnText || (draft.ledger.opReturnHex ? "Binary OP_RETURN — see HEX below." : "No OP_RETURN"), payload.yaml, payload.yaml);
 
     const facts = document.createElement("p");
     facts.className = "help";
@@ -7547,8 +7518,9 @@
     if (window.CHISEL_PORTAL_EXPLORE) recordExplore = window.CHISEL_PORTAL_EXPLORE.createController({
       document: document, rows: function () { return state.portalRows; },
       payload: function (row) {
-        const yaml = findYamlBlock(yamlSourceForRow(row));
-        return yaml ? {text: yaml, yaml: true} : {text: bsvInlineImageForRow(row) || bsvThumbnailForRow(row) ? "" : opReturnTextForRow(row), yaml: false};
+        const payload = portalPayloadForRow(row);
+        if (!payload.yaml && (bsvInlineImageForRow(row) || bsvThumbnailForRow(row))) payload.text = "";
+        return payload;
       },
       renderPayload: appendReadablePortalText,
       open: openPortalRecord, recordUrl: portalRecordUrl, parentUrl: relatedRecordUrl, openParent: openRelatedRecord, showTwetch:showTwetchFeed,
@@ -7579,7 +7551,7 @@
       render: function (content, row) {
         appendPortalInlineDetails(content, row, {recordPage: true});
         const page = $("#portalRecordPage");
-        if (page) page.classList.toggle("hasReadingText", !!content.querySelector(".portalRecordText"));
+        if (page) page.classList.toggle("hasReadingText", !!content.querySelector(".portalRecordText, .portalYamlText"));
       },
       status: setStatus, copy: copyPortalText, fileProxyUrl: getFileProxyUrl,
       annotation: function (row) { return notesData.documentFor(row, getPortalAnnotation(row)); },
