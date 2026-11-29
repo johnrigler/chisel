@@ -745,7 +745,8 @@ test("shared media renderer omits empty thumbnails and removes failed images wit
   const card = {kind: "link", url, title: "Reference"};
   const render = vm.runInNewContext(code + "\nappendPortalEvmMediaCards", {
     document: doc, collectEvmMediaCards: () => [card],
-    mediaCardPresentation: value => ({...value, thumbnailUrl: value.thumbnailUrl || "", saved: null}),
+    yamlTextForRow: row => row.yaml || "",
+    mediaCardPresentation: value => ({...value, thumbnailUrl: value.thumbnailUrl || "", saved: value.saved || null}),
     makeRecordLink: href => {const a = doc.createElement("a"); a.href = href; a.textContent = href; return a;}
   });
   for (const thumbnail of ["", "https://example.org/preview.png"]) {
@@ -760,4 +761,22 @@ test("shared media renderer omits empty thumbnails and removes failed images wit
     assert.equal(descendants(media).find(node => node.tagName === "a").href, url);
     assert.match(media.textContent, /Reference/);
   }
+  const yaml = "--- register hashtag x.com\n  - " + url;
+  card.title = yaml.replace(/\s+/g, " ");
+  card.text = card.title;
+  card.thumbnailUrl = "";
+  const target = doc.createElement("div");
+  assert.equal(render(target, {draftRecord: true, yaml}), null);
+  assert.equal(target.children.length, 0);
+  card.thumbnailUrl = "https://example.org/image.png";
+  render(target, {draftRecord: true, yaml});
+  assert.ok(descendants(target).some(node => node.tagName === "img"));
+  assert.ok(!target.textContent.includes(card.title));
+  card.thumbnailUrl = "";
+  card.saved = {title: "Independent metadata", description: "Real description"};
+  target.replaceChildren();
+  render(target, {draftRecord: true, yaml});
+  assert.match(target.textContent, /Independent metadata/);
+  assert.match(target.textContent, /Real description/);
+  assert.ok(!target.textContent.includes(card.title));
 });

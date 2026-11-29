@@ -5215,8 +5215,9 @@
     const cards = collectEvmMediaCards(row);
     if (!cards.length) return;
     const display = mediaCardPresentation(cards[0]);
+    const description = yamlTextForRow(row) ? display.saved && display.saved.description : display.description;
     const parts = uniqueStrings([display.authorName, display.provider,
-      display.description && display.description !== display.title ? display.description : ""].filter(Boolean));
+      description && description !== display.title ? description : ""].filter(Boolean));
     if (!parts.length) return;
     const metadata = document.createElement("span");
     metadata.className = "portalStreamMetadata";
@@ -5227,6 +5228,7 @@
   }
 
   function appendPortalEvmMediaCards(container, row) {
+    const yaml = yamlTextForRow(row);
     const cards = collectEvmMediaCards(row);
     if (!cards.length) return null;
 
@@ -5241,6 +5243,9 @@
       const display = mediaCardPresentation(card);
       const url = display.url;
       const saved = display.saved;
+      // A URL in YAML is not a second copy of the ledger message.
+      if (yaml && (!card.kind || card.kind === "link") && !display.thumbnailUrl &&
+          !saved && !display.authorName && !card.description && !card.provider) return;
       const media = document.createElement("div");
       media.className = "portalEvmMediaCard";
       if (card.videoId || String(card.kind || "").toLowerCase() === "youtube") media.classList.add("isYoutube");
@@ -5262,10 +5267,12 @@
       const body = document.createElement("div");
       body.className = "portalEvmMediaBody";
 
-      const h = document.createElement("strong");
-      const cardTitle = display.title;
-      h.textContent = cardTitle;
-      body.appendChild(h);
+      const cardTitle = yaml ? saved && saved.title || "" : display.title;
+      if (cardTitle) {
+        const h = document.createElement("strong");
+        h.textContent = cardTitle;
+        body.appendChild(h);
+      }
 
       if (display.authorName) {
         const author = document.createElement("p");
@@ -5274,7 +5281,7 @@
         body.appendChild(author);
       }
 
-      const text = display.description;
+      const text = yaml ? saved && saved.description || card.description : display.description;
       if (text && text !== cardTitle) {
         const p = document.createElement("p");
         p.textContent = text.length > 180 ? text.slice(0, 177) + "…" : text;
@@ -5371,6 +5378,7 @@
       }
     });
 
+    if (!grid.childNodes.length) return null;
     block.appendChild(grid);
     container.appendChild(block);
     return block;
@@ -6018,8 +6026,9 @@
       updatePortalDetailPart(view, "draft", JSON.stringify(row.draftRecord), function (target) { appendPortalDraftDetails(target, row); });
       return;
     }
+    const payload = portalPayloadForRow(row);
     const cards = collectEvmMediaCards(row);
-    const mediaStamp = JSON.stringify([cards, cards.map(function (card) { return readPageMetadata(card.url); }),
+    const mediaStamp = JSON.stringify([payload.yaml, cards, cards.map(function (card) { return readPageMetadata(card.url); }),
       row.publication && row.publication.metadata]);
     updatePortalDetailPart(view, "media", mediaStamp, function (target) {
       const hero = appendPortalEvmMediaCards(target, row);
@@ -6029,7 +6038,6 @@
       }
     }, true);
     updatePortalDetailPart(view, "header", stamp + !!(options && options.recordPage), function (target) { appendPortalInlineHeader(target, row, options); }, true);
-    const payload = portalPayloadForRow(row);
     updatePortalDetailPart(view, "readingText", payload.yaml ? payload.text : stamp, function (target) {
       if (payload.yaml) appendReadablePortalText(target, payload.text, true, true);
       else if (options && options.recordPage) appendPortalReadingText(target, row, payload.text);
