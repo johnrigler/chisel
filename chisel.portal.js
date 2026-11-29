@@ -10046,27 +10046,31 @@ function getPortalFirstCharacter() {
 
     const saveBundle = $("#portalSaveBundleButton");
     if (saveBundle) saveBundle.onclick = function () {
+      const api = window.CHISEL_BUNDLE;
+      if (!api) { window.alert("Bundle exporter is not loaded."); return; }
       const rows = Array.from(document.querySelectorAll("#portalTransactionList > .portalStreamItem[data-key]"))
         .map(node => state.portalRowKeys[node.dataset.key])
         .filter(row => row && !row.draftRecord && /^[a-z0-9]+:[a-f0-9]{64}$/i.test(row.key));
-      if (!rows.length) { window.alert("No transaction records are displayed yet."); return; }
       const bundled = rows.map(row => {
         const summary = row.summary || {}, payload = portalPayloadForRow(row);
+        const coin = canonicalCoinForRow(row);
         return {
-          key: row.key,
-          title: payload.yaml ? payload.text : String(summary.title || summary.cleanText || "Transaction").slice(0, 120),
-          time: rowTime(row)
+          coin: coin === "evm" ? "pol" : tickerForCoin(coin).toLowerCase(),
+          txid: row.txid,
+          time: rowTime(row),
+          ...(payload.yaml ? {yaml: payload.text} : {title: String(summary.title || summary.cleanText || "Transaction").slice(0, 120)})
         };
       });
+      if (!bundled.length) bundled.push(...($("#portalTransactionList [data-portal-boot-preview]")?.bundleRows || []));
+      if (!bundled.length) { window.alert("No transaction records are displayed yet."); return; }
+      let text;
+      try { text = api.serialize(bundled); }
+      catch (error) { window.alert(error.message); return; }
       const link = document.createElement("a");
-      // Preserve actual line breaks in title strings for source-level YAML editing.
-      const text = pretty(bundled).replace(/^    "title": ("(?:\\.|[^"\\])*")/gm, (_, value) =>
-        '    "title": ' + value.replace(/\\(?:u[0-9a-fA-F]{4}|.)/g, token =>
-          token === "\\n" ? "\n" : token === "\\r" ? "\r" : token));
-      const url = URL.createObjectURL(new Blob([text + "\n"], {type: "application/json"}));
+      const url = URL.createObjectURL(new Blob([text], {type: "application/yaml;charset=utf-8"}));
       try {
         link.href = url;
-        link.download = "bundled.json";
+        link.download = "bundled.yaml";
         document.body.appendChild(link);
         link.click();
       } finally {
