@@ -441,7 +441,7 @@
   overflow-wrap: anywhere;
   font-weight: 500;
 }
-.portalYamlText { margin-bottom: 1em; max-width: 100%; }
+.portalYamlText { max-width: 100%; }
 .portalYamlPre {
   margin: 0;
   padding: 0;

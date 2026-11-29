@@ -80,7 +80,7 @@ test('stream and expanded records share the same real pre enclosure', () => {
   assert.match(stream, /if \(!yamlText && opText && !post\)/);
   const helper = source.slice(source.indexOf('  function makeYamlPre('), source.indexOf('  function extractUrlsFromText('));
   assert.match(helper, /document\.createElement\("pre"\)/);
-  assert.match(helper, /pre\.textContent = value;/);
+  assert.match(helper, /pre\.textContent = value \+/);
   assert.match(helper, /portalYamlPre/);
 });
 test('YAML source selection prefers original text and rejects flattened summaries', () => {
@@ -132,23 +132,30 @@ test('shared renderer preserves the first ten lines and expands to the original 
   const wrapper = container.firstChild, button = wrapper.children[1];
   assert.equal(wrapper.firstChild.tag, 'pre');
   assert.equal(wrapper.className, 'portalReadableText portalYamlText');
-  assert.equal(wrapper.firstChild.textContent, lines.slice(0, 10).join(''));
+  assert.equal(wrapper.firstChild.textContent, lines.slice(0, 10).join('') + '\r\n');
   assert.equal(button.textContent, '[more]');
   const click = {currentTarget: button, preventDefault() {}, stopPropagation() {}};
   button.onclick(click);
-  assert.equal(wrapper.firstChild.textContent, lines.join(''));
+  assert.equal(wrapper.firstChild.textContent, lines.join('') + '\r\n');
   assert.equal(button.textContent, '[less]');
   button.onclick(click);
-  assert.equal(wrapper.firstChild.textContent, lines.slice(0, 10).join(''));
+  assert.equal(wrapper.firstChild.textContent, lines.slice(0, 10).join('') + '\r\n');
   const short = node('div');
   append(short, '---\n  - one\n', true);
   assert.equal(short.firstChild.children.length, 1);
+  const original = '---\n  - one';
+  for (const suffix of ['', '\n', '\r\n', '\n\n', '\r\n\r\n', '\r\r', '\n  \n']) {
+    const target = node('div');
+    append(target, original + suffix, true);
+    const expected = suffix === '' ? '\n\n' : suffix === '\n' || suffix === '\r\n' ? suffix + suffix : suffix;
+    assert.equal(target.firstChild.firstChild.textContent, original + expected);
+  }
 });
 
 test('YAML uses one CSS presentation and leads the expanded record page', async () => {
   const css = await readFile(new URL('../chisel.portal.mobile.css', import.meta.url), 'utf8');
   assert.match(css, /\.portalYamlPre\s*\{[\s\S]*?white-space: pre;/);
-  assert.match(css, /\.portalYamlText\s*\{[^}]*margin-bottom: 1em/);
+  assert.doesNotMatch(css, /\.portalYamlText\s*\{[^}]*margin-bottom/);
   assert.match(source, /querySelector\("\.portalRecordText, \.portalYamlText"\)/);
   const evm = source.slice(source.indexOf('  function appendPortalEvmDecodedBlock('), source.indexOf('  function appendPortalEvmDecodedBlock(')+3500);
   assert.match(evm, /const yamlRecord = yamlTextForRow\(row\);/);

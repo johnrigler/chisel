@@ -4969,7 +4969,7 @@
   function makeYamlPre(value) {
     const pre = document.createElement("pre");
     pre.className = "portalYamlPre";
-    pre.textContent = value;
+    pre.textContent = value + (/(?:\n|\r(?!\n))[ \t]*(?:\r\n|\r|\n)$/.test(value) ? "" : (value.match(/(?:\r\n|[\r\n])$/) || ["\n\n"])[0]);
     return pre;
   }
 
