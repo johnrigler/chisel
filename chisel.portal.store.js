@@ -32,7 +32,8 @@
       eth: "evm",
       ethereum: "evm",
       polygon: "evm",
-      matic: "evm"
+      matic: "evm",
+      pol: "evm"
     };
     return aliases[compact] || clean;
   }
@@ -48,7 +49,7 @@
     if (coin === "bsvTestnet") return "tBSV";
     if (coin === "dogecoin") return "DOGE";
     if (coin === "ecash") return "XEC";
-    if (coin === "evm") return "EVM";
+    if (coin === "evm") return "POL";
     return "";
   }
 

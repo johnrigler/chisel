@@ -85,7 +85,7 @@
       id: "gomez",
       label: "Gomez",
       coin: "evm",
-      ticker: "EVM",
+      ticker: "POL",
       chainId: "137",
       chainName: "Polygon Mainnet",
       contractName: "gomez",
@@ -95,14 +95,14 @@
       id: "jethro",
       label: "Jethro",
       coin: "evm",
-      ticker: "EVM",
+      ticker: "POL",
       chainId: "137",
       chainName: "Polygon Mainnet",
       contractName: "jethro",
       contractAddress: "0x0076416C84c7151CaEfA74C3e09d6eBF2f296BA0"
     },
     {
-      id: "chisel", label: "Chisel", coin: "evm", ticker: "EVM",
+      id: "chisel", label: "Chisel", coin: "evm", ticker: "POL",
       chainId: "137", chainName: "Polygon Mainnet", contractName: "mogwai",
       contractAddress: "0x683cfA103FE5DbD0a47402d78Fbf818D4160B1d3"
     },
@@ -110,7 +110,7 @@
       id: "polygonThunderword",
       label: "Polygon Thunderword",
       coin: "evm",
-      ticker: "EVM",
+      ticker: "POL",
       chainId: "137",
       chainName: "Polygon Mainnet",
       contractName: "polygon-main-thunderword",
@@ -7834,9 +7834,9 @@
   function evmIndexEntry(profile) {
     return {
       coin: "evm",
-      ticker: "EVM",
-      name: profile.label + " EVM",
-      label: profile.label + " EVM",
+      ticker: "POL",
+      name: profile.label + " POL",
+      label: profile.label + " POL",
       chainId: profile.chainId,
       contractName: profile.contractName,
       contractAddress: profile.contractAddress
@@ -7852,7 +7852,7 @@
       raw: null,
       summary: summary,
       blockTime: summary.blockTime || row.modified || 0,
-      streamLabel: profile.label + " EVM local catalog",
+      streamLabel: profile.label + " POL local catalog",
       discoverySource: "fileProxy",
       localPath: row.path || "",
       imageAsset: row.imageAsset || null,
