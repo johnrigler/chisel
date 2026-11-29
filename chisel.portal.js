@@ -4927,26 +4927,24 @@
     appendText(text.slice(offset));
   }
 
-  function normalizeHandwrittenYaml(value) {
-    const source = String(value || "").replace(/\r\n?/g, "\n").trim();
-    if (!source) return "";
-    const lines = source.split("\n");
-    let header = lines.shift().trim();
-    if (header === "---") header = String(lines.shift() || "").trim();
-    else if (header.slice(0, 3) === "---") header = header.slice(3).trim();
-    if (!header || /^-\s/.test(header)) return "";
-    const items = [];
-    for (const line of lines) {
-      if (!line.trim()) continue;
-      const item = line.match(/^\s*-\s+(.+?)\s*$/);
-      if (!item) return "";
-      items.push(item[1]);
-    }
-    if (!items.length) return "";
-    header = header.replace(/:\s*$/, "");
-    return "--- " + header + ":\n" + items.map(function (item) {
-      return "  - " + item;
-    }).join("\n");
+  function findYamlBlock(value) {
+    const source = String(value == null ? "" : value);
+    // Explicit document start, including the handwritten "--- header" form.
+    const marker = /(?:^|\r\n|\r|\n)(---(?=[ \t\r\n]|$))/.exec(source);
+    let start = marker ? marker.index + marker[0].length - 3 : 0;
+    if (!marker) {
+      // Conservative recognition of unmarked, multiline key/value YAML.
+      const lines = source.split(/\r\n|\r|\n/).filter(line => line.trim());
+      const key = /^[ \t]*(?:-[ \t]+)?[\w.-]+[ \t]*:(?:[ \t]|$)/;
+      if (lines.length < 2 || !key.test(lines[0]) ||
+          !lines.slice(1).some(line => key.test(line) || /^[ \t]+-\s/.test(line))) return "";
+    } else if (!source.slice(start + 3).trim()) return "";
+    // Keep leading blank lines when the document begins the payload.
+    if (!source.slice(0, start).trim()) start = 0;
+    // Without an explicit terminator the ledger payload is the boundary.
+    const tail = source.slice(start);
+    const end = /(?:^|\r\n|\r|\n)\.\.\.[ \t]*(?:#[^\r\n]*)?(?:\r\n|\r|\n|$)/.exec(tail);
+    return end ? tail.slice(0, end.index + end[0].length) : tail;
   }
 
   function yamlSourceForRow(row) {
@@ -4954,7 +4952,7 @@
     const summary = row && row.summary || {};
     if (sourceIdForRow(row).indexOf("evm") === 0) {
       const decoded = rawDecodedForRow(row);
-      sources.push(summary.cleanText, decoded.message, decoded.text, decoded.body, summary.title);
+      sources.push(decoded.message, decoded.text, decoded.body, summary.cleanText, summary.title);
     }
     if (row && row.raw) {
       extractOutputs(row.raw).forEach(function (output) {
@@ -4963,11 +4961,22 @@
     }
     sources.push(summary.opReturnText, row && row.draftRecord && row.draftRecord.ledger && row.draftRecord.ledger.opReturnText);
     return sources.map(function (value) { return String(value || ""); }).find(function (value) {
-      return value.trimStart().slice(0, 4) === "--- ";
+      return Boolean(findYamlBlock(value));
     }) || "";
   }
 
-  function appendYamlRecord(container, value) {
+  function appendYamlRecord(container, source) {
+    const value = findYamlBlock(source);
+    if (!value) return;
+    const start = source.indexOf(value);
+    function appendSurroundingText(text) {
+      if (!text) return;
+      const pre = document.createElement("pre");
+      pre.className = "json";
+      pre.textContent = text;
+      container.appendChild(pre);
+    }
+    appendSurroundingText(source.slice(0, start));
     const section = document.createElement("section");
     section.className = "portalInterpretedRecord portalYamlRecord";
     const heading = document.createElement("h5");
@@ -4975,7 +4984,9 @@
     section.appendChild(heading);
     const pre = document.createElement("pre");
     pre.className = "json";
-    appendLinkedTransactionText(pre, value);
+    pre.textContent = value;
+    pre.style.whiteSpace = "pre";
+    pre.style.overflowX = "auto";
     section.appendChild(pre);
     const actions = document.createElement("div");
     actions.className = "actions";
@@ -4983,7 +4994,7 @@
     copy.type = "button";
     copy.className = "secondaryButton";
     copy.textContent = "COPY YAML";
-    copy.title = "Copy the formatted YAML record";
+    copy.title = "Copy the original YAML record";
     copy.onclick = function (event) {
       event.preventDefault(); event.stopPropagation();
       copyPortalText(value, copy).catch(function (error) {
@@ -4993,6 +5004,7 @@
     actions.appendChild(copy);
     section.appendChild(actions);
     container.appendChild(section);
+    appendSurroundingText(source.slice(start + value.length));
   }
 
   function extractUrlsFromText(text) {
@@ -5366,7 +5378,7 @@
     const receivers = safeArray(summary.evmReceivers && summary.evmReceivers.length ? summary.evmReceivers : decoded.receivers);
     const amounts = safeArray(summary.evmAmounts && summary.evmAmounts.length ? summary.evmAmounts : decoded.amounts);
     const kind = summary.recordKind || decoded.kind || summary.functionName || summary.methodId || "EVM record";
-    const rawText = summary.cleanText || decoded.message || decoded.text || decoded.body || (decoded.image ? "" : summary.title) || "";
+    const rawText = decoded.message || decoded.text || decoded.body || summary.cleanText || (decoded.image ? "" : summary.title) || "";
     const cleanText = cleanHtmlishText(rawText);
     const urls = uniqueStrings([summary.primaryUrl].concat(safeArray(summary.opReturnUrls), extractUrlsFromText(rawText), extractUrlsFromText(summary.title)));
     const mediaCards = collectEvmMediaCards(row);
@@ -5391,7 +5403,7 @@
     block.appendChild(meta);
 
     if (decoded.decodeError) block.appendChild(makeInlinePre("Input decoding error", decoded.decodeError, false));
-    const yamlRecord = normalizeHandwrittenYaml(rawText);
+    const yamlRecord = findYamlBlock(rawText);
     if (!yamlRecord && (decoded.message || decoded.body)) {
       block.appendChild(makeInlinePre("Original ledger message", decoded.message || decoded.body, false));
     }
@@ -6010,9 +6022,9 @@
     }, true);
     updatePortalDetailPart(view, "header", stamp + !!(options && options.recordPage), function (target) { appendPortalInlineHeader(target, row, options); }, true);
     const yamlSource = yamlSourceForRow(row);
-    const yamlText = normalizeHandwrittenYaml(yamlSource);
-    updatePortalDetailPart(view, "yaml", yamlText, function (target) {
-      if (yamlText) appendYamlRecord(target, yamlText);
+    const yamlText = findYamlBlock(yamlSource);
+    updatePortalDetailPart(view, "yaml", yamlSource, function (target) {
+      if (yamlText) appendYamlRecord(target, yamlSource);
     }, true);
     if (options && options.recordPage) {
       updatePortalDetailPart(view, "readingText", stamp, function (target) { appendPortalReadingText(target, row); }, true);
@@ -6049,7 +6061,7 @@
   }
 
   function appendPortalReadingText(container, row) {
-    if (normalizeHandwrittenYaml(yamlSourceForRow(row))) return;
+    if (findYamlBlock(yamlSourceForRow(row))) return;
     // The stream already displays this text in its title column. Carry the
     // same decoded prose into the separate record page, without a preview cap.
     if (twetchForRow(row) || treechatForRow(row) || bsvInlineImageForRow(row) || encryptedBsvFilesForRow(row).length) return;
