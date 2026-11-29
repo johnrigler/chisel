@@ -77,17 +77,24 @@ test('stream and expanded records share the same real pre enclosure', () => {
   assert.match(stream, /if \(!yamlText && opText && !post\)/);
   const helper = source.slice(source.indexOf('  function makeYamlPre('), source.indexOf('  function appendYamlRecord('));
   assert.match(helper, /document\.createElement\("pre"\)/);
-  assert.match(helper, /appendLinkedTransactionText\(pre, value\)/);
+  assert.match(helper, /pre\.textContent = value;/);
   assert.match(helper, /whiteSpace = "pre"/);
 });
 test('YAML source selection prefers original text and rejects flattened summaries', () => {
   const helper = source.slice(source.indexOf('  function yamlSourceForRow('), source.indexOf('  function makeYamlPre('));
   const pick = vm.runInNewContext(code + '\n' + helper + '\nyamlSourceForRow', {
-    sourceIdForRow: () => 'evmChisel', rawDecodedForRow: row => row.raw || {}, extractOutputs: () => []
+    sourceIdForRow: () => { throw new Error('YAML detection must not inspect chain identity'); },
+    rawDecodedForRow: row => row.raw && row.raw.decoded || {},
+    extractOutputs: raw => raw && raw.outputs || []
   });
   const original = '--- register hashtag x.com\n  - aaa\n  - DBxYoUTUBEvCoMzzzzzzzzzzzzzzZ31xMU';
   const flattened = original.replace(/\s+/g, ' ');
-  assert.equal(pick({raw:{message:original},summary:{title:flattened}}), original);
+  for (const coin of ['polygon', 'digibyte', 'litecoin', 'bsv', 'dogecoin']) {
+    assert.equal(pick({raw:{decoded:{message:original}},summary:{coin,title:flattened}}), original);
+    assert.equal(pick({raw:{outputs:[{opReturnText:original}]},summary:{coin,title:flattened}}), original);
+    assert.equal(pick({summary:{coin,originalText:original,title:flattened}}), original);
+  }
+  assert.equal(pick({draftRecord:{ledger:{opReturnText:original}},summary:{title:flattened}}), original);
   assert.equal(pick({summary:{originalText:original,title:flattened}}), original);
   assert.equal(pick({summary:{title:flattened,cleanText:flattened}}), '');
 });
@@ -120,6 +127,7 @@ test('shared renderer preserves the first ten lines and expands to the original 
   append(container, lines.join(''), true);
   const wrapper = container.firstChild, button = wrapper.children[1];
   assert.equal(wrapper.firstChild.tag, 'pre');
+  assert.equal(wrapper.style.marginBottom, '1em');
   assert.equal(wrapper.firstChild.textContent, lines.slice(0, 10).join(''));
   assert.equal(button.textContent, '[more]');
   const click = {currentTarget: button, preventDefault() {}, stopPropagation() {}};

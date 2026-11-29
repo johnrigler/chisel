@@ -4944,32 +4944,22 @@
   }
 
   function yamlSourceForRow(row) {
-    const sources = [];
     const summary = row && row.summary || {};
-    if (sourceIdForRow(row).indexOf("evm") === 0) {
-      const decoded = rawDecodedForRow(row);
-      sources.push(decoded.message, decoded.text, decoded.body, decoded.artifact, summary.originalText);
-    }
-    if (row && row.raw) {
-      extractOutputs(row.raw).forEach(function (output) {
-        if (output && output.opReturnPayload && output.opReturnPayload.text) sources.push(output.opReturnPayload.text);
-      });
-    }
-    sources.push(summary.opReturnText, row && row.draftRecord && row.draftRecord.ledger && row.draftRecord.ledger.opReturnText);
-    // Never use a flattened title as the original YAML. Older summaries
-    // may contain real multiline text, but a one-line title cannot restore it.
-    [summary.cleanText, summary.title].forEach(function (value) {
-      if (/[\r\n]/.test(String(value || ""))) sources.push(value);
-    });
-    return sources.map(function (value) { return String(value || ""); }).find(function (value) {
-      return Boolean(findYamlBlock(value));
-    }) || "";
+    const decoded = rawDecodedForRow(row);
+    const sources = [
+      decoded.message, decoded.text, decoded.body, decoded.artifact,
+      ...extractOutputs(row && row.raw).map(output => output.opReturnText),
+      summary.originalText, summary.opReturnText,
+      row && row.draftRecord && row.draftRecord.ledger.opReturnText,
+      ...[summary.cleanText, summary.title].filter(value => typeof value === "string" && /[\r\n]/.test(value))
+    ];
+    return sources.find(value => typeof value === "string" && findYamlBlock(value)) || "";
   }
 
   function makeYamlPre(value) {
     const pre = document.createElement("pre");
     pre.className = "portalYamlPre";
-    appendLinkedTransactionText(pre, value);
+    pre.textContent = value;
     pre.style.whiteSpace = "pre";
     pre.style.overflowX = "auto";
     pre.style.maxWidth = "100%";
@@ -4997,6 +4987,7 @@
     }
     const wrapper = document.createElement(yaml ? "div" : "span");
     wrapper.className = "portalReadableText";
+    if (yaml) wrapper.style.marginBottom = "1em";
     wrapper.appendChild(makeContent(text.slice(0, end)));
     if (end < text.length) {
       const button = document.createElement("button");
@@ -7052,7 +7043,8 @@
     const mediaHero = appendPortalEvmMediaCards(container, row);
     if (mediaHero) mediaHero.classList.add("portalMediaHero");
     const title = document.createElement("h4");
-    title.textContent = row.summary.title;
+    const yamlSource = yamlSourceForRow(row);
+    title.textContent = yamlSource ? "Transaction details" : row.summary.title;
     container.appendChild(title);
 
     const note = document.createElement("p");
@@ -7060,10 +7052,8 @@
     note.textContent = "OP_RETURN and the configured outputs are sent to the ledger. Linked pictures and metadata are displayed from their sources; they are not embedded in OP_RETURN. TXID, inputs and change become available when the transaction is built.";
     container.appendChild(note);
 
-    const text = document.createElement("pre");
-    text.className = "json draftRecordText";
-    text.textContent = draft.ledger.opReturnText || (draft.ledger.opReturnHex ? "Binary OP_RETURN — see HEX below." : "No OP_RETURN");
-    container.appendChild(text);
+    if (yamlSource) appendYamlRecord(container, yamlSource);
+    else appendReadablePortalText(container, draft.ledger.opReturnText || (draft.ledger.opReturnHex ? "Binary OP_RETURN — see HEX below." : "No OP_RETURN"), false);
 
     const facts = document.createElement("p");
     facts.className = "help";
