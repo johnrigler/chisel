@@ -4949,6 +4949,24 @@
     }).join("\n");
   }
 
+  function yamlSourceForRow(row) {
+    const sources = [];
+    const summary = row && row.summary || {};
+    if (sourceIdForRow(row).indexOf("evm") === 0) {
+      const decoded = rawDecodedForRow(row);
+      sources.push(summary.cleanText, decoded.message, decoded.text, decoded.body, summary.title);
+    }
+    if (row && row.raw) {
+      extractOutputs(row.raw).forEach(function (output) {
+        if (output && output.opReturnPayload && output.opReturnPayload.text) sources.push(output.opReturnPayload.text);
+      });
+    }
+    sources.push(summary.opReturnText, row && row.draftRecord && row.draftRecord.ledger && row.draftRecord.ledger.opReturnText);
+    return sources.map(function (value) { return String(value || ""); }).find(function (value) {
+      return value.trimStart().slice(0, 4) === "--- ";
+    }) || "";
+  }
+
   function appendYamlRecord(container, value) {
     const section = document.createElement("section");
     section.className = "portalInterpretedRecord portalYamlRecord";
@@ -5378,9 +5396,7 @@
       block.appendChild(makeInlinePre("Original ledger message", decoded.message || decoded.body, false));
     }
 
-    if (yamlRecord) {
-      appendYamlRecord(block, yamlRecord);
-    } else if (cleanText) {
+    if (!yamlRecord && cleanText) {
       const message = document.createElement("p");
       const compactText = mediaCards.length && cleanText.length > 520 ? cleanText.slice(0, 517) + "…" : cleanText;
       message.textContent = compactText;
@@ -5993,6 +6009,11 @@
       }
     }, true);
     updatePortalDetailPart(view, "header", stamp + !!(options && options.recordPage), function (target) { appendPortalInlineHeader(target, row, options); }, true);
+    const yamlSource = yamlSourceForRow(row);
+    const yamlText = normalizeHandwrittenYaml(yamlSource);
+    updatePortalDetailPart(view, "yaml", yamlText, function (target) {
+      if (yamlText) appendYamlRecord(target, yamlText);
+    }, true);
     if (options && options.recordPage) {
       updatePortalDetailPart(view, "readingText", stamp, function (target) { appendPortalReadingText(target, row); }, true);
     }
@@ -6028,6 +6049,7 @@
   }
 
   function appendPortalReadingText(container, row) {
+    if (normalizeHandwrittenYaml(yamlSourceForRow(row))) return;
     // The stream already displays this text in its title column. Carry the
     // same decoded prose into the separate record page, without a preview cap.
     if (twetchForRow(row) || treechatForRow(row) || bsvInlineImageForRow(row) || encryptedBsvFilesForRow(row).length) return;
