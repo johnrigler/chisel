@@ -1947,7 +1947,8 @@
     safeArray(existing.mediaCards).forEach(function (card) { mediaCards.push(card); });
     buildEvmMediaCardsFromValues(valuesForCards, safeArray(existing.evmWords).concat(safeArray(decoded.words), decoded.artifact ? [decoded.artifact] : [])).forEach(function (card) { mediaCards.push(card); });
     const firstMedia = mediaCards[0] || {};
-    const cleanText = cleanHtmlishText(decoded.message || decoded.text || decoded.body || (isGenericEvmTitle(existing.cleanText) ? "" : existing.cleanText) || "");
+    const originalText = decoded.message || decoded.text || decoded.body || existing.originalText || "";
+    const cleanText = cleanHtmlishText(originalText || (isGenericEvmTitle(existing.cleanText) ? "" : existing.cleanText) || "");
     const cleanTitle = compactMediaTitle(cleanText);
     const existingTitle = isRawHtmlTitle(existing.title) || isGenericEvmTitle(existing.title) || isLikelyUrl(existing.title) ? "" : printableText(existing.title || "");
     const imageTitle = decoded.image ? (safeArray(decoded.words).join(" · ") || decoded.image.mime.replace("image/", "").toUpperCase() + " image") : "";
@@ -1963,6 +1964,7 @@
       hash: evmHashForExplorer(value, txid),
       title: title,
       cleanText: cleanText,
+      originalText: findYamlBlock(originalText) ? originalText : "",
       evmWords: safeArray(decoded.words).length ? decoded.words : existing.evmWords || [],
       evmReceivers: decoded.receivers || existing.evmReceivers || [],
       evmAmounts: decoded.amounts || existing.evmAmounts || [],
@@ -4946,7 +4948,7 @@
     const summary = row && row.summary || {};
     if (sourceIdForRow(row).indexOf("evm") === 0) {
       const decoded = rawDecodedForRow(row);
-      sources.push(decoded.message, decoded.text, decoded.body, summary.cleanText, summary.title);
+      sources.push(decoded.message, decoded.text, decoded.body, decoded.artifact, summary.originalText);
     }
     if (row && row.raw) {
       extractOutputs(row.raw).forEach(function (output) {
@@ -4954,9 +4956,25 @@
       });
     }
     sources.push(summary.opReturnText, row && row.draftRecord && row.draftRecord.ledger && row.draftRecord.ledger.opReturnText);
+    // Never use a flattened title as the original YAML. Older summaries
+    // may contain real multiline text, but a one-line title cannot restore it.
+    [summary.cleanText, summary.title].forEach(function (value) {
+      if (/[\r\n]/.test(String(value || ""))) sources.push(value);
+    });
     return sources.map(function (value) { return String(value || ""); }).find(function (value) {
       return Boolean(findYamlBlock(value));
     }) || "";
+  }
+
+  function makeYamlPre(value) {
+    const pre = document.createElement("pre");
+    pre.className = "portalYamlPre";
+    appendLinkedTransactionText(pre, value);
+    pre.style.whiteSpace = "pre";
+    pre.style.overflowX = "auto";
+    pre.style.maxWidth = "100%";
+    pre.style.margin = "0";
+    return pre;
   }
 
   function appendYamlRecord(container, source) {
@@ -4976,12 +4994,7 @@
     const heading = document.createElement("h5");
     heading.textContent = "YAML record";
     section.appendChild(heading);
-    const pre = document.createElement("pre");
-    pre.className = "json";
-    appendLinkedTransactionText(pre, value);
-    pre.style.whiteSpace = "pre";
-    pre.style.overflowX = "auto";
-    section.appendChild(pre);
+    section.appendChild(makeYamlPre(value));
     const actions = document.createElement("div");
     actions.className = "actions";
     const copy = document.createElement("button");
@@ -6728,6 +6741,8 @@
     return source.length > 120 ? source.slice(0, 119).trimEnd() + "…" : source;
   }
 
+  const attemptedYamlHydration = new WeakSet();
+
   function renderPortalStreamItem(list, row, options) {
     prepareEvmRow(row);
     const opts = options || {};
@@ -6815,7 +6830,9 @@
     coin.className = "portalStreamCoin";
     coin.textContent = coinLabelForRow(row).toUpperCase();
 
-    const titleWrap = document.createElement("span");
+    const yamlSource = yamlSourceForRow(row);
+    const yamlText = findYamlBlock(yamlSource);
+    const titleWrap = document.createElement(yamlText ? "div" : "span");
     titleWrap.className = "portalStreamTitle";
     const titleText = displayTitleForRow(row);
     const rawOpText = opReturnTextForRow(row);
@@ -6833,11 +6850,29 @@
       ? "Embedded image · expand for full record"
       : compactGeneric ? (recordLink ? "Open Chisel record page" : "Expand for transaction details") : expanded ? titleText : compactPortalHeading(titleText);
     // Titles and payloads are not external link wrappers.
-    const heading = primaryUrl ? titleText : post ? window.CHISEL_PORTAL_EXPLORE.twetchTitle(post) : genericTitle || bsvInlineImage || titleText === truncateText(opText, 96) ? "" : titleText;
-    const headingSpan = document.createElement("span");
-    headingSpan.className = "portalStreamHeading";
-    headingSpan.textContent = expanded ? heading : embeddedImagePreview && !post ? (primaryUrl ? "Embedded image" : "") : compactPortalHeading(heading);
-    titleWrap.appendChild(headingSpan);
+    if (yamlText) {
+      titleWrap.style.display = "block";
+      titleWrap.style.whiteSpace = "normal";
+      titleWrap.style.minWidth = "0";
+      titleWrap.title = "";
+      // The stream itself displays the original block, not a title or excerpt.
+      titleWrap.appendChild(makeYamlPre(yamlText));
+      item.classList.add("hasOpReturnText");
+    } else {
+      const heading = primaryUrl ? titleText : post ? window.CHISEL_PORTAL_EXPLORE.twetchTitle(post) : genericTitle || bsvInlineImage || titleText === truncateText(opText, 96) ? "" : titleText;
+      const headingSpan = document.createElement("span");
+      headingSpan.className = "portalStreamHeading";
+      headingSpan.textContent = expanded ? heading : embeddedImagePreview && !post ? (primaryUrl ? "Embedded image" : "") : compactPortalHeading(heading);
+      titleWrap.appendChild(headingSpan);
+      // Recover original bytes for older summaries with flattened YAML titles.
+      if (!row.raw && !row.draftRecord && findYamlBlock(titleText) && rowCanHydrate(row) &&
+          !state.pendingHydration[row.key] && !attemptedYamlHydration.has(row)) {
+        attemptedYamlHydration.add(row);
+        window.setTimeout(function () {
+          hydratePortalRow(row.key, {quiet: true, silent: true}).then(requestPortalRender).catch(function () {});
+        }, 0);
+      }
+    }
     const targets = uniqueStrings([primaryUrl, thumbnailTarget].filter(Boolean));
     targets.forEach(function (target) {
       const urlLine = document.createElement("span");
@@ -6889,7 +6924,7 @@
       setSafeHref(link,"https://indelible.one/drift/");link.target="_blank";link.rel="noopener noreferrer";
       link.onclick=event=>event.stopPropagation();titleWrap.appendChild(link);
     }
-    if (opText && !post) {
+    if (!yamlText && opText && !post) {
       const payload = document.createElement("span");
       payload.className = "portalStreamOpReturn";
       const preview = expanded ? {text: opText, truncated: false} : compactPortalText(opText);

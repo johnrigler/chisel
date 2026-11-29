@@ -40,7 +40,7 @@ for (const [input, expected] of cases) {
 }
 test('YAML renderer uses original text, not markup or normalization', () => {
   const renderer = source.slice(source.indexOf('  function appendYamlRecord('), source.indexOf('  function extractUrlsFromText('));
-  assert.match(renderer, /appendLinkedTransactionText\(pre, value\);/);
+  assert.match(renderer, /makeYamlPre\(value\)/);
   assert.match(renderer, /copyPortalText\(value, copy\)/);
   assert.doesNotMatch(renderer, /innerHTML/);
 });
@@ -68,4 +68,26 @@ test('record titles, media cards and thumbnails are not external anchors', () =>
   assert.doesNotMatch(source, /const media = document\.createElement\(url \? "a" : "div"\)/);
   assert.doesNotMatch(source, /const thumbnailLink = document\.createElement\("a"\)/);
   assert.match(source, /a\.textContent = url;/);
+});
+
+test('stream and expanded records share the same real pre enclosure', () => {
+  const stream = source.slice(source.indexOf('  function renderPortalStreamItem('), source.indexOf('  function appendPortalDraftDetails('));
+  assert.match(stream, /const yamlText = findYamlBlock\(yamlSource\);/);
+  assert.match(stream, /titleWrap\.appendChild\(makeYamlPre\(yamlText\)\);/);
+  assert.match(stream, /if \(!yamlText && opText && !post\)/);
+  const helper = source.slice(source.indexOf('  function makeYamlPre('), source.indexOf('  function appendYamlRecord('));
+  assert.match(helper, /document\.createElement\("pre"\)/);
+  assert.match(helper, /appendLinkedTransactionText\(pre, value\)/);
+  assert.match(helper, /whiteSpace = "pre"/);
+});
+test('YAML source selection prefers original text and rejects flattened summaries', () => {
+  const helper = source.slice(source.indexOf('  function yamlSourceForRow('), source.indexOf('  function makeYamlPre('));
+  const pick = vm.runInNewContext(code + '\n' + helper + '\nyamlSourceForRow', {
+    sourceIdForRow: () => 'evmChisel', rawDecodedForRow: row => row.raw || {}, extractOutputs: () => []
+  });
+  const original = '--- register hashtag x.com\n  - aaa\n  - DBxYoUTUBEvCoMzzzzzzzzzzzzzzZ31xMU';
+  const flattened = original.replace(/\s+/g, ' ');
+  assert.equal(pick({raw:{message:original},summary:{title:flattened}}), original);
+  assert.equal(pick({summary:{originalText:original,title:flattened}}), original);
+  assert.equal(pick({summary:{title:flattened,cleanText:flattened}}), '');
 });

@@ -153,7 +153,7 @@
       const merged = Object.assign({}, previous, incoming);
       // Index/address refreshes often omit display data already decoded from
       // this immutable transaction. Keep it until a richer value arrives.
-      ["opReturnText", "primaryUrl", "cleanText", "imageAssetPath", "imageMime", "ledgerFinance", "recordKind"].forEach(function (field) {
+      ["opReturnText", "primaryUrl", "cleanText", "originalText", "imageAssetPath", "imageMime", "ledgerFinance", "recordKind"].forEach(function (field) {
         if (!incoming[field] && previous[field] && !(field === "cleanText" && isGenericTitle(previous[field]))) merged[field] = previous[field];
       });
       if (isGenericTitle(incoming.cleanText)) merged.cleanText = previous.cleanText && !isGenericTitle(previous.cleanText) ? previous.cleanText : "";
@@ -240,7 +240,7 @@
         const summary = {};
         // Store public presentation fields only; raw transactions, accounts,
         // transport credentials and ledger-verification state are excluded.
-        ["txid", "title", "primaryUrl", "cleanText", "opReturnText", "opReturnUrls", "mediaCards",
+        ["txid", "title", "primaryUrl", "cleanText", "originalText", "opReturnText", "opReturnUrls", "mediaCards",
           "lines", "imageLines", "imageChordLines", "ipfsCount", "imageCount", "imageAssetPath",
           "imageMime", "imageBytes", "imageWidth", "imageHeight", "imageAssetId", "artifactId",
           "artifactAddress", "blockHeight", "blockTime", "blockTimeEstimated", "ledgerFinance",
