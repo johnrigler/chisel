@@ -1,6 +1,6 @@
 /* Chisel offline shell. No transaction, RPC, key or API responses are cached. */
 'use strict';
-const CACHE = 'chisel-shell-v76';
+const CACHE = 'chisel-shell-v77';
 const SHELL = ['./bundled.json?rev=20261129-v2956', './chisel.debug.js?rev=20261128-portal-diag-v2938', './chisel.portal.json.js?rev=20261127-json-formats-v2930', './chisel.portal.json.css?rev=20261127-json-formats-v2930', './chisel.portal.coverage.js?rev=20261127-ledger-map-v2929', './chisel.portal.coverage.css?rev=20261127-ledger-map-v2929', './chisel.portal.cache.js?rev=20261127-data-cache-v2928', './chisel.twetch.identity.js?rev=20261126-twetch-proof-v2919', './chisel.bitcoin-family.js?rev=20261126-family-balance-v2918', './chisel.send.registry.js?rev=20261126-send-registry-v295', './chisel.bsv.write.js?rev=20261126-send-registry-v295', './chisel.send.workspace.js?rev=20261126-send-registry-v295', './chisel.portal.view.js?rev=20261126-row-navigation-v28102', './data-bundled/portal-first-page.js?rev=20261125-fast-feed-v2894', './chisel.polygon.send.js?rev=20261125-polygon-recent-v2893', './chisel.evm.local.js?rev=20261125-polygon-fees-v2890', './chisel.evm.share.js?rev=20261125-local-polygon-v2884', './chisel.youtube.ui.js?rev=20261125-local-polygon-v2884', './chisel.evm.decode.js?rev=20261125-polygon-share-v2881', './chisel.bsv.media.js?rev=20261127-treechat-links-v2923', './chisel.portal.explore.js?rev=20261127-treechat-links-v2923', './chisel.portal.record.css?rev=20261127-ledger-map-v2929', './', './index.html', './chisel.portal.mobile.css?rev=20261129-yaml-no-title-wrapper-v2946', './tools/qrField/index.html?rev=20261119-simple-labels-v2865', './manifest.webmanifest', './chisel-icon.svg', './chisel.version.js?rev=20261129-yaml-no-title-wrapper-v2946', './app.js?rev=20261126-menu-account-v2913', './chisel.js', './chisel.portal.discovery.js?rev=20261127-ledger-map-v2929', './chisel.portal.store.js?rev=20261129-yaml-stream-pre-v2945', './chisel.portal.payload.js?rev=20261122-bsv-scan-v2867', './chisel.portal.record.js?rev=20261126-refresh-route-v297', './chisel.interactions.js?rev=20261126-record-source-v2898', './chisel.interactions.ui.js?rev=20261126-compact-comments-v28106', './chisel.thunderwords.js?rev=20261122-bsv-scan-v2867', './chisel.portal.static-data.js?rev=20261128-portal-diag-v2938', './chisel.portal.js?rev=20261129-yaml-no-title-wrapper-v2946', './chisel.header-identity.js?rev=20261125-polygon-fees-v2890', './chisel.networks.js?rev=20261126-family-balance-v2918', './chisel.networks.ui.js?rev=20261120-network-accounts-v2866'];
 self.addEventListener('install', event => {
   event.waitUntil((async () => {
@@ -31,7 +31,7 @@ self.addEventListener('fetch', event => {
   if (/\/(?:api|rpc|fileproxy|chisel[-_]data)\//i.test(url.pathname)) return;
   event.respondWith((async () => {
     const cache = await caches.open(CACHE);
-    const versionedShell = !isNav && url.searchParams.has("rev") && SHELL.some(path => new URL(path,self.registration.scope).href === req.url);
+    const versionedShell = !isNav && url.pathname !== new URL("./bundled.json", self.registration.scope).pathname && url.searchParams.has("rev") && SHELL.some(path => new URL(path,self.registration.scope).href === req.url);
     if (versionedShell) {
       const saved = await cache.match(req);
       if (saved) return saved;

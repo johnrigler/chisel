@@ -10044,6 +10044,33 @@ function getPortalFirstCharacter() {
     const showAll = $("#portalShowAllSourcesButton");
     if (showAll) showAll.onclick = function () { focusPortalSources(PORTAL_FILTER_IDS.slice()); };
 
+    const saveBundle = $("#portalSaveBundleButton");
+    if (saveBundle) saveBundle.onclick = function () {
+      const rows = Array.from(document.querySelectorAll("#portalTransactionList > .portalStreamItem[data-key]"))
+        .map(node => state.portalRowKeys[node.dataset.key])
+        .filter(row => row && !row.draftRecord && /^[a-z0-9]+:[a-f0-9]{64}$/i.test(row.key));
+      if (!rows.length) { window.alert("No transaction records are displayed yet."); return; }
+      const bundled = rows.map(row => {
+        const summary = row.summary || {}, payload = portalPayloadForRow(row);
+        return {
+          key: row.key,
+          title: payload.yaml ? payload.text : String(summary.title || summary.cleanText || "Transaction").slice(0, 120),
+          time: rowTime(row)
+        };
+      });
+      const link = document.createElement("a");
+      const url = URL.createObjectURL(new Blob([pretty(bundled) + "\n"], {type: "application/json"}));
+      try {
+        link.href = url;
+        link.download = "bundled.json";
+        document.body.appendChild(link);
+        link.click();
+      } finally {
+        link.remove();
+        window.setTimeout(() => URL.revokeObjectURL(url), 60000);
+      }
+    };
+
     if (saveCurrentTx) saveCurrentTx.onclick = async function () {
       try { await saveCurrentTransaction(); }
       catch (error) { setStatus(error.message || String(error), true); }
