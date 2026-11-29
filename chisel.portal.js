@@ -4969,6 +4969,7 @@
   function makeYamlPre(value) {
     const pre = document.createElement("pre");
     pre.className = "portalYamlPre";
+    pre.dataset.format = "yaml";
     pre.textContent = value + (/(?:\n|\r(?!\n))[ \t]*(?:\r\n|\r|\n)$/.test(value) ? "" : (value.match(/(?:\r\n|[\r\n])$/) || ["\n\n"])[0]);
     return pre;
   }
@@ -4993,7 +4994,9 @@
     }
     const wrapper = document.createElement(yaml ? "div" : "span");
     wrapper.className = yaml ? "portalReadableText portalYamlText" : "portalReadableText";
-    wrapper.appendChild(makeContent(text.slice(0, end)));
+    const content = makeContent(yaml ? text : text.slice(0, end));
+    if (yaml && end < text.length) content.setAttribute("data-preview", "");
+    wrapper.appendChild(content);
     if (end < text.length) {
       const button = document.createElement("button");
       button.type = "button";
@@ -5005,7 +5008,8 @@
         const control = event.currentTarget;
         const open = control.getAttribute("aria-expanded") !== "true";
         const parent = control.parentNode;
-        parent.replaceChild(makeContent(open ? text : text.slice(0, end)), parent.firstChild);
+        if (yaml) content.toggleAttribute("data-preview", !open);
+        else parent.replaceChild(makeContent(open ? text : text.slice(0, end)), parent.firstChild);
         control.setAttribute("aria-expanded", String(open));
         control.textContent = open ? "[less]" : "[more]";
       };

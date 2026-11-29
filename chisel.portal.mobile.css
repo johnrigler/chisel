@@ -453,6 +453,7 @@
   color: inherit;
   background: transparent;
 }
+.portalYamlPre[data-preview] { max-height: 15em; overflow-y: hidden; }
 .portalTextMore { margin-top: 4px; }
 .portalStreamItem:not(.isExpanded) .portalStreamRow > .portalStreamTitle:has(.portalReadableText) {
   max-height: none;
