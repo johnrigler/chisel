@@ -4880,47 +4880,12 @@
     return printableText(out).replace(/\s+/g, " ").trim();
   }
 
-  function transactionTextUrlRanges(value) {
-    const text = String(value || ""), links = [];
-    const pattern = /https?:\/\/[^\s'"<>]+/gi;
-    let match;
-    while ((match = pattern.exec(text))) {
-      // A Markdown label and its destination can contain adjacent URLs.
-      let url = match[0].split(/\]\(|\]\[/)[0], previous;
-      do {
-        previous = url;
-        url = url.replace(/[.,;!?]+$/, "");
-        [["(", ")"], ["[", "]"], ["{", "}"]].forEach(function (pair) {
-          while (url.endsWith(pair[1]) && url.split(pair[1]).length > url.split(pair[0]).length) url = url.slice(0, -1);
-        });
-      } while (url !== previous);
-      pattern.lastIndex = match.index + url.length;
-      const href = CHISEL.safeWebUrl(decodeHtmlEntities(url), window.location.href);
-      if (href) links.push({start: match.index, end: pattern.lastIndex, raw: url, href: href});
-    }
-    return links;
-  }
+  function transactionTextUrlRanges(value) { return window.CHISEL_BUNDLE.transactionTextUrlRanges(value); }
+  function appendLinkedTransactionText(container, value) { window.CHISEL_BUNDLE.appendLinkedTransactionText(container, value); }
 
-  function appendLinkedTransactionText(container, value) {
-    const text = String(value || ""), links = transactionTextUrlRanges(text);
-    if (!links.length) { container.textContent = text; return; }
-    let offset = 0;
-    function appendText(fragment) {
-      if (!fragment) return;
-      const span = document.createElement("span"); span.textContent = fragment; container.appendChild(span);
-    }
-    links.forEach(function (link) {
-      appendText(text.slice(offset, link.start));
-      const anchor = document.createElement("a");
-      setSafeHref(anchor, link.href);
-      anchor.className = "isDirectLink portalPayloadLink";
-      anchor.target = "_blank"; anchor.rel = "noopener noreferrer";
-      anchor.textContent = link.raw;
-      anchor.onclick = function (event) { event.stopPropagation(); };
-      container.appendChild(anchor);
-      offset = link.end;
-    });
-    appendText(text.slice(offset));
+  function payloadContainsUrl(text, url) {
+    const href = CHISEL.safeWebUrl(decodeHtmlEntities(url), window.location.href);
+    return !!href && transactionTextUrlRanges(text).some(link => link.href === href);
   }
 
   function findYamlBlock(value) {
@@ -4970,7 +4935,7 @@
     const pre = document.createElement("pre");
     pre.className = "portalYamlPre";
     pre.dataset.format = "yaml";
-    pre.textContent = value + (/(?:\n|\r(?!\n))[ \t]*(?:\r\n|\r|\n)$/.test(value) ? "" : (value.match(/(?:\r\n|[\r\n])$/) || ["\n\n"])[0]);
+    appendLinkedTransactionText(pre, value + (/(?:\n|\r(?!\n))[ \t]*(?:\r\n|\r|\n)$/.test(value) ? "" : (value.match(/(?:\r\n|[\r\n])$/) || ["\n\n"])[0]));
     return pre;
   }
 
@@ -5248,8 +5213,9 @@
       const url = display.url;
       const saved = display.saved;
       // A URL in YAML is not a second copy of the ledger message.
-      if (yaml && (!card.kind || card.kind === "link") && !display.thumbnailUrl &&
-          !saved && !display.authorName && !card.description && !card.provider) return;
+      const inYaml = yaml && payloadContainsUrl(yaml, url);
+      if (inYaml && (!card.kind || card.kind === "link") && !display.thumbnailUrl &&
+          !display.authorName && !(saved && (saved.title || saved.description)) && !card.description) return;
       const media = document.createElement("div");
       media.className = "portalEvmMediaCard";
       if (card.videoId || String(card.kind || "").toLowerCase() === "youtube") media.classList.add("isYoutube");
@@ -5292,7 +5258,7 @@
         body.appendChild(p);
       }
 
-      if (url) {
+      if (url && !inYaml) {
         const urlLine = document.createElement("p");
         urlLine.appendChild(makeRecordLink(url));
         body.appendChild(urlLine);
@@ -5400,7 +5366,8 @@
     const kind = summary.recordKind || decoded.kind || summary.functionName || summary.methodId || "EVM record";
     const rawText = decoded.message || decoded.text || decoded.body || summary.cleanText || (decoded.image ? "" : summary.title) || "";
     const cleanText = cleanHtmlishText(rawText);
-    const urls = uniqueStrings([summary.primaryUrl].concat(safeArray(summary.opReturnUrls), extractUrlsFromText(rawText), extractUrlsFromText(summary.title)));
+    const yamlRecord = yamlTextForRow(row);
+    const urls = uniqueStrings([summary.primaryUrl].concat(safeArray(summary.opReturnUrls), extractUrlsFromText(rawText), extractUrlsFromText(summary.title))).filter(url => !yamlRecord || !payloadContainsUrl(yamlRecord, url));
     const mediaCards = collectEvmMediaCards(row);
 
     if (!words.length && !receivers.length && !cleanText && !urls.length && !kind) return null;
@@ -5423,7 +5390,6 @@
     block.appendChild(meta);
 
     if (decoded.decodeError) block.appendChild(makeInlinePre("Input decoding error", decoded.decodeError, false));
-    const yamlRecord = yamlTextForRow(row);
     if (!yamlRecord && (decoded.message || decoded.body)) {
       block.appendChild(makeInlinePre("Original ledger message", decoded.message || decoded.body, false));
     }
@@ -6141,7 +6107,7 @@
     }
 
     const primaryTarget = recordTargetUrlForRow(row);
-    if (primaryTarget) {
+    if (primaryTarget && !payloadContainsUrl(yamlTextForRow(row), primaryTarget)) {
       const primary = document.createElement("a");
       primary.className = "secondaryButton";
       primary.classList.add("portalRecordTarget");
@@ -6869,7 +6835,7 @@
         }, 0);
       }
     }
-    const targets = uniqueStrings([primaryUrl, thumbnailTarget].filter(Boolean));
+    const targets = uniqueStrings([primaryUrl, thumbnailTarget].filter(Boolean)).filter(url => !yamlText || !payloadContainsUrl(yamlText, url));
     targets.forEach(function (target) {
       const urlLine = document.createElement("span");
       urlLine.className = "portalStreamOpReturn";

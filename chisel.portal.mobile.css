@@ -20,12 +20,13 @@
   font-weight: 500;
 }
 
-.portalStreamOpReturn a.portalPayloadLink,
-.portalLedgerSubtitle a.portalPayloadLink {
-  text-decoration: underline;
-  text-underline-offset: 0.15em;
+/* Ledger URLs look like the original text, including after a visit. */
+a.portalPayloadLink:is(:link, :visited, :hover, :active) {
+  color: inherit;
+  text-decoration: none;
   cursor: pointer;
 }
+.portalStreamTitle a.portalPayloadLink::after { content: none; }
 
 /* No redundant "details" or "verify" links on a collapsed transaction. */
 .portalStreamItem:not(.isExpanded) .portalStreamVerify {

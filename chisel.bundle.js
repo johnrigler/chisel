@@ -65,7 +65,59 @@ function serializeBundle(rows){
   });
   return result.join("\n")+"\n";
 }
-  window.CHISEL_BUNDLE = {currencyForKey, parse:parseBundle, serialize:serializeBundle};
+  function safePayloadUrl(value) {
+    const text = String(value || "").replace(/&amp;/g, "&").replace(/&lt;/g, "<").replace(/&gt;/g, ">").replace(/&quot;/g, '"').replace(/&#39;/g, "'").trim();
+    if (!text || /[\u0000-\u001f\u007f]/.test(text)) return "";
+    try {
+      const url = new URL(text);
+      return /^(?:https?:)$/.test(url.protocol) && !url.username && !url.password ? url.href : "";
+    } catch (_) { return ""; }
+  }
+
+  function transactionTextUrlRanges(value) {
+    const text = String(value || ""), links = [];
+    const pattern = /https?:\/\/[^\s'"<>]+/gi;
+    let match;
+    while ((match = pattern.exec(text))) {
+      // A Markdown label and its destination can contain adjacent URLs.
+      let url = match[0].split(/\]\(|\]\[/)[0], previous;
+      do {
+        previous = url;
+        url = url.replace(/[.,;!?]+$/, "");
+        [["(", ")"], ["[", "]"], ["{", "}"]].forEach(function (pair) {
+          while (url.endsWith(pair[1]) && url.split(pair[1]).length > url.split(pair[0]).length) url = url.slice(0, -1);
+        });
+      } while (url !== previous);
+      pattern.lastIndex = match.index + url.length;
+      const href = safePayloadUrl(url);
+      if (href) links.push({start: match.index, end: pattern.lastIndex, raw: url, href: href});
+    }
+    return links;
+  }
+
+  function appendLinkedTransactionText(container, value) {
+    const text = String(value || ""), links = transactionTextUrlRanges(text);
+    if (!links.length) { container.textContent = text; return; }
+    let offset = 0;
+    function appendText(fragment) {
+      if (!fragment) return;
+      container.appendChild(document.createTextNode(fragment));
+    }
+    links.forEach(function (link) {
+      appendText(text.slice(offset, link.start));
+      const anchor = document.createElement("a");
+      anchor.href = link.href;
+      anchor.className = "isDirectLink portalPayloadLink";
+      anchor.target = "_blank"; anchor.rel = "noopener noreferrer";
+      anchor.textContent = link.raw;
+      anchor.onclick = function (event) { event.stopPropagation(); };
+      container.appendChild(anchor);
+      offset = link.end;
+    });
+    appendText(text.slice(offset));
+  }
+
+  window.CHISEL_BUNDLE = {currencyForKey, parse:parseBundle, serialize:serializeBundle, transactionTextUrlRanges, appendLinkedTransactionText};
 (async function(){
             if(document.body.dataset.mode!=="portal")return;
             const list=document.getElementById("portalTransactionList");
@@ -102,7 +154,7 @@ function serializeBundle(rows){
               const multiline=typeof r.bundle?.yaml==="string"||/[\r\n]/.test(r.title);
               const title=document.createElement(multiline?"pre":"span");
               if(multiline){title.className="portalYamlPre";title.dataset.format="yaml";}
-              title.textContent=multiline?r.title:"  "+r.title;
+              appendLinkedTransactionText(title,multiline?r.title:"  "+r.title);
               line.appendChild(title);
               const meta=document.createElement("div");meta.style.cssText="font-size:11px;opacity:.8";
               meta.textContent=(r.time&&Number.isFinite(r.time)&&r.time<253402300799?new Date(r.time*1000).toISOString().slice(0,16).replace("T"," ")+" · ":"")+r.key.split(":")[1].slice(0,16)+"…";
