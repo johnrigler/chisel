@@ -1554,17 +1554,11 @@
   function renderTitleLink(container, title, url) {
     if (!container) return;
     container.innerHTML = "";
-    const label = title || (url ? url : "No transaction selected");
+    if (title && title !== url) container.textContent = title;
     if (url) {
-      const a = document.createElement("a");
-      setSafeHref(a, url);
-      a.target = "_blank";
-      a.rel = "noopener noreferrer";
-      a.textContent = label;
-      container.appendChild(a);
-      return;
-    }
-    container.textContent = label;
+      if (container.textContent) container.appendChild(document.createTextNode(" "));
+      container.appendChild(makeRecordLink(url));
+    } else if (!title) container.textContent = "No transaction selected";
   }
 
   function collectAddressesFromVout(vout) {
@@ -4984,7 +4978,7 @@
     section.appendChild(heading);
     const pre = document.createElement("pre");
     pre.className = "json";
-    pre.textContent = value;
+    appendLinkedTransactionText(pre, value);
     pre.style.whiteSpace = "pre";
     pre.style.overflowX = "auto";
     section.appendChild(pre);
@@ -5011,13 +5005,15 @@
     return uniqueStrings(transactionTextUrlRanges(text).map(function (link) { return link.raw; }));
   }
 
-  function makeRecordLink(url, text) {
+  function makeRecordLink(url) {
     const a = document.createElement("a");
-    a.className = "secondaryButton";
+    a.className = "isDirectLink portalPayloadLink";
     setSafeHref(a, url);
     a.target = "_blank";
     a.rel = "noopener noreferrer";
-    a.textContent = text || "open record target";
+    a.textContent = url;
+    a.style.overflowWrap = "anywhere";
+    a.onclick = function (event) { event.stopPropagation(); };
     return a;
   }
 
@@ -5222,16 +5218,10 @@
       const url = display.url;
       const netflix = isNetflixLink(url);
       const saved = display.saved;
-      const media = document.createElement(url ? "a" : "div");
+      const media = document.createElement("div");
       media.className = "portalEvmMediaCard";
       if (card.videoId || String(card.kind || "").toLowerCase() === "youtube") media.classList.add("isYoutube");
       if (String(card.kind || "").toLowerCase() === "tiktok") media.classList.add("isTikTok");
-      if (url) {
-        setSafeHref(media, url);
-        media.target = "_blank";
-        media.rel = "noopener noreferrer";
-      }
-
       const previewUrl = display.previewUrl;
       const thumb = display.thumbnailUrl;
 
@@ -5279,18 +5269,24 @@
         body.appendChild(p);
       }
 
+      if (url) {
+        const urlLine = document.createElement("p");
+        urlLine.appendChild(makeRecordLink(url));
+        body.appendChild(urlLine);
+      }
       media.appendChild(body);
       grid.appendChild(media);
       if (previewUrl && previewUrl !== url) {
         const previewInfo = document.createElement("div");
         previewInfo.className = "portalEvmMediaBody";
         const preview = document.createElement("a");
-        preview.textContent = "Series preview: " + previewUrl;
+        preview.textContent = previewUrl;
         const safePreview = CHISEL.safeWebUrl(previewUrl, window.location.href);
         if (safePreview && /^https:\/\//i.test(safePreview) && /^https:\/\//i.test(previewUrl)) {
           setSafeHref(preview, safePreview);
           preview.target = "_blank";
           preview.rel = "noopener noreferrer";
+          previewInfo.appendChild(document.createTextNode("Series preview: "));
           previewInfo.appendChild(preview);
         } else {
           previewInfo.textContent = "Series preview reference: " + previewUrl;
@@ -5418,8 +5414,8 @@
     if (urls.length) {
       const actions = document.createElement("div");
       actions.className = "actions";
-      urls.forEach(function (url, index) {
-        actions.appendChild(makeRecordLink(url, index ? "open link " + (index + 1) : "open record target"));
+      urls.forEach(function (url) {
+        actions.appendChild(makeRecordLink(url));
       });
       block.appendChild(actions);
     }
@@ -6132,7 +6128,9 @@
       setSafeHref(primary, primaryTarget);
       primary.target = "_blank";
       primary.rel = "noopener noreferrer";
-      primary.textContent = isNetflixLink(primaryTarget) ? "original Netflix URL (may not resolve)" : "open record target";
+      primary.textContent = primaryTarget;
+      primary.style.overflowWrap = "anywhere";
+      if (isNetflixLink(primaryTarget)) primary.title = "Original Netflix URL (may not resolve)";
       actions.appendChild(primary);
     }
     if(treechat&&treechat.url){
@@ -6788,20 +6786,9 @@
       togglePortalRowDetails(row.key).catch(function (error) { setStatus(error.message || String(error), true); });
     };
 
-    let thumb = document.createElement("span");
+    const thumb = document.createElement("span");
     thumb.className = "portalStreamThumb";
     const thumbnailTarget = appendRowThumbnail(thumb, row);
-    if (thumbnailTarget && !thumb.classList.contains("isEmpty")) {
-      const thumbnailLink = document.createElement("a");
-      thumbnailLink.className = thumb.className + " isLinked";
-      setSafeHref(thumbnailLink, thumbnailTarget);
-      thumbnailLink.target = "_blank";
-      thumbnailLink.rel = "noopener noreferrer";
-      thumbnailLink.title = "open media";
-      thumbnailLink.setAttribute("aria-label", "open media");
-      while (thumb.firstChild) thumbnailLink.appendChild(thumb.firstChild);
-      thumb = thumbnailLink;
-    }
 
     const recordLink = !row.draftRecord && window.CHISEL_PORTAL_RECORD ? portalRecordUrl(row) : "";
     if (recordLink) {
@@ -6845,22 +6832,19 @@
     titleWrap.title = !expanded && embeddedImagePreview
       ? "Embedded image · expand for full record"
       : compactGeneric ? (recordLink ? "Open Chisel record page" : "Expand for transaction details") : expanded ? titleText : compactPortalHeading(titleText);
-    if (primaryUrl) {
-      const titleLink = document.createElement("a");
-      setSafeHref(titleLink, primaryUrl);
-      titleLink.target = "_blank";
-      titleLink.rel = "noopener noreferrer";
-      titleLink.textContent = expanded ? titleText : embeddedImagePreview && !post ? "Embedded image" : compactPortalHeading(titleText);
-      titleLink.className = "isDirectLink";
-      titleWrap.appendChild(titleLink);
-    } else {
-      // Plain notes need one full text copy, not a duplicate truncated title.
-      const heading = post ? window.CHISEL_PORTAL_EXPLORE.twetchTitle(post) : genericTitle || bsvInlineImage || titleText === truncateText(opText, 96) ? "" : titleText;
-      const headingSpan = document.createElement("span");
-      headingSpan.className = "portalStreamHeading";
-      headingSpan.textContent = expanded ? heading : embeddedImagePreview && !post ? "" : compactPortalHeading(heading);
-      titleWrap.appendChild(headingSpan);
-    }
+    // Titles and payloads are not external link wrappers.
+    const heading = primaryUrl ? titleText : post ? window.CHISEL_PORTAL_EXPLORE.twetchTitle(post) : genericTitle || bsvInlineImage || titleText === truncateText(opText, 96) ? "" : titleText;
+    const headingSpan = document.createElement("span");
+    headingSpan.className = "portalStreamHeading";
+    headingSpan.textContent = expanded ? heading : embeddedImagePreview && !post ? (primaryUrl ? "Embedded image" : "") : compactPortalHeading(heading);
+    titleWrap.appendChild(headingSpan);
+    const targets = uniqueStrings([primaryUrl, thumbnailTarget].filter(Boolean));
+    targets.forEach(function (target) {
+      const urlLine = document.createElement("span");
+      urlLine.className = "portalStreamOpReturn";
+      urlLine.appendChild(makeRecordLink(target));
+      titleWrap.appendChild(urlLine);
+    });
     if (!row.draftRecord && tickerForCoin(canonicalCoinForRow(row)) && /^[0-9a-f]{64}$/i.test(String(row.txid||""))) titleWrap.appendChild(makeNotepadButton(row));
     if (appendCollapsedMediaMetadata(titleWrap, row)) item.classList.add("hasMediaMetadata");
     const taggedFormats = new Set();

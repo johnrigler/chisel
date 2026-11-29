@@ -40,7 +40,32 @@ for (const [input, expected] of cases) {
 }
 test('YAML renderer uses original text, not markup or normalization', () => {
   const renderer = source.slice(source.indexOf('  function appendYamlRecord('), source.indexOf('  function extractUrlsFromText('));
-  assert.match(renderer, /pre\.textContent = value;/);
+  assert.match(renderer, /appendLinkedTransactionText\(pre, value\);/);
   assert.match(renderer, /copyPortalText\(value, copy\)/);
-  assert.doesNotMatch(renderer, /innerHTML|appendLinkedTransactionText\(pre, value\)/);
+  assert.doesNotMatch(renderer, /innerHTML/);
+});
+
+test('only URL substrings become anchors; YAML text stays identical', () => {
+  const functions = source.slice(source.indexOf('  function transactionTextUrlRanges('), source.indexOf('  function findYamlBlock('));
+  const node = tag => ({tag, children: [], textContent: '', appendChild(child) { this.children.push(child); }});
+  const context = {
+    document: {createElement: node},
+    CHISEL: {safeWebUrl: value => /^https?:\/\//.test(value) ? value : ''},
+    window: {location: {href: 'https://example.org/'}},
+    decodeHtmlEntities: value => value,
+    setSafeHref: (element, value) => {element.href = value;}
+  };
+  const append = vm.runInNewContext(functions + '\nappendLinkedTransactionText', context);
+  const original = '--- register # https://x.com\n  - aaa\n  - https://example.org/path\n';
+  const pre = node('pre');
+  append(pre, original);
+  assert.equal(pre.children.map(child => child.textContent).join(''), original);
+  assert.deepEqual(pre.children.filter(child => child.tag === 'a').map(child => [child.textContent, child.href]),
+    [['https://x.com', 'https://x.com'], ['https://example.org/path', 'https://example.org/path']]);
+});
+test('record titles, media cards and thumbnails are not external anchors', () => {
+  assert.doesNotMatch(source, /const titleLink = document\.createElement\("a"\)/);
+  assert.doesNotMatch(source, /const media = document\.createElement\(url \? "a" : "div"\)/);
+  assert.doesNotMatch(source, /const thumbnailLink = document\.createElement\("a"\)/);
+  assert.match(source, /a\.textContent = url;/);
 });
