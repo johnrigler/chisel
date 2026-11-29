@@ -4944,7 +4944,7 @@
     }
     if (!items.length) return "";
     header = header.replace(/:\s*$/, "");
-    return "---\n" + header + ":\n" + items.map(function (item) {
+    return "--- " + header + ":\n" + items.map(function (item) {
       return "  - " + item;
     }).join("\n");
   }
