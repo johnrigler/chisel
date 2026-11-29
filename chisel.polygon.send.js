@@ -184,7 +184,7 @@
   function updateText() {
     invalidate();
     const count = new TextEncoder().encode(text.value).length;
-    $("polygonSendBytes").textContent = count + " / 80 UTF-8 bytes";
+    $("polygonSendBytes").textContent = count + " UTF-8 bytes";
   }
   function takeDraft(value) {
     if (typeof value === "string" && value.trim()) { text.value = value; updateText(); }
@@ -245,7 +245,7 @@
       const token = generation;
       const data = root.CHISEL_EVM_SHARE.encodeText(text.value).hex;
       const result = await writer.prepare(provider,{deploymentId:"chisel.polygon.137",functionName:"logRecord",args:{logData:data}});
-      $("polygonSendBytes").textContent = new TextEncoder().encode(text.value).length + " / 80 UTF-8 bytes";
+      $("polygonSendBytes").textContent = new TextEncoder().encode(text.value).length + " UTF-8 bytes";
       const fees = provider === local ? await local.quote({from:result.from,to:result.to,data:result.data,value:result.value},result.gasEstimate, {
         priorityGwei:priority.value, maxFeeGwei:maxFee.value, gasLimit:gasLimit.value
       }) : null;
