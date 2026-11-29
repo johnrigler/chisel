@@ -1,4 +1,4 @@
-const bundled=[
+[
   {
     "key": "evmJethro:21606654644f27e1d292a081aa1d17ff7fc2a99f4ac521f1d4dcf612bcaa3ea7",
     "title": "mapArtifact",
@@ -59,4 +59,4 @@ const bundled=[
     "title": "\u003ca href=\"https://google.com\"> Google \u003c/a>",
     "time": 1741134957
   }
-];
+]

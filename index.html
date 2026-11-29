@@ -1,10 +1,10 @@
 <!DOCTYPE html>
 <html lang="en">
 <head>
-  <meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'self' 'wasm-unsafe-eval' 'sha256-IZZaEQXoXhNWQ3lQzavMT1jL34aNQ5hlX9LRAZLstXU=' 'sha256-I+7AUwXmWyjQ8AKvwAMSEANQU4+Z0wkMOeTeWPPBySA=' 'sha256-y6csnKO6qFLjATKeEj3BbcML9GSbaunxrEruIrtt4KI='; style-src 'self' 'unsafe-inline'; img-src 'self' https: http: data: blob:; media-src 'self' https: http: data: blob:; connect-src 'self' https: http: wss: ws:; frame-src 'self' https: http:; worker-src 'self' blob:; font-src 'self' data:; object-src 'none'; base-uri 'self'; form-action 'self'">
+  <meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'self' 'wasm-unsafe-eval' 'sha256-fxnQjMzbIxmAKxkEhnybmnJuhZjvYIq3YOIVOb7AbAw=' 'sha256-I+7AUwXmWyjQ8AKvwAMSEANQU4+Z0wkMOeTeWPPBySA=' 'sha256-y6csnKO6qFLjATKeEj3BbcML9GSbaunxrEruIrtt4KI='; style-src 'self' 'unsafe-inline'; img-src 'self' https: http: data: blob:; media-src 'self' https: http: data: blob:; connect-src 'self' https: http: wss: ws:; frame-src 'self' https: http:; worker-src 'self' blob:; font-src 'self' data:; object-src 'none'; base-uri 'self'; form-action 'self'">
   <meta charset="utf-8" />
   <meta content="width=device-width, initial-scale=1" name="viewport" />
-  <title>Chisel 2.9.55</title>
+  <title>Chisel 2.9.56</title>
   <meta name="description" content="Chisel is a browser-first portal for public ledger records, readable artifacts, and transaction tools.">
   <meta property="og:type" content="website">
   <meta property="og:site_name" content="Chisel">
@@ -2419,7 +2419,7 @@
   <header>
     <div class="shell">
       <div class="topBar">
-        <div class="headerBrand"><h1>Chisel</h1><p id="version" class="muted">chisel v2.9.55</p></div>
+        <div class="headerBrand"><h1>Chisel</h1><p id="version" class="muted">chisel v2.9.56</p></div>
         <div class="headerIdentity" id="headerIdentity" title="Current public identity; open menu for account actions">
           <label class="headerCurrencyLabel" for="headerCurrency">Currency</label>
           <select id="headerCurrency" aria-label="Choose active Send currency">
@@ -2492,7 +2492,7 @@
     </div>
   </section>
 
-  <script src="chisel.version.js?rev=20261129-bundled-v2955"></script>
+  <script src="chisel.version.js?rev=20261129-bundled-json-v2956"></script>
   <main inert>
     <section class="panel">
       <div class="modeNav" aria-label="Chisel modes">
@@ -2796,7 +2796,7 @@
               <option value="">Common Chisel address...</option>
               <option value="RRRRRRRRRRRRRRRRRRRRRRRRRRRRTvmrjL" data-amount="0.002">Ravencoin</option>
               <option value="LLLLLLLLLLLLLLLLLLLLLLLLLLLLXgkk2V" data-amount="0.002">Litecoin</option>
-	      <option value="DDDDDDDDDDDDDDDDDDDDDDDDDDDD5SVJPi" data-amount="0.0006">Digibyte</options>
+	      <option value="DDDDDDDDDDDDDDDDDDDDDDDDDDDD5SVJPi" data-amount="0.0006">Digibyte</option>
             </select>
             <button id="addCommonAddressButton" class="secondaryButton" type="button">ADD SUGGESTED</button>
           </div>
@@ -3169,9 +3169,8 @@
             <button id="portalShowAllSourcesButton" class="secondaryButton portalPageButton" type="button">show all</button>
           </div>
           <div id="portalTransactionList" class="portalTransactionList portalStreamTable muted" tabindex="0">◷ Loading ThunderWords…</div>
-          <script src="bundled.js?rev=20261129-v2955"></script>
           <script>
-          (function(){
+          (async function(){
             if(document.body.dataset.mode!=="portal")return;
             const list=document.getElementById("portalTransactionList");
             let rows=[];
@@ -3179,7 +3178,15 @@
               const saved=JSON.parse(localStorage.getItem("chisel.portal.recentDisplay.v1")||"[]");
               if(Array.isArray(saved))rows=saved.slice(0,20).filter(r=>r&&/^[a-z0-9]+:[a-f0-9]{64}$/i.test(r.key)&&r.summary).map(r=>({key:r.key,title:String(r.summary.title||r.summary.cleanText||"Transaction").slice(0,120),time:Number(r.summary.blockTime||0)}));
             }catch(_){}
-            if(!rows.length)rows=bundled;
+            if(!rows.length){
+              const initial=list.firstChild;
+              try {
+                const response=await fetch("bundled.json?rev=20261129-v2956");
+                if(!response.ok)return;
+                rows=await response.json();
+              }catch(_){return;}
+              if(!Array.isArray(rows)||list.firstChild!==initial||document.body.dataset.mode!=="portal")return;
+            }
             if(!rows.length)return;
             const preview=document.createElement("div");
             preview.setAttribute("data-portal-boot-preview","");
