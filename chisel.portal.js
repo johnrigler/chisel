@@ -4927,6 +4927,56 @@
     appendText(text.slice(offset));
   }
 
+  function normalizeHandwrittenYaml(value) {
+    const source = String(value || "").replace(/\\r\\n?/g, "\\n").trim();
+    if (!source) return "";
+    const lines = source.split("\\n");
+    let header = lines.shift().trim();
+    if (header === "---") header = String(lines.shift() || "").trim();
+    else if (header.slice(0, 3) === "---") header = header.slice(3).trim();
+    if (!header || /^-\\s/.test(header)) return "";
+    const items = [];
+    for (const line of lines) {
+      if (!line.trim()) continue;
+      const item = line.match(/^\\s*-\\s+(.+?)\\s*$/);
+      if (!item) return "";
+      items.push(item[1]);
+    }
+    if (!items.length) return "";
+    header = header.replace(/:\\s*$/, "");
+    return "---\\n" + header + ":\\n" + items.map(function (item) {
+      return "  - " + item;
+    }).join("\\n");
+  }
+
+  function appendYamlRecord(container, value) {
+    const section = document.createElement("section");
+    section.className = "portalInterpretedRecord portalYamlRecord";
+    const heading = document.createElement("h5");
+    heading.textContent = "YAML record";
+    section.appendChild(heading);
+    const pre = document.createElement("pre");
+    pre.className = "json";
+    appendLinkedTransactionText(pre, value);
+    section.appendChild(pre);
+    const actions = document.createElement("div");
+    actions.className = "actions";
+    const copy = document.createElement("button");
+    copy.type = "button";
+    copy.className = "secondaryButton";
+    copy.textContent = "COPY YAML";
+    copy.title = "Copy the formatted YAML record";
+    copy.onclick = function (event) {
+      event.preventDefault(); event.stopPropagation();
+      copyPortalText(value, copy).catch(function (error) {
+        setStatus(error.message || String(error), true);
+      });
+    };
+    actions.appendChild(copy);
+    section.appendChild(actions);
+    container.appendChild(section);
+  }
+
   function extractUrlsFromText(text) {
     return uniqueStrings(transactionTextUrlRanges(text).map(function (link) { return link.raw; }));
   }
@@ -5323,9 +5373,14 @@
     block.appendChild(meta);
 
     if (decoded.decodeError) block.appendChild(makeInlinePre("Input decoding error", decoded.decodeError, false));
-    if (decoded.message || decoded.body) block.appendChild(makeInlinePre("Original ledger message", decoded.message || decoded.body, false));
+    const yamlRecord = normalizeHandwrittenYaml(rawText);
+    if (!yamlRecord && (decoded.message || decoded.body)) {
+      block.appendChild(makeInlinePre("Original ledger message", decoded.message || decoded.body, false));
+    }
 
-    if (cleanText) {
+    if (yamlRecord) {
+      appendYamlRecord(block, yamlRecord);
+    } else if (cleanText) {
       const message = document.createElement("p");
       const compactText = mediaCards.length && cleanText.length > 520 ? cleanText.slice(0, 517) + "…" : cleanText;
       message.textContent = compactText;
