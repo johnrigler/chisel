@@ -1284,6 +1284,14 @@
       if(binary.length)return binary.map(f=>["Bitcoin B",f.name||f.mime,f.bytes.toLocaleString()+" bytes",f.containerFragment?"Ogg stream fragment":"",f.complete?"":"incomplete payload"].filter(Boolean).join(" · ")).join("\n");
     }
     const outputs = extractOutputs(row && row.raw).filter(function (output) { return output.opReturnPayload; });
+    const savedText = String(row && row.summary && (row.summary.opReturnText || row.summary.originalText || row.summary.cleanText) ||
+      row && row.draftRecord && row.draftRecord.ledger.opReturnText || "").trim();
+    // Hydration can yield script labels or partial outputs rather than readable
+    // bytes. Do not replace existing readable text with those placeholders.
+    if (savedText && !savedText.includes("\ufffd") && !outputs.some(function (output) {
+      const payload = output.opReturnPayload;
+      return (payload.kind === "ascii" || payload.kind === "utf8") && payload.text && !payload.text.includes("\ufffd");
+    }) && !portalStructuredPayload(savedText)) return savedText;
     if (outputs.length) {
       const structured = new Map(portalStructuredPayloadsForRow(row).map(function (payload) { return [payload.output, payload]; }));
       return outputs.map(function (output) {
@@ -1291,8 +1299,7 @@
         return portalPayloadPreview(payload.text || payload.label, structured.get(output.n) || null);
       }).join("\n");
     }
-    const text = String(row && row.summary && row.summary.opReturnText ||
-      row && row.draftRecord && row.draftRecord.ledger.opReturnText || "").trim();
+    const text = savedText;
     if (/^(?:bsv|bsvTestnet)$/.test(canonicalCoinForRow(row)) && /BSVWRAPPER_MERKLE_E|indelible\.claude-code/.test(text)) return "Encrypted artifact · open record to inspect envelope";
     return text.includes("\ufffd") ? "OP_RETURN data · open record to inspect bytes" : portalPayloadPreview(text, portalPayloadFormatsForRow(row)[0] || null);
   }
@@ -6032,7 +6039,7 @@
       }
     }, true);
     updatePortalDetailPart(view, "header", stamp + !!(options && options.recordPage), function (target) { appendPortalInlineHeader(target, row, options); }, true);
-    updatePortalDetailPart(view, "readingText", payload.yaml ? payload.text : stamp, function (target) {
+    updatePortalDetailPart(view, "readingText", JSON.stringify([payload.text, payload.yaml, !!(options && options.recordPage), row.raw, row.summary]), function (target) {
       if (payload.yaml) appendReadablePortalText(target, payload.text, true, true);
       else if (options && options.recordPage) appendPortalReadingText(target, row, payload.text);
     });
@@ -6071,10 +6078,13 @@
     // Preserve the existing prose and media filtering on the record page.
     if (twetchForRow(row) || treechatForRow(row) || bsvInlineImageForRow(row) || encryptedBsvFilesForRow(row).length) return;
     const payloads = extractOutputs(row.raw).map(function (output) { return output.opReturnPayload; }).filter(Boolean);
-    const text = row.raw ? payloads.filter(function (payload) {
-      return (payload.kind === "ascii" || payload.kind === "utf8") && payload.text && !portalStructuredPayload(payload.text);
-    }).map(function (payload) { return payload.text; }).join("\n") : fallbackText;
-    if (!text || !row.raw && findJsonPayload(text)) return;
+    const decodedText = payloads.filter(function (payload) {
+      return (payload.kind === "ascii" || payload.kind === "utf8") && payload.text && !payload.text.includes("\ufffd") && !portalStructuredPayload(payload.text);
+    }).map(function (payload) { return payload.text; }).join("\n");
+    const summary = row.summary || {};
+    const savedText = summary.opReturnText || summary.originalText || summary.cleanText || "";
+    const text = decodedText || savedText || (!row.raw ? fallbackText : "");
+    if (!text || !decodedText && (findJsonPayload(text) || text.includes("\ufffd"))) return;
     const content = document.createElement("div");
     content.className = "portalRecordText portalStreamOpReturn";
     content.setAttribute("aria-label", "Transaction text");
