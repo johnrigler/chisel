@@ -97,9 +97,7 @@
     parts.forEach(function (part, i) {
       if (!part.complete || part.data.length !== 34 || decoder.decode(part.data) !== PROTOCOL || !parts[i + 1] || (i>0 && !(parts[i-1].complete && parts[i-1].data.length===1 && parts[i-1].data[0]===124))) return;
       const payload = parts[i + 1], declared = parts[i + 2] && parts[i + 2].complete ? decoder.decode(parts[i + 2].data).trim().toLowerCase() : "";
-      const validDeclared = /^[a-z0-9!#      const mime = /^[a-z0-9!#$&^_.+-]+\/[a-z0-9!#$&^_.+-]+$/.test(declared) ? declared : sniff(payload.data);
-      if (!mime) return;^_.+-]+\/[a-z0-9!#      const mime = /^[a-z0-9!#$&^_.+-]+\/[a-z0-9!#$&^_.+-]+$/.test(declared) ? declared : sniff(payload.data);
-      if (!mime) return;^_.+-]+(?:\s*;.*)?$/.test(declared);
+      const validDeclared = /^[a-z0-9!#$&^_.+-]+\/[a-z0-9!#$&^_.+-]+(?:\s*;.*)?$/.test(declared);
       const ogg=oggInfo(payload.data), signature=sniff(payload.data) || (ogg ? "application/ogg" : "");
       let textLike=false;
       if (!validDeclared && !signature && payload.data.length) {
