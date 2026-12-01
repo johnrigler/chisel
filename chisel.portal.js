@@ -1288,7 +1288,8 @@
       row && row.draftRecord && row.draftRecord.ledger.opReturnText || "").trim();
     // Hydration can yield script labels or partial outputs rather than readable
     // bytes. Do not replace existing readable text with those placeholders.
-    if (savedText && !savedText.includes("\ufffd") && !outputs.some(function (output) {
+    if (outputs.length && savedText && !savedText.includes("\ufffd") &&
+        !/BSVWRAPPER_MERKLE_E|indelible\.claude-code/.test(savedText) && !outputs.some(function (output) {
       const payload = output.opReturnPayload;
       return (payload.kind === "ascii" || payload.kind === "utf8") && payload.text && !payload.text.includes("\ufffd");
     }) && !portalStructuredPayload(savedText)) return savedText;
@@ -6039,7 +6040,7 @@
       }
     }, true);
     updatePortalDetailPart(view, "header", stamp + !!(options && options.recordPage), function (target) { appendPortalInlineHeader(target, row, options); }, true);
-    updatePortalDetailPart(view, "readingText", JSON.stringify([payload.text, payload.yaml, !!(options && options.recordPage), row.raw, row.summary]), function (target) {
+    updatePortalDetailPart(view, "readingText", payload.yaml ? payload.text : stamp + !!(options && options.recordPage), function (target) {
       if (payload.yaml) appendReadablePortalText(target, payload.text, true, true);
       else if (options && options.recordPage) appendPortalReadingText(target, row, payload.text);
     });
