@@ -4097,8 +4097,61 @@
     return needle.split(/\s+/).filter(Boolean).every(function (part) { return hay.indexOf(part) !== -1; });
   }
 
+  let portalArchiveYear = "";
+  const portalArchiveLoads = new Map();
+
   function portalRowIsVisible(row) {
+    if (portalArchiveYear) {
+      const stamp = rowTime(row);
+      const year = stamp > 0 ? new Date(stamp * 1000).getUTCFullYear() : 0;
+      if (!year || (portalArchiveYear === "Legacy" ? year >= 2019 : year !== Number(portalArchiveYear))) return false;
+    }
     return getPortalFilterValue(sourceIdForRow(row)) && portalRowMatchesSearch(row);
+  }
+
+  function installPortalYearFilter() {
+    const anchor = $("#portalFocusBsvButton");
+    if (!anchor || $("#portalArchiveYear")) return;
+    const label = document.createElement("label");
+    label.className = "inlineOption compactOption";
+    label.textContent = "Year ";
+    const select = document.createElement("select");
+    select.id = "portalArchiveYear";
+    select.setAttribute("aria-label", "Archive year");
+    const years = ["", "Legacy"];
+    for (let year = 2019; year <= Math.max(2027, new Date().getUTCFullYear()); year++) years.push(String(year));
+    for (const year of years) {
+      const option = document.createElement("option");
+      option.value = year;
+      option.textContent = year || "All loaded years";
+      select.append(option);
+    }
+    label.append(select);
+    anchor.before(label);
+    select.onchange = async function () {
+      const year = select.value;
+      portalArchiveYear = year;
+      state.portalPage = 1;
+      requestPortalRender();
+      if (!year) return;
+      const generation = state.portalLoadGeneration;
+      const key = generation + ":" + year;
+      if (!portalArchiveLoads.has(key)) {
+        const url = "https://raw.githubusercontent.com/johnrigler/Chisel_" + year + "/main/data/manifest.json";
+        portalArchiveLoads.set(key, loadStaticManifest(url, {label: "Chisel " + year, badge: "archive", refresh: true}).catch(error => {
+          portalArchiveLoads.delete(key);
+          throw error;
+        }));
+      }
+      setStatus("Loading Chisel " + year + " archive…", false);
+      try {
+        const report = await portalArchiveLoads.get(key);
+        if (select.value === year) setStatus("Chisel " + year + ": " + report.total + " archive records loaded.", false);
+      } catch (error) {
+        if (select.value === year) setStatus("Archive " + year + ": " + (error.message || String(error)), true);
+      }
+      requestPortalRender();
+    };
   }
 
   function getFilteredPortalRows() {
@@ -9733,6 +9786,7 @@ function getPortalFirstCharacter() {
     const useSpendable = $("#portalUseSpendableAsIndexButton");
     const loadConversation = $("#portalLoadConversationButton");
     const loadStaticDataset = $("#portalLoadStaticDatasetButton");
+    installPortalYearFilter();
     const validateDataset = $("#portalValidateDatasetButton");
     const clearStream = $("#portalClearStreamButton");
     const loadLocalTxids = $("#portalLoadLocalTxidsButton");
