@@ -135,9 +135,11 @@
     async function load() {
       if(button.disabled)return;
       button.disabled=true;status.textContent=description+" · loading…";
-      let url="";
+      let url="", stage="Checking image size";
       try {
         if(!Number.isFinite(selected.bytes)||selected.bytes<=0||selected.bytes>32*1024*1024)throw Error("Image exceeds inline preview limit.");
+        stage="Retrieving complete image bytes";
+        if (!selected.complete && typeof api.loadFile !== "function") throw Error("Image recovery module is unavailable. Refresh Chisel.");
         let pending=inlineFiles.get(selected);
         if(!pending){
           pending=selected.complete?Promise.resolve(selected):api.loadFile(scope(row),row.txid,selected,root.fetch.bind(root),AbortSignal.timeout(30000));
@@ -146,7 +148,9 @@
         }
         const full=await pending;
         if(!section.isConnected)return;
-        if(!full.complete||!full.data||full.data.length!==full.bytes)throw Error("Complete image unavailable.");
+        stage="Validating recovered image bytes";
+        if(!full.complete||!full.data||full.data.length!==full.bytes)throw Error("Expected "+selected.bytes+" bytes; recovered "+(full.data?.length||0)+".");
+        stage="Decoding image in browser";
         url=URL.createObjectURL(new Blob([full.data],{type:full.mime}));
         img.src=url;await img.decode();
         if(!section.isConnected)return;
@@ -154,7 +158,7 @@
         status.textContent=description;
       }catch(error){
         img.removeAttribute("src");img.hidden=true;img.style.display="none";
-        status.textContent=description+" · "+(error.message||String(error));
+        status.textContent=description+" · "+stage+" failed: "+(error.message||String(error))+" · TXID "+row.txid;
         button.textContent="RETRY IMAGE";
       }finally{if(url)URL.revokeObjectURL(url);button.disabled=false;}
     }
@@ -387,13 +391,22 @@
             if (view.abort || view.url) return;
             const token = generation, selected = current, abort = new AbortController(); view.abort = abort; button.disabled = true;
             const timeout = root.setTimeout(function () { abort.abort(); }, 30000);
+            let stage = "Retrieving transaction JSON";
             view.status.textContent = "Loading image bytes…";
             try {
               const raw = selected.raw ? selected : await deps.hydrate(selected);
               if (generation !== token) return;
+              stage = "Locating image payload";
               let full = fileList(raw).find(function (entry) { return entry.output === file.output && entry.part === file.part && entry.protocol === file.protocol; });
               if (!full) throw new Error("File is absent from the saved transaction.");
-              if (!full.complete) full = await root.CHISEL_BSV_MEDIA.loadFile(coin, selected.txid, full, root.fetch.bind(root), abort.signal);
+              stage = "Retrieving complete image bytes";
+              if (!full.complete) {
+                if (typeof root.CHISEL_BSV_MEDIA?.loadFile !== "function") throw Error("Image recovery module is unavailable. Refresh Chisel.");
+                full = await root.CHISEL_BSV_MEDIA.loadFile(coin, selected.txid, full, root.fetch.bind(root), abort.signal);
+              }
+              stage = "Validating recovered image bytes";
+              if (!full.complete || !full.data || full.data.length !== full.bytes) throw Error("Expected "+file.bytes+" bytes; recovered "+(full.data?.length||0)+".");
+              stage = "Preparing browser image";
               if (generation !== token) return;
               if (!view.image) { view.image = doc.createElement("img"); view.image.alt = full.name || "BSV transaction image"; view.node.appendChild(view.image); }
               view.url = URL.createObjectURL(new Blob([full.data], {type: full.mime}));
@@ -406,14 +419,14 @@
               view.image.onerror = function () {
                 if (generation !== token || view.url !== imageUrl) return;
                 URL.revokeObjectURL(imageUrl); view.url = null;
-                view.status.textContent = "The browser could not display this image.";
+                view.status.textContent = "Recovered "+full.data.length.toLocaleString()+" bytes ("+full.mime+"), but browser decoding/display failed. TXID "+selected.txid;
                 button.hidden = false; button.textContent = "RETRY IMAGE"; button.disabled = false;
               };
               view.status.textContent = "Decoding image…";
               view.image.src = imageUrl;
             } catch (error) {
               if (generation === token) {
-                view.status.textContent = abort.signal.aborted ? "Image request timed out. Try loading it again." : error.message || String(error);
+                view.status.textContent = stage+" failed: "+(abort.signal.aborted ? "Request timed out after 30 seconds." : error.message || String(error))+" · TXID "+selected.txid+" · output "+file.output;
                 button.textContent = "RETRY IMAGE";
               }
             }
