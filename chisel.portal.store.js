@@ -157,6 +157,16 @@
       ["opReturnText", "primaryUrl", "cleanText", "originalText", "imageAssetPath", "imageMime", "ledgerFinance", "recordKind"].forEach(function (field) {
         if (!incoming[field] && previous[field] && !(field === "cleanText" && isGenericTitle(previous[field]))) merged[field] = previous[field];
       });
+      // Immutable ledger content already resolved by an index must not be
+      // replaced by a different, partial or lossy transport representation.
+      ["opReturnText", "originalText", "cleanText"].forEach(function (field) {
+        const old = previous[field], next = incoming[field];
+        if (typeof old !== "string" || !old.trim() || isGenericTitle(old) || old.includes("\ufffd")) return;
+        if (typeof next !== "string" || next.includes("\ufffd") || !next.includes(old)) merged[field] = old;
+      });
+      for (const field of ["lines", "imageLines", "imageChordLines", "files", "metadata"]) {
+        if (safeArray(previous[field]).length > safeArray(incoming[field]).length) merged[field] = previous[field];
+      }
       if (isGenericTitle(incoming.cleanText)) merged.cleanText = previous.cleanText && !isGenericTitle(previous.cleanText) ? previous.cleanText : "";
       ["opReturnUrls", "mediaCards", "imageChordLines", "evmWords", "evmReceivers", "evmAmounts", "files", "metadata", "parentInputs"].forEach(function (field) {
         if (!safeArray(incoming[field]).length && safeArray(previous[field]).length) merged[field] = previous[field];
@@ -180,7 +190,7 @@
         });
         merged.mediaCards = cards;
       }
-      if (previous.title && (!incoming.title || isLikelyUrl(incoming.title) ||
+      if (previous.title && (!incoming.title || isLikelyUrl(incoming.title) || /^(?:BSV (?:data output|transaction|large transaction)|OP_RETURN|JSON payload|Truncated OP_RETURN)$/i.test(incoming.title) ||
           (isGenericTitle(incoming.title) && !isGenericTitle(previous.title)))) {
         merged.title = previous.title;
       }
