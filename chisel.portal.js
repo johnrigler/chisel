@@ -3166,6 +3166,7 @@
     const staticUrl = $("#portalStaticDataUrl");
     if (staticUrl && !staticUrl.dataset.edited) staticUrl.value = normalizePathList(state.config.staticDataSources, [DEFAULT_STATIC_DATA_URL])[0] || "";
     applyPortalFilterConfig();
+    restoreUrlPortalFilters();
   }
 
   function getStaticDataSources() {
@@ -4076,10 +4077,42 @@
     return needle.split(/\s+/).filter(Boolean).every(function (part) { return hay.indexOf(part) !== -1; });
   }
 
+  const initialPortalFilters = new URLSearchParams(window.location.search);
+  let portalFiltersReady = false;
+  let portalMinBytes = Math.max(0, Number(initialPortalFilters.get("minBytes")) || 0);
   let portalArchiveYear = "";
+  function syncPortalFilterUrl() {
+    if (!portalFiltersReady) return;
+    const url = new URL(window.location.href);
+    const set = (key, value) => value ? url.searchParams.set(key, value) : url.searchParams.delete(key);
+    set("year", portalArchiveYear);
+    set("minBytes", portalMinBytes);
+    set("q", $("#portalEvmWordSearch")?.value.trim());
+    set("sources", PORTAL_FILTER_IDS.filter(getPortalFilterValue).join(",") || "none");
+    set("pageSize", getPortalPageSize());
+    if (url.href !== window.location.href) window.history.replaceState(window.history.state, "", url.href);
+  }
+  function restoreUrlPortalFilters() {
+    if (portalFiltersReady) return;
+    const sources = initialPortalFilters.get("sources");
+    if (sources !== null) PORTAL_FILTER_IDS.forEach(id => setPortalFilterValue(id, sources.split(",").includes(id)));
+    const search = $("#portalEvmWordSearch");
+    if (search && initialPortalFilters.has("q")) search.value = initialPortalFilters.get("q");
+    const size = Number(initialPortalFilters.get("pageSize"));
+    if ([20,50,100].includes(size)) state.portalPageSize = size;
+    portalFiltersReady = true;
+    const year = $("#portalArchiveYear");
+    if (year && Array.from(year.options).some(o => o.value === initialPortalFilters.get("year"))) {
+      year.value = initialPortalFilters.get("year");
+      year.onchange();
+    }
+    requestPortalRender();
+  }
   const portalArchiveLoads = new Map();
 
   function portalRowIsVisible(row) {
+    const bytes = Number(row.summary?.transactionBytes || row.raw?.size || row.raw?.tx?.size || 0);
+    if (portalMinBytes && bytes < portalMinBytes) return false;
     if (portalArchiveYear) {
       const stamp = rowTime(row);
       const year = stamp > 0 ? new Date(stamp * 1000).getUTCFullYear() : 0;
@@ -4107,6 +4140,24 @@
     }
     label.append(select);
     anchor.before(label);
+    const sizeLabel = document.createElement("label");
+    sizeLabel.className = "inlineOption compactOption";
+    sizeLabel.textContent = "Min bytes ";
+    const size = document.createElement("input");
+    size.type = "number";
+    size.min = "0";
+    size.step = "1";
+    size.id = "portalMinBytes";
+    size.style.width = "8em";
+    size.value = String(portalMinBytes);
+    size.setAttribute("aria-label", "Minimum transaction bytes");
+    size.oninput = function () {
+      portalMinBytes = Math.max(0, Math.floor(Number(size.value) || 0));
+      state.portalPage = 1;
+      requestPortalRender();
+    };
+    sizeLabel.append(size);
+    anchor.before(sizeLabel);
     select.onchange = async function () {
       const year = select.value;
       portalArchiveYear = year;
@@ -7241,6 +7292,7 @@
   }
 
   function renderPortalRows() {
+    syncPortalFilterUrl();
     const diagStarted = performance.now();
     cancelScheduledPortalRender();
     if (recordView && recordView.active()) {
@@ -9867,7 +9919,7 @@ function getPortalFirstCharacter() {
       });
     });
     if (document.body.dataset.mode === "portal") {
-      applyPortalFilterConfig();
+      if (!portalFiltersReady) applyPortalFilterConfig();
       restoreRecentFeed();
     }
     renderEmptyTransactionList(state.personalAccount ? "Restoring your account stream…" : "Loading bundled static dataset; live ledger searches can add newer records after first paint.");
