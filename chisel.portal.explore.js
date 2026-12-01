@@ -115,6 +115,39 @@
     return file.name ? file.name+" · "+(file.mime==="model/gltf-binary"?"3D ordinal":"inscription") : "1Sat Ordinal · "+kind;
   }
   const inlineFiles = new WeakMap();
+  // Keep the last diagnostic across the inline and full record views.
+  const imageErrors = new Map();
+  function imageErrorKey(row,file) {
+    return [scope(row),row.txid,file.output,file.protocol,file.part].join(":");
+  }
+  function imageDescription(file) {
+    return [file.mime,protocolLabel(file.protocol),file.bytes.toLocaleString()+" bytes","output "+file.output,
+      file.mimeSource==="signature"?"type from file signature":""].filter(Boolean).join(" · ");
+  }
+  function showImageStatus(status,message,error) {
+    status.textContent=message;
+    if(!error)return;
+    const doc=status.ownerDocument || root.document, copy=doc.createElement("button");
+    copy.type="button";copy.className="secondaryButton";copy.textContent="⧉";
+    copy.title="Copy error message";copy.setAttribute("aria-label","Copy error message");
+    copy.style.cssText="font-size:1em;line-height:1;padding:4px 6px;margin-left:6px;vertical-align:middle;min-width:0;min-height:0";
+    copy.onclick=async event=>{
+      event.preventDefault();event.stopPropagation();
+      try {
+        await root.navigator.clipboard.writeText(message);
+        copy.textContent="✓";copy.title="Error message copied";
+      } catch (_) {
+        if(typeof root.prompt==="function")root.prompt("Copy error message:",message);
+        else copy.title="Clipboard unavailable; select the error text to copy";
+      }
+    };
+    status.appendChild(copy);
+  }
+  function showImageError(status,key,message) {
+    imageErrors.delete(key);imageErrors.set(key,message);
+    if(imageErrors.size>256)imageErrors.delete(imageErrors.keys().next().value);
+    showImageStatus(status,message,true);
+  }
   function appendInlineBsvMedia(container,row) {
     if (!/^bsv(?:Testnet)?$/.test(scope(row)) || !row.raw || !root.CHISEL_BSV_MEDIA) return;
     const api=root.CHISEL_BSV_MEDIA;
@@ -130,11 +163,13 @@
     status.className="muted";status.setAttribute("role","status");
     button.type="button";button.className="secondaryButton";button.textContent="LOAD IMAGE";
     section.append(title,img,status,button);container.appendChild(section);
-    const description=selected.mime+" · "+selected.bytes.toLocaleString()+" bytes · output "+selected.output;
-    status.textContent=description;
+    const description=imageDescription(selected), errorKey=imageErrorKey(row,selected);
+    const previousError=imageErrors.get(errorKey);
+    showImageStatus(status,previousError||description,!!previousError);
+    if(previousError)button.textContent="RETRY IMAGE";
     async function load() {
       if(button.disabled)return;
-      button.disabled=true;status.textContent=description+" · loading…";
+      button.disabled=true;showImageStatus(status,description+" · loading…");
       let url="", stage="Checking image size";
       try {
         if(!Number.isFinite(selected.bytes)||selected.bytes<=0||selected.bytes>32*1024*1024)throw Error("Image exceeds inline preview limit.");
@@ -155,15 +190,15 @@
         img.src=url;await img.decode();
         if(!section.isConnected)return;
         img.hidden=false;img.style.display="block";button.hidden=true;
-        status.textContent=description;
+        imageErrors.delete(errorKey);showImageStatus(status,description);
       }catch(error){
         img.removeAttribute("src");img.hidden=true;img.style.display="none";
-        status.textContent=description+" · "+stage+" failed: "+(error.message||String(error))+" · TXID "+row.txid;
+        showImageError(status,errorKey,description+" · "+stage+" failed: "+(error.message||String(error))+" · TXID "+row.txid+" · output "+selected.output);
         button.textContent="RETRY IMAGE";
       }finally{if(url)URL.revokeObjectURL(url);button.disabled=false;}
     }
     button.onclick=event=>{event.preventDefault();event.stopPropagation();load();};
-    if(selected.bytes>0&&selected.bytes<=4*1024*1024)root.setTimeout(()=>{if(section.isConnected)load();},0);
+    if(!previousError&&selected.bytes>0&&selected.bytes<=4*1024*1024)root.setTimeout(()=>{if(section.isConnected)load();},0);
   }
   function matchesFacet(row,facet) {
     if(!facet)return true;
@@ -342,7 +377,11 @@
         if(post && inventory.children[visible.size]!==view.node)inventory.insertBefore(view.node,inventory.children[visible.size]||null);
         view.label.textContent = [file.name || file.mime, protocolLabel(file.protocol), file.metadata && file.metadata.collection, file.metadata && file.metadata.meshCount ? file.metadata.meshCount+" meshes" : "", file.metadata && file.metadata.traits && (file.metadata.traits.find(t=>t.trait==="Rarity") || {}).value, file.bytes.toLocaleString() + " bytes", "output " + file.output,
           file.encrypted ? "encrypted envelope" : file.mimeSource === "signature" ? "type from file signature" : "declared type"].filter(Boolean).join(" · ");
-        if (!view.url && !view.abort) view.status.textContent = file.encrypted ? "Use Download encrypted envelope in the record. No plaintext preview." : file.complete ? "File bytes available." : "Saved preview is incomplete. Retrieve the complete output on demand.";
+        const errorKey=imageErrorKey(current,file), previousError=imageErrors.get(errorKey);
+        if (!view.url && !view.abort) {
+          showImageStatus(view.status,previousError || (file.encrypted ? "Use Download encrypted envelope in the record. No plaintext preview." : file.complete ? "File bytes available." : "Saved preview is incomplete. Retrieve the complete output on demand."),!!previousError);
+          if(previousError&&view.button)view.button.textContent="RETRY IMAGE";
+        }
         const links = root.CHISEL_BSV_MEDIA ? root.CHISEL_BSV_MEDIA.externalLinks(coin, current.txid, file, map) : [];
         const linkStamp = JSON.stringify(links);
         if (view.linkStamp !== linkStamp) {
@@ -386,13 +425,13 @@
           };
         }
         if (/^image\/(?:jpeg|png|gif|webp|svg\+xml|avif|bmp|x-icon)$/.test(file.mime) && !view.button) {
-          const button = doc.createElement("button"); button.type = "button"; button.className = "secondaryButton"; button.textContent = "LOAD IMAGE"; view.button = button; view.node.appendChild(button);
+          const button = doc.createElement("button"); button.type = "button"; button.className = "secondaryButton"; button.textContent = previousError ? "RETRY IMAGE" : "LOAD IMAGE"; view.button = button; view.node.appendChild(button);
           button.onclick = async function () {
             if (view.abort || view.url) return;
             const token = generation, selected = current, abort = new AbortController(); view.abort = abort; button.disabled = true;
             const timeout = root.setTimeout(function () { abort.abort(); }, 30000);
             let stage = "Retrieving transaction JSON";
-            view.status.textContent = "Loading image bytes…";
+            showImageStatus(view.status,"Loading image bytes…");
             try {
               const raw = selected.raw ? selected : await deps.hydrate(selected);
               if (generation !== token) return;
@@ -413,27 +452,27 @@
               const imageUrl = view.url;
               view.image.onload = function () {
                 if (generation !== token || view.url !== imageUrl) return;
-                view.status.textContent = "Loaded " + full.data.length.toLocaleString() + " bytes.";
+                imageErrors.delete(errorKey);showImageStatus(view.status,"Loaded " + full.data.length.toLocaleString() + " bytes.");
                 button.hidden = true;
               };
               view.image.onerror = function () {
                 if (generation !== token || view.url !== imageUrl) return;
                 URL.revokeObjectURL(imageUrl); view.url = null;
-                view.status.textContent = "Recovered "+full.data.length.toLocaleString()+" bytes ("+full.mime+"), but browser decoding/display failed. TXID "+selected.txid;
+                showImageError(view.status,errorKey,imageDescription(file)+" · Recovered "+full.data.length.toLocaleString()+" bytes ("+full.mime+"), but browser decoding/display failed. TXID "+selected.txid+" · output "+file.output);
                 button.hidden = false; button.textContent = "RETRY IMAGE"; button.disabled = false;
               };
-              view.status.textContent = "Decoding image…";
+              showImageStatus(view.status,"Decoding image…");
               view.image.src = imageUrl;
             } catch (error) {
               if (generation === token) {
-                view.status.textContent = stage+" failed: "+(abort.signal.aborted ? "Request timed out after 30 seconds." : error.message || String(error))+" · TXID "+selected.txid+" · output "+file.output;
+                showImageError(view.status,errorKey,imageDescription(file)+" · "+stage+" failed: "+(abort.signal.aborted ? "Request timed out after 30 seconds." : error.message || String(error))+" · TXID "+selected.txid+" · output "+file.output);
                 button.textContent = "RETRY IMAGE";
               }
             }
             finally { root.clearTimeout(timeout); if (generation === token) { view.abort = null; button.disabled = false; } }
           };
         }
-        if (file === autoImage && current.raw && view.button && !view.autoAttempted && !view.abort && !view.url) {
+        if (!previousError && file === autoImage && current.raw && view.button && !view.autoAttempted && !view.abort && !view.url) {
           view.autoAttempted = true;
           view.button.click();
         }
