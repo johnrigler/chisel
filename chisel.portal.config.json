@@ -68,5 +68,16 @@
     "data-bsv-anchors/manifest.json",
     "https://rigler.org/chisel_data/bsv/manifest.json"
   ],
-  "portalFilterBsv": true
+  "portalFilterBsv": true,
+  "archiveManifests": {
+    "2019": "https://raw.githubusercontent.com/johnrigler/chisel_2019/main/data/manifest.json",
+    "2020": "https://raw.githubusercontent.com/johnrigler/chisel_2020/main/data/manifest.json",
+    "2021": "https://raw.githubusercontent.com/johnrigler/chisel_2021/main/data/manifest.json",
+    "2022": "https://raw.githubusercontent.com/johnrigler/chisel_2022/main/data/manifest.json",
+    "2023": "https://raw.githubusercontent.com/johnrigler/chisel_2023/main/data/manifest.json",
+    "2024": "https://raw.githubusercontent.com/johnrigler/chisel_2024/main/data/manifest.json",
+    "2025": "https://raw.githubusercontent.com/johnrigler/chisel_2025/main/data/manifest.json",
+    "2026": "https://raw.githubusercontent.com/johnrigler/chisel_2026/main/data/manifest.json",
+    "2027": "https://raw.githubusercontent.com/johnrigler/chisel_2027/main/data/manifest.json"
+  }
 }

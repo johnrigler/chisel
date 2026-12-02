@@ -45,6 +45,7 @@
     autoLoadConversationStreams: true,
     autoLoadStaticDataset: true,
     autoSearchLedgersAfterStatic: true,
+    archiveManifests: {},
     staticManifestPaths: [DEFAULT_STATIC_MANIFEST_PATH, DEFAULT_BUNDLED_MANIFEST_PATH],
     staticManifestMirrors: [DEFAULT_REMOTE_MANIFEST_URL],
     staticDiscoveryManifestPaths: ["data-bsv/manifest.json", "data-bsv-anchors/manifest.json", "https://rigler.org/chisel_data/bsv/manifest.json"],
@@ -3158,6 +3159,15 @@
   function applyPortalConfig(config) {
     state.config = Object.assign({}, DEFAULT_PORTAL_CONFIG, config || {});
     state.config.fileProxyUrl = normalizeFileProxyUrl(state.config.fileProxyUrl);
+    const yearSelect = $("#portalArchiveYear");
+    if (yearSelect) {
+      Object.keys(configValue("archiveManifests", {}) || {}).filter(year => /^\d{4}$/.test(year)).sort().forEach(year => {
+        if (Array.from(yearSelect.options).some(option => option.value === year)) return;
+        const option = document.createElement("option");
+        option.value = option.textContent = year;
+        yearSelect.append(option);
+      });
+    }
     const proxy = $("#portalFileProxyUrl");
     if (proxy) {
       proxy.value = state.config.fileProxyUrl;
@@ -3449,7 +3459,10 @@
 
   async function loadStaticManifest(manifestUrl, opts) {
     const label = (opts && opts.label) || manifestUrl;
-    const loaded = await staticTransport.loadManifest(manifestUrl, {refresh: !!(opts && opts.refresh)});
+    const loaded = await staticTransport.loadManifest(manifestUrl, {
+      refresh: !!(opts && opts.refresh), timeoutMs: opts && opts.timeoutMs
+    });
+    if (opts && opts.generation !== undefined && opts.generation !== state.portalLoadGeneration) return null;
     const rows = normalizeStaticDatasetRows(loaded.index, {
       baseUrl: loaded.baseUrl,
       sourceLabel: label,
@@ -3596,6 +3609,8 @@
     reports.push.apply(reports, http.reports);
     const custodian=await loadCustodianFeed(opts);
     if(custodian)reports.push(custodian);
+    const archive = await loadSelectedPortalArchive({quiet: true, refresh: !!(opts && opts.refresh)});
+    if (archive) reports.push(archive);
     requestPortalRender();
     setText("#portalThunderwordRaw", pretty({ staticDatasets: reports }));
     if (!(opts && opts.quiet)) {
@@ -4110,6 +4125,55 @@
   }
   const portalArchiveLoads = new Map();
 
+  function archiveManifestForYear(year) {
+    const registry = configValue("archiveManifests", {}) || {};
+    if (!year || !Object.prototype.hasOwnProperty.call(registry, year)) return "";
+    return typeof registry[year] === "string" ? registry[year].trim() : "";
+  }
+
+  async function loadPortalArchiveYear(year, opts) {
+    const url = archiveManifestForYear(year);
+    if (!url) return null;
+    const generation = state.portalLoadGeneration;
+    const key = generation + ":" + year + ":" + url;
+    for (const oldKey of portalArchiveLoads.keys()) {
+      if (!oldKey.startsWith(generation + ":")) portalArchiveLoads.delete(oldKey);
+    }
+    let entry = portalArchiveLoads.get(key);
+    if (!entry || (opts && opts.refresh && !entry.pending)) {
+      entry = {pending: true};
+      const current = entry;
+      entry.promise = loadStaticManifest(url, {
+        label: "Chisel " + year, badge: "archive", generation: generation,
+        refresh: !!(opts && opts.refresh), timeoutMs: 30000
+      }).catch(error => {
+        if (portalArchiveLoads.get(key) === current) portalArchiveLoads.delete(key);
+        throw error;
+      }).finally(() => { current.pending = false; });
+      portalArchiveLoads.set(key, entry);
+    }
+    return entry.promise;
+  }
+
+  async function loadSelectedPortalArchive(opts) {
+    const year = portalArchiveYear;
+    if (!archiveManifestForYear(year)) return null;
+    const generation = state.portalLoadGeneration;
+    const current = () => generation === state.portalLoadGeneration && year === portalArchiveYear;
+    if (current() && !(opts && opts.quiet)) setStatus("Loading Chisel " + year + " archive…", false);
+    try {
+      const report = await loadPortalArchiveYear(year, opts);
+      if (report && current()) {
+        if (!(opts && opts.quiet)) setStatus("Chisel " + year + ": " + report.total + " archive records loaded.", false);
+        requestPortalRender();
+      }
+      return report;
+    } catch (error) {
+      if (current()) setStatus("Archive " + year + ": " + (error.message || String(error)), true);
+      return null;
+    }
+  }
+
   function portalRowIsVisible(row) {
     const bytes = Number(row.summary?.transactionBytes || row.raw?.size || row.raw?.tx?.size || 0);
     if (portalMinBytes && bytes < portalMinBytes) return false;
@@ -4163,24 +4227,7 @@
       portalArchiveYear = year;
       state.portalPage = 1;
       requestPortalRender();
-      if (!year) return;
-      const generation = state.portalLoadGeneration;
-      const key = generation + ":" + year;
-      if (!portalArchiveLoads.has(key)) {
-        const url = "https://raw.githubusercontent.com/johnrigler/Chisel_" + year + "/main/data/manifest.json";
-        portalArchiveLoads.set(key, loadStaticManifest(url, {label: "Chisel " + year, badge: "archive", refresh: true}).catch(error => {
-          portalArchiveLoads.delete(key);
-          throw error;
-        }));
-      }
-      setStatus("Loading Chisel " + year + " archive…", false);
-      try {
-        const report = await portalArchiveLoads.get(key);
-        if (select.value === year) setStatus("Chisel " + year + ": " + report.total + " archive records loaded.", false);
-      } catch (error) {
-        if (select.value === year) setStatus("Archive " + year + ": " + (error.message || String(error)), true);
-      }
-      requestPortalRender();
+      await loadSelectedPortalArchive();
     };
   }
 
@@ -10014,8 +10061,10 @@ function getPortalFirstCharacter() {
     };
 
     if (loadStaticDataset) loadStaticDataset.onclick = async function () {
-      try { await loadConfiguredStaticDatasets({refresh: true}); }
-      catch (error) { setStatus(error.message || String(error), true); }
+      try {
+        if (archiveManifestForYear(portalArchiveYear)) await loadSelectedPortalArchive({refresh: true});
+        else await loadConfiguredStaticDatasets({refresh: true});
+      } catch (error) { setStatus(error.message || String(error), true); }
     };
 
     if (validateDataset) validateDataset.onclick = async function () {
