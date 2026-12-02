@@ -17,3 +17,12 @@ manifest URL and merges the resulting rows into the normal portal store.
 Archive access does not require FileProxy. This change does not build
 missing or stale annual indexes, migrate raw files, or implement a
 cross-year FileProxy query. Those are separate follow-up tasks.
+
+## December 2026 direction
+
+See [federated archives and ledger recovery](FEDERATED_ARCHIVES.md).
+The repository is independently readable. Annual SQLite catalogs remain
+outside Git; optional immutable HTTPS snapshots may be queried in the
+browser. FileProxy is not required for static reads. The planned
+[block-selection format](BLOCK_SELECTION.md) can later reconstruct
+selected ledger records without the original repository.

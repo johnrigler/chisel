@@ -1,5 +1,11 @@
 # Chisel engineering instructions for contributors and AI maintainers
 
+Current archive work: read `docs/FEDERATED_ARCHIVES.md`. The binary
+`docs/BLOCK_SELECTION.md` is a design draft, not an instruction to
+implement or publish it. Keep annual transaction SQLite databases and
+symlinks out of Git. Support direct public reads without FileProxy.
+
+
 Read `ARCHITECTURE.md`, `docs/NEXT_DEVELOPMENT.md`, and the relevant wire-format specification before altering a carrier, wallet path, or codec. These are project-specific constraints, **not conventional application defaults**.
 
 ## Ledger-native first: no automatic JSON wrapping

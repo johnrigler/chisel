@@ -1,5 +1,15 @@
 # Chisel: Next Development Sequence
 
+## Current priority: December 2, 2026
+
+Follow [federated annual archives and ledger recovery](FEDERATED_ARCHIVES.md).
+Next tangible work is a read-only browser SQLite experiment on the
+compacted 2022 catalog served as an immutable HTTPS snapshot. Public
+reads must work with FileProxy stopped. [Binary block selections](BLOCK_SELECTION.md)
+are a recorded design for later ledger-based archive rehydration, not
+an immediate implementation task. M64 remains deferred.
+
+
 Current Bitcoin/BSV work follows [the November 20 phased plan](BITCOIN-BSV-PHASES.md).
 M64 development is deferred. The M64 sequence below is historical, not the next
 implementation priority.

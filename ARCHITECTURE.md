@@ -231,6 +231,15 @@ fileProxy, Bun, Deno, Python helpers, local full nodes, import scripts, scanners
 
 Their existence should not make the published artifact dependent on them.
 
+### Annual archive federation
+
+The filesystem preserves source records; derived SQLite catalogs
+accelerate discovery and are not a required retrieval intermediary.
+Direct ledger reads, annual Git repositories, HTTPS and IPFS snapshots,
+and independent local custodians are peer sources. FileProxy is optional.
+See [federated archives](docs/FEDERATED_ARCHIVES.md) and the draft
+[binary block selection index](docs/BLOCK_SELECTION.md).
+
 ## 22. Replaceable tools beat central services
 
 Chisel should be a collection of cooperating tools with inspectable interfaces.
