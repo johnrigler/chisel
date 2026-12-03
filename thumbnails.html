@@ -4,7 +4,7 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1">
 <title data-chisel-release-title="Image gallery">Chisel Image gallery</title>
-<script src="chisel.version.js?rev=20261202-shared-thumbnails-v2970"></script>
+<script src="chisel.version.js?rev=20261202-thumbnail-locators-v2971"></script>
 <style>
 :root{color-scheme:light dark;font-family:system-ui,sans-serif}
 body{margin:1rem auto;max-width:1100px;padding:0 1rem}
@@ -33,7 +33,7 @@ async function read(url,year){
     if(!response.ok)return null;
     const doc=await response.json();
     if(doc.schema!=="chisel-bsv-thumbnails-v1"||doc.year!==year||!Array.isArray(doc.txids))return null;
-    return doc.txids.filter(id=>/^[0-9a-f]{64}$/.test(id));
+    return {ids:doc.txids.filter(id=>/^[0-9a-f]{64}$/.test(id)),paths:doc.rawPaths||{}};
   }catch(_){return null;}
 }
 function render(){
@@ -44,6 +44,7 @@ function render(){
     const link=document.createElement("a"), img=document.createElement("img"), label=document.createElement("small");
     const target=new URL("index.html",location.href);
     target.searchParams.set("mode","portal");target.searchParams.set("coin","bsv");target.searchParams.set("txid",row.id);
+    if(row.rawUrl)target.searchParams.set("data",row.rawUrl);
     link.href=target.href;img.src=row.urls[0];img.loading="lazy";img.alt="BSV preview "+row.id.slice(0,12);
     let fallback=1;img.onerror=()=>{if(fallback<row.urls.length)img.src=row.urls[fallback++];};
     label.textContent=row.id;link.append(img,label);$("gallery").append(link);
@@ -59,11 +60,19 @@ async function load(){
   const [published,live]=await Promise.all([read(staticUrl,year),base?read(base+"/v1/bsv-thumbnails?year="+year,year):null]);
   if(token!==generation)return;
   const map=new Map();
-  function add(id,url){if(!map.has(id))map.set(id,[]);map.get(id).push(url);}
-  (published||[]).forEach(id=>add(id,new URL(id.slice(0,2)+"/"+id+".png",staticUrl).href));
-  (live||[]).forEach(id=>add(id,base+"/v1/bsv-thumbnail?year="+year+"&txid="+id));
-  rows=Array.from(map,([id,urls])=>({id,urls})).sort((a,b)=>a.id.localeCompare(b.id));page=0;
-  $("status").textContent=rows.length+" previews · "+(published===null?"static inventory unavailable":"static "+published.length)+" · "+(live===null?"FileProxy unavailable":"FileProxy "+live.length);
+  function add(id,url,path){
+    if(!map.has(id))map.set(id,{id,urls:[],rawUrl:""});
+    const row=map.get(id);
+    row.urls.push(url);
+    if(!row.rawUrl && typeof path==="string" && path.startsWith("transactions/bsv/") &&
+       !path.includes("..") && !/[\\?#%:]/.test(path) && /\.json$/i.test(path)){
+      row.rawUrl=new URL(path,new URL(manifest,location.href)).href;
+    }
+  }
+  if(published)published.ids.forEach(id=>add(id,new URL(id.slice(0,2)+"/"+id+".png",staticUrl).href,published.paths[id]));
+  if(live)live.ids.forEach(id=>add(id,base+"/v1/bsv-thumbnail?year="+year+"&txid="+id,live.paths[id]));
+  rows=Array.from(map.values()).sort((a,b)=>a.id.localeCompare(b.id));page=0;
+  $("status").textContent=rows.length+" previews · "+(published===null?"static inventory unavailable":"static "+published.ids.length)+" · "+(live===null?"FileProxy unavailable":"FileProxy "+live.ids.length);
   render();
 }
 $("prev").onclick=()=>{page--;render();};$("next").onclick=()=>{page++;render();};
