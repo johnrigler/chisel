@@ -2,7 +2,9 @@
 
 Current archive work: read `docs/FEDERATED_ARCHIVES.md`. The binary
 `docs/BLOCK_SELECTION.md` is a design draft, not an instruction to
-implement or publish it. Keep annual transaction SQLite databases and
+implement or publish it. The explicit TODO in `docs/NEXT_DEVELOPMENT.md`
+is titled "Binary block selection index (BSI / hex block record)".
+Keep annual transaction SQLite databases and
 symlinks out of Git. Support direct public reads without FileProxy.
 
 

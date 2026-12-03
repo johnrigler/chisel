@@ -10,6 +10,30 @@ are a recorded design for later ledger-based archive rehydration, not
 an immediate implementation task. M64 remains deferred.
 
 
+## TODO: Binary block selection index (BSI / hex block record)
+
+Status: design saved; implementation deferred until the browser SQLite
+read experiment is working. Search terms: interesting transactions in a
+block, hex block record, skip8, FF continuation, ledger rehydration.
+
+- [ ] Implement a small binary encoder/decoder for selected transaction
+  ordinals in an identified ledger block (network and block height).
+- [ ] Use one-byte skips: 00..FE skip then select; FF skips 255 without
+  selecting. Store native bytes, not ASCII hex, JSON or Base64.
+- [ ] Test against a real historical BSV block and recover its selected
+  TXIDs using the original consensus transaction order.
+- [ ] Define deterministic obviously unspendable subject addresses for
+  finding selection publications by target ledger, year or block.
+- [ ] Support append-only revisions and independent curator selections;
+  allow readers to replace, combine or ignore later publications.
+- [ ] Rehydrate a fresh annual transaction archive and rebuild SQLite
+  from the selected ledger records, without the original repository.
+
+Canonical design: [BLOCK_SELECTION.md](BLOCK_SELECTION.md).
+The original ledger is the external transaction dictionary. Preserve
+complete payloads separately when independent archival value warrants
+it. A selection record alone cannot recover unavailable ledger data.
+
 Current Bitcoin/BSV work follows [the November 20 phased plan](BITCOIN-BSV-PHASES.md).
 M64 development is deferred. The M64 sequence below is historical, not the next
 implementation priority.

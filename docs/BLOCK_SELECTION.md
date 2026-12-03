@@ -113,6 +113,31 @@ association or a separately versioned binary envelope before publishing.
 Never imply that a later unauthenticated record replaces another
 publisher's record. Preserve all original observations.
 
+## Discovery through obviously unspendable addresses
+
+Index selection publications using Chisel's existing deterministic
+obviously unspendable word-address convention. The address history
+acts as an append-only secondary index. A carrier transaction can
+contain one binary selection payload and reference multiple subject
+addresses where supported. A reader can enumerate the index address,
+recover matching records and apply its own publisher/revision policy.
+
+Candidate index scopes are protocol, target network, UTC year and
+specific block. Exact address words and network-specific construction
+remain unassigned; use the existing unspendable generator and validate
+its alphabet and checksum, not invented address strings. A separate
+carrier ledger can index a historical target ledger. Consider fees,
+dust and persistent UTXO-set costs before choosing index granularity.
+An address registration is a discovery hint, not authenticated curation
+or proof of completeness; validate records and publisher provenance.
+
+Reference by default, replicate selectively. An inactive ledger can
+still be historically verifiable if its blocks and an independently
+trusted chain reference survive. If the original ordered transactions
+are unavailable, the selection cannot recover them. Preserve important
+payloads, transaction bytes and verification material independently
+when warranted; do not require wholesale replication of every ledger.
+
 ## Recovery and acceptance criteria (future)
 
 1. Obtain the exact ordered inventory of the target block, preferably
