@@ -2555,6 +2555,117 @@
     try { await cache.put(key, url, "thumbnail", generation); } catch (_) {}
   }
 
+  // Shared thumbnails are derived caches, not ledger evidence. A known
+  // inventory avoids a separate 404 request for every non-image transaction.
+  const sharedBsvInventories = new Map();
+  const contributedBsvThumbnails = new Set();
+  let thumbnailContribution = null;
+  function sharedBsvIdentity(row) {
+    if (canonicalCoinForRow(row) !== "bsv") return null;
+    const txid = String(row.txid || "").toLowerCase();
+    const stamp = rowTime(row);
+    const year = stamp ? String(new Date(stamp * 1000).getUTCFullYear()) : "";
+    return /^[0-9a-f]{64}$/.test(txid) && /^20[0-9]{2}$/.test(year) ? {year,txid} : null;
+  }
+
+  async function sharedBsvInventory(id) {
+    const manifest = (configValue("archiveManifests", {}) || {})[id.year];
+    const base = getFileProxyUrl();
+    const key = id.year + "|" + manifest + "|" + base;
+    const previous = sharedBsvInventories.get(key);
+    if (previous && Date.now() - previous.at < 60000) return previous.promise;
+    async function read(url) {
+      try {
+        const res = await window.fetch(url,{signal:AbortSignal.timeout(2500),credentials:"omit"});
+        if (!res.ok) return new Set();
+        const doc = await res.json();
+        return doc.schema === "chisel-bsv-thumbnails-v1" && doc.year === id.year &&
+          Array.isArray(doc.txids) ? new Set(doc.txids.filter(x => /^[0-9a-f]{64}$/.test(x))) : new Set();
+      } catch (_) { return new Set(); }
+    }
+    const staticUrl = manifest ? new URL("thumbnails/bsv/index.json",new URL(manifest,window.location.href)).href : "";
+    const liveUrl = base + "/v1/bsv-thumbnails?year=" + id.year;
+    const promise = Promise.all([staticUrl ? read(staticUrl) : new Set(),read(liveUrl)])
+      .then(([published,live])=>({published,live,staticUrl,base}));
+    sharedBsvInventories.set(key,{at:Date.now(),promise});
+    return promise;
+  }
+
+  async function readSharedBsvThumbnail(row) {
+    const id = sharedBsvIdentity(row);
+    if (!id) return "";
+    const inv = await sharedBsvInventory(id);
+    const urls = [];
+    if (inv.published.has(id.txid)) urls.push(new URL(id.txid.slice(0,2)+"/"+id.txid+".png",inv.staticUrl).href);
+    if (inv.live.has(id.txid)) urls.push(inv.base+"/v1/bsv-thumbnail?year="+id.year+"&txid="+id.txid);
+    for (const url of urls) {
+      try {
+        const res = await window.fetch(url,{signal:AbortSignal.timeout(3000),credentials:"omit"});
+        if (!res.ok || !/^image\/png(?:;|$)/i.test(res.headers.get("Content-Type") || "")) continue;
+        const blob = await res.blob();
+        if (blob.size > 192 * 1024) continue;
+        const value = await new Promise((resolve,reject)=>{
+          const reader = new FileReader();
+          reader.onload=()=>resolve(reader.result);
+          reader.onerror=reject;
+          reader.readAsDataURL(blob);
+        });
+        if (validBsvThumbnail(value)) return value;
+      } catch (_) {}
+    }
+    return "";
+  }
+
+  async function contributeBsvThumbnail(row, url) {
+    const id = sharedBsvIdentity(row), auth = thumbnailContribution;
+    if (!auth || !id || !validBsvThumbnail(url) || auth.base !== getFileProxyUrl()) return;
+    const key = auth.base+"|"+id.year+"|"+id.txid;
+    if (contributedBsvThumbnails.has(key)) return;
+    contributedBsvThumbnails.add(key);
+    try {
+      const response = await window.fetch(auth.base+"/v1/bsv-thumbnail",{
+        method:"POST",credentials:"omit",redirect:"error",
+        headers:{"Content-Type":"application/json","X-FileProxy-Token":auth.token},
+        body:JSON.stringify({year:id.year,txid:id.txid,base64:url.split(",")[1]}),
+        signal:AbortSignal.timeout(8000)
+      });
+      const result = await response.json();
+      if (!response.ok || !result.ok) throw new Error(result.error || "HTTP "+response.status);
+      sharedBsvInventories.clear();
+      const status = $("#portalThumbnailStatus");
+      if (status) status.textContent = "Shared preview "+(result.created?"saved":"already present")+": "+id.txid.slice(0,12);
+    } catch (error) {
+      contributedBsvThumbnails.delete(key);
+      const status = $("#portalThumbnailStatus");
+      if (status) status.textContent = "Thumbnail contribution failed: "+(error.message || String(error));
+    }
+  }
+
+  function bindThumbnailContribution() {
+    const button = $("#portalThumbnailContribution"), input = $("#portalThumbnailToken"), status = $("#portalThumbnailStatus");
+    if (!button || !input || !status) return;
+    button.addEventListener("click",function(){
+      if (thumbnailContribution) {
+        thumbnailContribution = null; button.textContent = "ENABLE CONTRIBUTIONS";
+        status.textContent = "Shared thumbnail uploads off."; return;
+      }
+      const base = getFileProxyUrl(), token = input.value.trim();
+      let parsed;
+      try { parsed = new URL(base); } catch (_) { return; }
+      if (parsed.protocol !== "https:" && !(parsed.protocol === "http:" &&
+          ["localhost","127.0.0.1","[::1]"].includes(parsed.hostname))) {
+        status.textContent = "Use HTTPS or localhost for contributions."; return;
+      }
+      if (!token) {status.textContent = "Enter the thumbnail-only token.";return;}
+      thumbnailContribution = {base,token}; input.value = "";
+      contributedBsvThumbnails.clear();
+      button.textContent = "DISABLE CONTRIBUTIONS";
+      status.textContent = "Uploads enabled for this page only.";
+      state.portalRows.forEach(row=>bsvRowThumbnails.delete(row));
+      requestPortalRender();
+    });
+  }
+
   function isBsvRasterImage(file) {
     return file && /^image\/(?:jpeg|png|gif|webp|avif|bmp|x-icon)$/.test(file.mime);
   }
@@ -2610,6 +2721,17 @@
               if (cached) {
                 window.CHISEL_DIAGNOSTICS?.metric?.("portal.thumbnail",{hit:1});
                 bsvRowThumbnails.set(row, {raw: row.raw, summary: row.summary, url: cached});
+                if (thumbnailContribution) {
+                  // Older browser caches can also seed the shared collection.
+                  contributeBsvThumbnail(row,cached).catch(()=>{});
+                }
+                return;
+              }
+              const shared = await readSharedBsvThumbnail(row);
+              if (generation !== state.portalLoadGeneration || state.portalRowKeys[row.key] !== row || !isVisiblePortalRow(row)) return;
+              if (shared) {
+                bsvRowThumbnails.set(row,{raw:row.raw,summary:row.summary,url:shared});
+                await saveCachedBsvThumbnail(row,dataCache,shared,cacheGeneration);
                 return;
               }
               if (!row.raw && rowCanHydrate(row)) await hydratePortalRow(row.key, {
@@ -2622,7 +2744,10 @@
               if (row.raw) {
                 entry.url = await makeBsvRowThumbnail(row);
                 window.CHISEL_DIAGNOSTICS?.metric?.("portal.thumbnail",entry.url?{generated:1}:{unavailable:1});
-                if (entry.url) await saveCachedBsvThumbnail(row, dataCache, entry.url, cacheGeneration);
+                if (entry.url) {
+                  await saveCachedBsvThumbnail(row, dataCache, entry.url, cacheGeneration);
+                  contributeBsvThumbnail(row,entry.url).catch(()=>{});
+                }
               }
             } catch (_) {
               window.CHISEL_DIAGNOSTICS?.metric?.("portal.thumbnail",{failed:1});
@@ -9868,6 +9993,7 @@ function getPortalFirstCharacter() {
     const loadConversation = $("#portalLoadConversationButton");
     const loadStaticDataset = $("#portalLoadStaticDatasetButton");
     installPortalYearFilter();
+    bindThumbnailContribution();
     const validateDataset = $("#portalValidateDatasetButton");
     const clearStream = $("#portalClearStreamButton");
     const loadLocalTxids = $("#portalLoadLocalTxidsButton");

@@ -2492,7 +2492,7 @@
     </div>
   </section>
 
-  <script src="chisel.version.js?rev=20261202-archive-registry-v2969"></script>
+  <script src="chisel.version.js?rev=20261202-shared-thumbnails-v2970"></script>
   <main inert>
     <section class="panel">
       <div class="modeNav" aria-label="Chisel modes">
@@ -3139,6 +3139,7 @@
               <p id="portalExplorerCount" class="muted">◷ Loading ThunderWords…</p>
             </div>
             <div class="actions">
+              <a class="secondaryButton" href="thumbnails.html">IMAGE GALLERY</a>
               <button id="portalLoadStaticDatasetButton" class="secondaryButton" type="button">REFRESH</button>
               <button id="portalValidateDatasetButton" class="secondaryButton" type="button">CHECK DATA</button>
               <button id="portalLoadConversationButton" class="secondaryButton" type="button">SEARCH</button>
@@ -3146,6 +3147,14 @@
               <button id="portalSaveBundleButton" class="secondaryButton" type="button" title="Download the current transaction page as bundled.yaml">SAVE BUNDLED.YAML</button>
             </div>
           </div>
+          <details>
+            <summary>Shared thumbnail contributions</summary>
+            <div class="actions">
+              <input id="portalThumbnailToken" type="password" autocomplete="off" placeholder="Thumbnail-only token" aria-label="Thumbnail contribution token">
+              <button id="portalThumbnailContribution" class="secondaryButton" type="button">ENABLE CONTRIBUTIONS</button>
+            </div>
+            <p id="portalThumbnailStatus" class="help" role="status">Uploads off. Shared previews can still be read.</p>
+          </details>
           <div class="portalFilterBar" aria-label="Portal stream filters">
             <span class="filterLabel">show</span>
             <label class="inlineOption compactOption"><input id="portalFilterDigibyte" type="checkbox"> DGB</label>
@@ -3752,7 +3761,7 @@
   <script src="chisel.interactions.js?rev=20261126-record-source-v2898"></script>
   <script src="chisel.interactions.ui.js?rev=20261126-compact-comments-v28106"></script>
   <script src="chisel.portal.json.js?rev=20261127-json-formats-v2930"></script>
-  <script src="chisel.portal.js?rev=20261202-archive-registry-v2969"></script>
+  <script src="chisel.portal.js?rev=20261202-shared-thumbnails-v2970"></script>
   <script src="chisel.record-preview.js?rev=20261031-publication-v2813"></script>
   <script src="chisel.portal.publication.js?rev=20261118-send-confirm-v2851"></script>
   <script src="fixtures/etch/etch-fixtures.js?rev=20261012S"></script>

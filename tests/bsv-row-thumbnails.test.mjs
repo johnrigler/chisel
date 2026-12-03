@@ -55,3 +55,10 @@ test('the visible thumbnail scheduler reads the persistent cache before hydratin
     helper.indexOf('await hydratePortalRow(row.key'));
   assert.match(helper,/if \(cached\) \{[\s\S]*?return;/);
 });
+
+test('shared thumbnail inventory is checked before raw recovery and contribution is opt-in', () => {
+  assert.ok(helper.indexOf('const shared = await readSharedBsvThumbnail(row)') <
+    helper.indexOf('await hydratePortalRow(row.key'));
+  assert.match(helper,/if \(!auth \|\| !id/);
+  assert.match(helper,/redirect:"error"/);
+});

@@ -26,3 +26,17 @@ outside Git; optional immutable HTTPS snapshots may be queried in the
 browser. FileProxy is not required for static reads. The planned
 [block-selection format](BLOCK_SELECTION.md) can later reconstruct
 selected ledger records without the original repository.
+
+## Shared BSV image gallery
+
+The portal checks the browser cache, published thumbnail inventories
+and optional FileProxy previews before decoding a full transaction.
+The gallery at thumbnails.html lists published and live previews by
+year, links to each TXID, and does not require SQLite or FileProxy
+once the thumbnail files and inventory have been pushed to GitHub.
+
+An authorized contributor can enable uploads for the current page
+using the thumbnail-only token. Browser-generated previews are
+derived caches, not independently verified ledger evidence.
+The first version preserves one representative PNG per BSV TXID.
+See FileProxy docs/BSV-THUMBNAILS.md for server configuration.

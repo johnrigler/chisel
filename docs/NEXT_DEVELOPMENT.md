@@ -3,8 +3,9 @@
 ## Current priority: December 2, 2026
 
 Follow [federated annual archives and ledger recovery](FEDERATED_ARCHIVES.md).
-Next tangible work is a read-only browser SQLite experiment on the
-compacted 2022 catalog served as an immutable HTTPS snapshot. Public
+Current tangible work is shared BSV thumbnail preservation and a static
+image gallery. Next is a read-only browser SQLite experiment on an
+immutable annual snapshot. Public
 reads must work with FileProxy stopped. [Binary block selections](BLOCK_SELECTION.md)
 are a recorded design for later ledger-based archive rehydration, not
 an immediate implementation task. M64 remains deferred.
