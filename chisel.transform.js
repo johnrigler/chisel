@@ -5,7 +5,6 @@
   const MAX_IMAGE_BYTES = 32 * 1024 * 1024;
   const THUMBNAIL = Object.freeze({width:208,height:112,maxBytes:MAX_IMAGE_BYTES});
   const TEXT_LIMIT = 8192;
-  const utf8 = new TextDecoder("utf-8",{fatal:true,ignoreBOM:true});
 
   function media() {
     if (!root.CHISEL_BSV_MEDIA) throw Error("Load chisel.bsv.media.js first");
@@ -42,14 +41,13 @@
         !file.data || !file.data.length) return null;
     try {
       const truncated = file.data.length > TEXT_LIMIT || !file.complete;
-      const text = utf8.decode(file.data.subarray(0,TEXT_LIMIT),{stream:truncated});
-      // A streaming preview must not leave decoder state for the next file.
-      utf8.decode();
+      // A fresh decoder preserves a valid prefix when the preview ends
+      // inside a multibyte character, without leaking state across files.
+      const text = new TextDecoder("utf-8",{fatal:true,ignoreBOM:true})
+        .decode(file.data.subarray(0,TEXT_LIMIT),{stream:truncated});
       if (!text.trim() || /[\x00-\x08\x0b\x0c\x0e-\x1f\x7f]/.test(text)) return null;
       return {output:file.output,part:file.part,kind:textKind(text,!truncated),text,complete:!truncated};
     } catch (_) {
-      // Reset after invalid UTF-8, including a partial codepoint.
-      try { utf8.decode(); } catch (_) {}
       return null;
     }
   }

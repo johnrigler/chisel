@@ -47,3 +47,19 @@ test('Bitcom text uses actual payload rather than protocol fields',()=>{
   assert.equal(result.messages.length,1);
   assert.throws(()=>api.classifyRecord(raw,'litecoin'));
 });
+
+test('partial UTF-8 text keeps its valid prefix and does not affect the next file',()=>{
+  const mock = context.window.CHISEL_BSV_MEDIA;
+  const original = mock.files;
+  try {
+    const first = {output:0,part:1,mime:'text/plain',bytes:9,complete:false,
+      data:new Uint8Array([72,105,32,0xe2,0x82])};
+    const second = {output:1,part:1,mime:'text/plain',bytes:2,complete:true,
+      data:new Uint8Array([79,75])};
+    mock.files=()=>[first,second];
+    const result=api.classifyRecord({txid:id,vout:[]},'bsv');
+    assert.equal(result.messages[0].text,'Hi ');
+    assert.equal(result.messages[0].complete,false);
+    assert.equal(result.messages[1].text,'OK');
+  } finally {mock.files=original;}
+});
