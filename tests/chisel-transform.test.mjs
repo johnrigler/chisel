@@ -1,0 +1,49 @@
+import assert from 'node:assert/strict';
+import { readFile } from 'node:fs/promises';
+import { spawnSync } from 'node:child_process';
+import test from 'node:test';
+import vm from 'node:vm';
+
+const sources = await Promise.all(['chisel.bsv.media.js','chisel.portal.payload.js','chisel.transform.js']
+  .map(p=>readFile(new URL('../'+p,import.meta.url),'utf8')));
+const context = vm.createContext({window:{},TextDecoder,TextEncoder,URL});
+for(const source of sources) vm.runInContext(source,context);
+const api = context.window.CHISEL_TRANSFORM;
+const id = 'a'.repeat(64);
+function push(hex){return (hex.length/2).toString(16).padStart(2,'0')+hex;}
+function tx(script){return {txid:id,vout:[{n:0,scriptPubKey:{hex:script}}]};}
+function str(text){return Buffer.from(text).toString('hex');}
+
+test('shared parser uses real OP_RETURN bytes; Node and browser agree',()=>{
+  const raw=tx('006a'+push(str('--- title: Hello\n  a: b')));
+  const result=api.classifyRecord(raw,'bsv');
+  assert.equal(result.kind,'yaml');
+  assert.equal(result.text,'--- title: Hello\n  a: b');
+  const run=spawnSync(process.execPath,[new URL('../tools/chisel-transform-runner.cjs',import.meta.url).pathname,'bsv'],
+    {input:JSON.stringify(raw),encoding:'utf8'});
+  assert.equal(run.status,0,run.stderr);
+  assert.deepEqual(JSON.parse(run.stdout),JSON.parse(JSON.stringify(result)));
+});
+test('thumbnail candidate comes from the BSV media parser',()=>{
+  const raw=tx('6a'+push('ffd8ff010203'));
+  const result=api.classifyRecord(raw,'bsv');
+  assert.equal(result.kind,'image');
+  assert.equal(result.thumbnailCandidate.mime,'image/jpeg');
+  assert.equal(result.thumbnailCandidate.output,0);
+  assert.equal(result.thumbnailCandidate.complete,true);
+  assert.equal(api.thumbnailFile(raw).data.length,6);
+  assert.equal(api.thumbnailSize(1000,500).width,208);
+  assert.equal(api.thumbnailSize(1000,500).height,104);
+  assert.equal(api.thumbnailSize(0,500),null);
+  assert.equal(api.isRaster({mime:'image/png',bytes:100,encrypted:true}),false);
+  assert.equal(api.isRaster({mime:'image/png',bytes:33554433}),false);
+});
+test('Bitcom text uses actual payload rather than protocol fields',()=>{
+  const raw=tx('6a'+push(str('19HxigV4QyBv3tHpQVcUEQyq1pzZVdoAut'))+
+    push(str('{"message":"hello"}'))+push(str('application/json')));
+  const result=api.classifyRecord(raw,'bsv');
+  assert.equal(result.kind,'json');
+  assert.equal(result.text,'{"message":"hello"}');
+  assert.equal(result.messages.length,1);
+  assert.throws(()=>api.classifyRecord(raw,'litecoin'));
+});

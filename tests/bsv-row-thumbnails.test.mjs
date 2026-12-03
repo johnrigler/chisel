@@ -7,19 +7,20 @@ const portal = await readFile(new URL('../chisel.portal.js', import.meta.url), '
 const helper = portal.slice(portal.indexOf('  const bsvRowThumbnails ='), portal.indexOf('  function appendRowThumbnail('));
 test('BSV thumbnails resize decoded images, retrieve incomplete bytes and revoke source URLs', async () => {
   const raw = {}, row = {raw, txid: 'a'.repeat(64)};
-  const partial = {mime:'image/png', complete:false};
+  const partial = {mime:'image/png', bytes:100, complete:false};
   let fetched = 0, revoked = 0, canvas;
   const context = {
     window: {fetch(){}, CHISEL_BSV_MEDIA: {
       files: value => {assert.equal(value, raw); return [{mime:'model/gltf-binary'},partial];},
       loadFile: async (coin,id,file) => {assert.equal(coin,'bsv');assert.equal(id,row.txid);assert.equal(file,partial);fetched++;return {mime:'image/png',data:new Uint8Array([1])};}
     }},
-    canonicalCoinForRow: () => 'bsv', AbortSignal, Blob,
+    canonicalCoinForRow: () => 'bsv', AbortSignal, Blob, TextDecoder,
     URL: {createObjectURL: () => 'blob:test',revokeObjectURL: () => revoked++},
     document: {createElement: tag => tag === 'img' ? {naturalWidth:1000,naturalHeight:500,decode:async()=>{}} :
       (canvas = {getContext:()=>({drawImage(){}}),toDataURL:()=> 'data:image/png;base64,test'})}
   };
   vm.createContext(context);
+  vm.runInContext(await readFile(new URL('../chisel.transform.js', import.meta.url),'utf8'),context);
   vm.runInContext(helper,context);
   assert.equal(await context.makeBsvRowThumbnail(row),'data:image/png;base64,test');
   assert.equal(fetched,1);assert.equal(revoked,1);

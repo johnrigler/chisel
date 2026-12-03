@@ -2041,7 +2041,7 @@
       explorerUrl: indexEntry && txid && window.CHISEL_THUNDERWORDS ? window.CHISEL_THUNDERWORDS.getTxUrl(indexEntry, txid) : ""
     };
     if (/^(?:bsv|bsvTestnet)$/.test(normalizeCoinName(indexEntry && (indexEntry.coin || indexEntry.ticker))) && window.CHISEL_BSV_MEDIA) {
-      Object.assign(summary, window.CHISEL_BSV_MEDIA.summarize(value));
+      Object.assign(summary, window.CHISEL_TRANSFORM ? window.CHISEL_TRANSFORM.summarizeBsv(value) : window.CHISEL_BSV_MEDIA.summarize(value));
       if (summary.recordType && summary.recordType.id === "krep-v1") summary.title = summary.recordType.name;
       const named = summary.files.find(file => file.protocol === "1Sat Ordinals" && file.name) || summary.files.find(file => file.protocol === "1Sat Ordinals");
       if (named) summary.title = window.CHISEL_PORTAL_EXPLORE ? window.CHISEL_PORTAL_EXPLORE.ordinalTitle(named) : (named.name || "1Sat Ordinal") + " · inscription";
@@ -2666,30 +2666,26 @@
     });
   }
 
-  function isBsvRasterImage(file) {
-    return file && /^image\/(?:jpeg|png|gif|webp|avif|bmp|x-icon)$/.test(file.mime);
-  }
-
   async function makeBsvRowThumbnail(row) {
-    const api = window.CHISEL_BSV_MEDIA;
-    if (!api || !row.raw) return "";
-    let file = api.files(row.raw).find(isBsvRasterImage);
-    if (!file || file.bytes > 32 * 1024 * 1024) return "";
+    const api = window.CHISEL_BSV_MEDIA, transform = window.CHISEL_TRANSFORM;
+    if (!api || !transform || !row.raw) return "";
+    let file = transform.thumbnailFile(row.raw);
+    if (!file) return "";
     if (!file.complete) {
       file = await api.loadFile(canonicalCoinForRow(row), row.txid, file,
         window.fetch.bind(window), AbortSignal.timeout(30000));
     }
-    if (!file.data || !file.data.length || file.data.length > 32 * 1024 * 1024) return "";
+    if (!file.data || !file.data.length || file.data.length > transform.thumbnailPolicy.maxBytes) return "";
     const source = URL.createObjectURL(new Blob([file.data], {type: file.mime}));
     try {
       const img = document.createElement("img");
       img.src = source;
       await img.decode();
-      if (!img.naturalWidth || !img.naturalHeight) return "";
-      const scale = Math.min(1, 208 / img.naturalWidth, 112 / img.naturalHeight);
+      const dimensions = transform.thumbnailSize(img.naturalWidth,img.naturalHeight);
+      if (!dimensions) return "";
       const canvas = document.createElement("canvas");
-      canvas.width = Math.max(1, Math.round(img.naturalWidth * scale));
-      canvas.height = Math.max(1, Math.round(img.naturalHeight * scale));
+      canvas.width = dimensions.width;
+      canvas.height = dimensions.height;
       canvas.getContext("2d").drawImage(img, 0, 0, canvas.width, canvas.height);
       return canvas.toDataURL("image/png");
     } finally {

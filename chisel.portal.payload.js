@@ -69,4 +69,4 @@
   }
 
   root.CHISEL_PORTAL_PAYLOAD = {describe: describe, fromScript: fromScript, fromOutput: fromOutput};
-})(window);
+})(typeof window !== "undefined" ? window : globalThis);

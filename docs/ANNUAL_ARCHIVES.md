@@ -40,3 +40,6 @@ using the thumbnail-only token. Browser-generated previews are
 derived caches, not independently verified ledger evidence.
 The first version preserves one representative PNG per BSV TXID.
 See FileProxy docs/BSV-THUMBNAILS.md for server configuration.
+
+See [shared JavaScript interpretation](SHARED_TRANSFORM.md) for local
+Node execution and the browser-first thumbnail policy.
