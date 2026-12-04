@@ -85,7 +85,8 @@ function broadcastFlow(fail = false) {
       }
     }};
   Object.defineProperty(context.values, 'senderWif', {get() { assert.fail('receipt retained or read a WIF'); }});
-  const sandbox = {console, window: {
+  const elems = Object.fromEntries(['opReturnAscii', 'opReturnHex', 'ipfsField'].map(key => [key, {value: 'submitted draft', dispatchEvent() {}}]));
+  const sandbox = {console, elems, Event: class {constructor(type) {this.type = type;}}, window: {
     CHISEL_RECORD_PREVIEW: {capture() { return {summary: {title: 'Reviewed record'}}; }},
     CHISEL_PUBLICATION: {async publish(data, reader) {
       calls.push('insert'); assert.equal(data.coin, 'litecoin'); assert.equal(data.feeUnits, 1000);
@@ -95,15 +96,17 @@ function broadcastFlow(fail = false) {
     }}}, auditTransactionContext: async () => calls.push('audit'),
     setStatusMessage() {}, logSafeSendStage() {}, setSendResultData() {}, setGuiMode: mode => modes.push(mode)};
   vm.createContext(sandbox); vm.runInContext(handler('sendTransactionContext', 'runBuildSignDecodeSend'), sandbox);
-  return {calls, modes, run: () => sandbox.sendTransactionContext(context)};
+  return {calls, modes, elems, run: () => sandbox.sendTransactionContext(context)};
 }
 
 test('accepted broadcasts insert their public Portal receipt and navigate to Portal', async () => {
   const f = broadcastFlow(); await f.run();
   assert.deepEqual(f.calls, ['audit', 'broadcast', 'insert']); assert.deepEqual(f.modes, ['portal']);
+  assert.ok(Object.values(f.elems).every(field => field.value === ''), 'successful broadcast clears the submitted draft');
 });
 
 test('rejected broadcasts create no optimistic Portal record and do not redirect', async () => {
   const f = broadcastFlow(true); await assert.rejects(f.run(), /rejected/);
   assert.deepEqual(f.calls, ['audit', 'broadcast']); assert.deepEqual(f.modes, []);
+  assert.ok(Object.values(f.elems).every(field => field.value === 'submitted draft'), 'rejected broadcast retains the draft');
 });

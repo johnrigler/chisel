@@ -1,3 +1,4 @@
+import {installPortalBrowserDependencies} from "./helpers/portal-browser.mjs";
 import assert from "node:assert/strict";
 import {readFile} from "node:fs/promises";
 import test from "node:test";
@@ -18,6 +19,7 @@ class Element {
   replaceChildren(...children) { this.children.forEach(child => { child.parentNode = null; }); this.children = []; this.ownText = ""; children.forEach(child => this.appendChild(child)); }
   setAttribute(key, value) { this.attributes[key] = String(value); }
   removeAttribute(key) { delete this.attributes[key]; delete this[key]; }
+  toggleAttribute(key, force) { if (force) this.attributes[key] = ""; else delete this.attributes[key]; }
   addEventListener() {}
   get classList() { return {contains: name => this.className.split(" ").includes(name), add: name => { this.className += " " + name; }}; }
 }
@@ -33,6 +35,7 @@ const context = vm.createContext({URL, URLSearchParams, TextEncoder, TextDecoder
   fetch() { assert.fail("preview fetched a transaction or saved data"); }, location: {href: "https://chisel.example/"}
 });
 context.window = context;
+installPortalBrowserDependencies(context);
 for (const file of ["chisel.js", "chisel.portal.static-data.js", "chisel.portal.payload.js", "chisel.evm.decode.js", "chisel.portal.queue.js", "chisel.portal.view.js", "chisel.portal.store.js", "chisel.portal.notes.js", "chisel.portal.note-function.js", "chisel.portal.record.js", "chisel.portal.js", "chisel.record-preview.js"]) {
   vm.runInContext(await readFile(new URL("../" + file, import.meta.url), "utf8"), context);
 }

@@ -20,7 +20,10 @@ function fixture(href, preview = null) {
     recipientRows: {innerHTML: "existing recipient rows"}
   };
   Object.defineProperty(elems, "senderWif", {get() { assert.fail("Share loader accessed a private key"); }});
+  const listeners = new Map();
   const window = {location: {href},
+    addEventListener(name, callback) { listeners.set(name, callback); },
+    removeEventListener(name, callback) { if (listeners.get(name) === callback) listeners.delete(name); },
     history: {replaceState(_, __, value) { window.location.href = value; }},
     dispatchEvent(event) { calls.events.push(event.type); }
   };

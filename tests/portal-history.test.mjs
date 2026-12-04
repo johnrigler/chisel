@@ -1,3 +1,4 @@
+import {installPortalBrowserDependencies} from "./helpers/portal-browser.mjs";
 import assert from "node:assert/strict";
 import {readFile} from "node:fs/promises";
 import test from "node:test";
@@ -36,6 +37,7 @@ function fixture(responder, storage = new Map()) {
     async fetch(url, options) { calls.push(String(url)); return responder(String(url), options); }
   });
   context.window = context;
+  installPortalBrowserDependencies(context);
   for (const [file, source] of sources) vm.runInContext(source, context, {filename: file});
   const api = context.CHISEL_THUNDERWORDS, portal = context.CHISEL_PORTAL;
   const entry = {...api.getIndex("litecoinGeneral"), address};

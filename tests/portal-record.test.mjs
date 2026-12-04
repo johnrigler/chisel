@@ -1,3 +1,4 @@
+import {installPortalBrowserDependencies} from "./helpers/portal-browser.mjs";
 import assert from "node:assert/strict";
 import {readFile} from "node:fs/promises";
 import test from "node:test";
@@ -29,6 +30,7 @@ class Element {
   setAttribute(key, value) { this.attributes[key] = String(value); }
   getAttribute(key) { return this.attributes[key] ?? null; }
   removeAttribute(key) { delete this.attributes[key]; }
+  toggleAttribute(key, force) { if (force) this.attributes[key] = ""; else delete this.attributes[key]; }
   addEventListener() {}
   focus() { this.ownerDocument.activeElement = this; }
   scrollIntoView() {}
@@ -70,6 +72,7 @@ function fixture(href = "https://chisel.example/ipfs/bafyApp/?mode=portal&addres
     back() { if (position) { context.location.href = entries[--position].url; events.get("popstate")?.(); } },
     forward() { if (position + 1 < entries.length) { context.location.href = entries[++position].url; events.get("popstate")?.(); } }};
   context.window = context;
+  installPortalBrowserDependencies(context);
   for (const [file, source] of sources) vm.runInContext(source, context, {filename: file});
   Object.assign(context.CHISEL_PORTAL.state.config, {backgroundHydrateTransactions: false, autoLoadTransactionNotes: false, persistMainThunderwords: false});
   return {context, portal: context.CHISEL_PORTAL, record: context.CHISEL_PORTAL_RECORD, nodes, events, timers, calls, clipboard, blobs, entries, storage};
@@ -745,7 +748,8 @@ test("shared media renderer omits empty thumbnails and removes failed images wit
   const card = {kind: "link", url, title: "Reference"};
   const render = vm.runInNewContext(code + "\nappendPortalEvmMediaCards", {
     document: doc, collectEvmMediaCards: () => [card],
-    yamlTextForRow: row => row.yaml || "",
+    portalPayloadForRow: row => ({text: row.yaml || "", preformatted: !!row.yaml}),
+    payloadContainsUrl: (text, url) => f.context.CHISEL_BUNDLE.transactionTextUrlRanges(text).some(link => link.href === url),
     mediaCardPresentation: value => ({...value, thumbnailUrl: value.thumbnailUrl || "", saved: value.saved || null}),
     makeRecordLink: href => {const a = doc.createElement("a"); a.href = href; a.textContent = href; return a;}
   });

@@ -1,3 +1,4 @@
+import {installPortalBrowserDependencies} from "./helpers/portal-browser.mjs";
 import assert from 'node:assert/strict';
 import { readFile } from 'node:fs/promises';
 import test from 'node:test';
@@ -48,13 +49,14 @@ test('only URL substrings become anchors; YAML text stays identical', () => {
   const functions = source.slice(source.indexOf('  function transactionTextUrlRanges('), source.indexOf('  function findYamlBlock('));
   const node = tag => ({tag, children: [], textContent: '', appendChild(child) { this.children.push(child); }});
   const context = {
-    document: {createElement: node},
+    document: {createElement: node, createTextNode(text) { const n = node("#text"); n.textContent = text; return n; }},
     CHISEL: {safeWebUrl: value => /^https?:\/\//.test(value) ? value : ''},
     window: {location: {href: 'https://example.org/'}},
     decodeHtmlEntities: value => value,
     setSafeHref: (element, value) => {element.href = value;}
   };
-  const append = vm.runInNewContext(functions + '\nappendLinkedTransactionText', context);
+  installPortalBrowserDependencies(context);
+  const append = vm.runInContext(functions + '\nappendLinkedTransactionText', context);
   const original = '--- register # https://x.com\n  - aaa\n  - https://example.org/path\n';
   const pre = node('pre');
   append(pre, original);
@@ -75,12 +77,12 @@ test('stream and expanded records share the same real pre enclosure', () => {
   assert.match(stream, /if \(!expanded\) appendReadablePortalText\(titleWrap, payload.text, payload.yaml\);/);
   const expanded = source.slice(source.indexOf('  function appendPortalInlineDetails('), source.indexOf('  function appendPortalReadingText('));
   assert.match(expanded, /const payload = portalPayloadForRow\(row\);/);
-  assert.match(expanded, /appendReadablePortalText\(target, payload.text, true, true\)/);
+  assert.match(expanded, /appendReadablePortalText\(target, payload.text, payload.yaml, true\)/);
   assert.doesNotMatch(source, /appendYamlRecord|portalYamlRecord/);
   assert.match(stream, /if \(!yamlText && opText && !post\)/);
   const helper = source.slice(source.indexOf('  function makeYamlPre('), source.indexOf('  function extractUrlsFromText('));
   assert.match(helper, /document\.createElement\("pre"\)/);
-  assert.match(helper, /pre\.textContent = value \+/);
+  assert.match(helper, /appendLinkedTransactionText\(pre,/);
   assert.match(helper, /portalYamlPre/);
 });
 test('YAML source selection prefers original text and rejects flattened summaries', () => {
@@ -113,15 +115,16 @@ test('record search results use the shared renderer and a separate navigation an
   assert.match(explore, /deps.renderPayload\(view.title, title, payload.yaml\)/);
   assert.match(explore, /const node = doc.createElement\("div"\); node.className = "portalRecordResult"/);
 });
-test('shared renderer preserves the first ten lines and expands to the original text', () => {
+test('shared renderer keeps the complete original text mounted during disclosure', () => {
   const code = source.slice(source.indexOf('  function makeYamlPre('), source.indexOf('  function extractUrlsFromText('));
   function node(tag) {
-    return {tag, children: [], style: {}, attributes: {}, textContent: '',
+    return {tag, children: [], dataset: {}, style: {}, attributes: {}, textContent: '',
       appendChild(child) { child.parentNode = this; this.children.push(child); },
       replaceChild(next, old) { next.parentNode = this; this.children[this.children.indexOf(old)] = next; },
       get firstChild() { return this.children[0]; },
       setAttribute(key, value) { this.attributes[key] = value; },
-      getAttribute(key) { return this.attributes[key]; }};
+      getAttribute(key) { return this.attributes[key]; },
+      toggleAttribute(key, force) { if (force) this.attributes[key] = ''; else delete this.attributes[key]; }};
   }
   const append = vm.runInNewContext(code + '\nappendReadablePortalText', {
     document: {createElement: node}, appendLinkedTransactionText: (el, text) => { el.textContent = text; }
@@ -132,14 +135,17 @@ test('shared renderer preserves the first ten lines and expands to the original 
   const wrapper = container.firstChild, button = wrapper.children[1];
   assert.equal(wrapper.firstChild.tag, 'pre');
   assert.equal(wrapper.className, 'portalReadableText portalYamlText');
-  assert.equal(wrapper.firstChild.textContent, lines.slice(0, 10).join('') + '\r\n');
+  assert.equal(wrapper.firstChild.textContent, lines.join('') + '\r\n');
+  assert.equal(wrapper.firstChild.getAttribute('data-preview'), '');
   assert.equal(button.textContent, '[more]');
   const click = {currentTarget: button, preventDefault() {}, stopPropagation() {}};
   button.onclick(click);
   assert.equal(wrapper.firstChild.textContent, lines.join('') + '\r\n');
   assert.equal(button.textContent, '[less]');
+  assert.equal(wrapper.firstChild.getAttribute('data-preview'), undefined);
   button.onclick(click);
-  assert.equal(wrapper.firstChild.textContent, lines.slice(0, 10).join('') + '\r\n');
+  assert.equal(wrapper.firstChild.textContent, lines.join('') + '\r\n');
+  assert.equal(wrapper.firstChild.getAttribute('data-preview'), '');
   const short = node('div');
   append(short, '---\n  - one\n', true);
   assert.equal(short.firstChild.children.length, 1);
