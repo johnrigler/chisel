@@ -1,5 +1,24 @@
 # Chisel engineering instructions for contributors and AI maintainers
 
+## Main-only development
+
+- Use `main` as the single ongoing development and integration branch.
+  Apply requested fixes and features directly to current `main` in
+  small, reviewable commits. Do not create alternate feature, fix,
+  experimental, release, or assistant work branches unless the user
+  explicitly requests one.
+- Before editing locally, check the branch and working tree and update
+  from `origin/main` with a fast-forward-only pull. Never silently
+  switch a dirty checkout, discard local work, or force-push.
+- Run the relevant tests, report failures, and use reviewed commit
+  hashes for releases and archive distribution. Use ordinary Git
+  history and revert commits for recovery rather than parallel
+  development branches.
+- Preserve old branches with unique commits until their contents have
+  been reviewed. Do not automatically merge or delete historical
+  branches. Apply this same policy to related repositories, including
+  the annual Chisel archives.
+
 Current archive work: read `docs/FEDERATED_ARCHIVES.md`. The binary
 `docs/BLOCK_SELECTION.md` is a design draft, not an instruction to
 implement or publish it. The explicit TODO in `docs/NEXT_DEVELOPMENT.md`
@@ -39,7 +58,6 @@ Read `ARCHITECTURE.md`, `docs/NEXT_DEVELOPMENT.md`, and the relevant wire-format
 - `index.html` loads the release file before `app.js`, which reads `window.CHISEL_RELEASE.version`. Standalone HTML tools with a displayed release must load the same file and opt in via `data-chisel-release-title`.
 - When editing any browser runtime JS/CSS, update that file's `?rev=` cache key in its HTML entry point. When bumping the release, also update `chisel.version.js`'s own `?rev=` reference in every entry point, so refresh does not silently reuse an old cached copy. Cache-key strings are deployment identifiers, **not independent version numbers**.
 - The user validates each change by refreshing **GitHub Pages from `main`** and looking at the displayed release. Verify that `main` contains the changed files and updated release; never equate a GitHub commit alone with confirmed CDN/browser deployment. Run `node --test tests/version-release.test.mjs` with the usual regression suite before merging/publishing.
-- Do not create a feature branch for ordinary Chisel fixes. Integrate approved changes directly into `main` and preserve the option to roll back a bad commit.
 
 ## Review checklist
 
