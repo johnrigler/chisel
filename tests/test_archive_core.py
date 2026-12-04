@@ -63,13 +63,7 @@ class ReleaseTests(unittest.TestCase):
                           "      - uses: actions/configure-pages@v5\n"
                           "      - run: python3 build_archive.py core _site\n")
             (repo / "data").mkdir()
-            (repo / "data/record.json").write_bytes(b'{"ledger":"updated"}')
-            self.assertEqual(git(repo, "status", "--porcelain", "--", "data"),
-                             before)
-            self.assertEqual((repo / "data/new.json").read_bytes(),
-                             b'{"ledger":"new"}')
-            self.assertEqual((repo / "data/untracked.json").read_bytes(),
-                             b'{"ledger":"untracked"}')
+            (repo / "data/record.json").write_bytes(b'{"ledger":"unchanged"}')
             commit(repo)
             dest = base / "snapshot"
             meta = A.snapshot(source, "HEAD", dest)
@@ -89,7 +83,13 @@ class ReleaseTests(unittest.TestCase):
             self.assertIn("Verify vendored", wf.read_text())
             self.assertFalse((repo / "core/data").exists())
             self.assertEqual((repo / "data/record.json").read_bytes(),
-                             b'{"ledger":"unchanged"}')
+                             b'{"ledger":"updated"}')
+            self.assertEqual(git(repo, "status", "--porcelain", "--", "data"),
+                             before)
+            self.assertEqual((repo / "data/new.json").read_bytes(),
+                             b'{"ledger":"new"}')
+            self.assertEqual((repo / "data/untracked.json").read_bytes(),
+                             b'{"ledger":"untracked"}')
             commit(repo)
             A.plan(repo, meta)
             # A dirty managed file is blocked even if the data is clean.
