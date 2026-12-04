@@ -97,8 +97,11 @@ function fixture(hash = "") {
     },
     createElement(tag) { return new Element(tag); }
   };
+  const journal = new Map();
+  const localStorage = {getItem:k=>journal.get(k) || null,
+    setItem:(k,v)=>journal.set(k,String(v)),removeItem:k=>journal.delete(k)};
   const context=vm.createContext({
-    document, TextEncoder, URL, URLSearchParams, location:{hash}, console, Event:class { constructor(type){this.type=type;} },
+    localStorage, document, TextEncoder, URL, URLSearchParams, location:{hash}, console, Event:class { constructor(type){this.type=type;} },
     ethereum:provider,
     addEventListener(name,callback){listeners.set(name,callback);},
     dispatchEvent(event){ listeners.get(event.type)?.(event); },

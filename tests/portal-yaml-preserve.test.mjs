@@ -158,5 +158,6 @@ test('YAML uses one CSS presentation and leads the expanded record page', async 
   assert.doesNotMatch(css, /\.portalYamlText\s*\{[^}]*margin-bottom/);
   assert.match(source, /querySelector\("\.portalRecordText, \.portalYamlText"\)/);
   const evm = source.slice(source.indexOf('  function appendPortalEvmDecodedBlock('), source.indexOf('  function appendPortalEvmDecodedBlock(')+3500);
-  assert.match(evm, /const yamlRecord = yamlTextForRow\(row\);/);
+  assert.match(evm, /const reading = portalPayloadForRow\(row\);/);
+  assert.match(evm, /const yamlRecord = reading.preformatted \? reading.text : "";/);
 });
