@@ -63,10 +63,22 @@ class ReleaseTests(unittest.TestCase):
                           "      - uses: actions/configure-pages@v5\n"
                           "      - run: python3 build_archive.py core _site\n")
             (repo / "data").mkdir()
-            (repo / "data/record.json").write_bytes(b'{"ledger":"unchanged"}')
+            (repo / "data/record.json").write_bytes(b'{"ledger":"updated"}')
+            self.assertEqual(git(repo, "status", "--porcelain", "--", "data"),
+                             before)
+            self.assertEqual((repo / "data/new.json").read_bytes(),
+                             b'{"ledger":"new"}')
+            self.assertEqual((repo / "data/untracked.json").read_bytes(),
+                             b'{"ledger":"untracked"}')
             commit(repo)
             dest = base / "snapshot"
             meta = A.snapshot(source, "HEAD", dest)
+            # The transaction indexer may have unstaged and staged changes.
+            (repo / "data/record.json").write_bytes(b'{"ledger":"updated"}')
+            (repo / "data/new.json").write_bytes(b'{"ledger":"new"}')
+            git(repo, "add", "data/new.json")
+            (repo / "data/untracked.json").write_bytes(b'{"ledger":"untracked"}')
+            before = git(repo, "status", "--porcelain", "--", "data")
             changes = A.plan(repo, meta)
             self.assertFalse((repo / "core").exists())
             A.apply(repo, changes, dest)
@@ -80,6 +92,30 @@ class ReleaseTests(unittest.TestCase):
                              b'{"ledger":"unchanged"}')
             commit(repo)
             A.plan(repo, meta)
+            # A dirty managed file is blocked even if the data is clean.
+            cfg_path = repo / "archive.json"
+            cfg_path.write_text(cfg_path.read_text() + "\n")
+            with self.assertRaisesRegex(ValueError, "archive.json"):
+                A.plan(repo, meta)
+            git(repo, "restore", "archive.json")
+            # Staging a change is not permission to overwrite it.
+            (repo / "build_archive.py").write_text("local edit")
+            git(repo, "add", "build_archive.py")
+            with self.assertRaisesRegex(ValueError, "build_archive.py"):
+                A.plan(repo, meta)
+            git(repo, "restore", "--staged", "--worktree", "build_archive.py")
+            # An ignored file inside the managed core is also a conflict.
+            (repo / ".gitignore").write_text("*.tmp\n")
+            (repo / "core/local.tmp").write_text("local file")
+            with self.assertRaisesRegex(ValueError, "local.tmp"):
+                A.plan(repo, meta)
+            (repo / "core/local.tmp").unlink()
+            # Recheck managed paths at apply time as well.
+            changes = A.plan(repo, meta)
+            (repo / "archive_core.py").write_text("local change")
+            with self.assertRaisesRegex(ValueError, "archive_core.py"):
+                A.apply(repo, changes, dest)
+            git(repo, "restore", "archive_core.py")
             (repo / "core/app.js").write_text("tampered")
             with self.assertRaises(ValueError):
                 A.verify(repo / "core", cfg["core"])

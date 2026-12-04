@@ -80,9 +80,12 @@ An explicit --source and --ref can select a different reviewed copy.
 The tool prepares the committed browser assets, focused release and
 EVM tests, and local verification helper. It updates archive.json
 and replaces the known upstream checkout step in the Pages workflow.
-It preserves each archive's existing builder and data. It refuses
-dirty checkouts, unrecognized build shapes, unverified prior core
-snapshots and missing required files. It does not commit or push.
+It preserves each archive's existing builder and data. It refuses uncommitted changes in the managed reader/configuration
+paths, unrecognized build shapes, unverified prior core snapshots
+and missing required files. Unrelated ledger data may be staged,
+unstaged or untracked. Each blocked archive is reported and skipped;
+a nonzero exit status indicates at least one blocked archive. The
+tool does not stage, commit or push.
 
 In the annual repository, inspect the diff, verify and build:
 
@@ -94,7 +97,9 @@ In the annual repository, inspect the diff, verify and build:
     git add -f core
     git add archive.json archive_core.py build_archive.py \
         .github/workflows/pages.yml
-    git commit -m 'Vendor approved Chisel reader release'
+    git commit --only -m 'Vendor approved Chisel reader release' \
+        core archive.json archive_core.py build_archive.py \
+        .github/workflows/pages.yml
     git push
 
 The output directory must not already exist. The local Python build

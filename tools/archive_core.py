@@ -15,6 +15,8 @@ import tarfile
 import tempfile
 
 MARKER = "RELEASE.json"
+MANAGED = ("core", "archive.json", "archive_core.py", "build_archive.py",
+           ".github/workflows/pages.yml")
 ROOT_FILES = {".nojekyll", "b57.json", "AGENTS.md", "ARCHITECTURE.md",
               "README.md", "LICENSE", "LICENSE.md", "LICENSE.txt"}
 ROOT_SUFFIXES = {".html", ".js", ".css", ".svg", ".webmanifest"}
@@ -126,11 +128,26 @@ def snapshot(source, ref, dest):
     return meta
 
 
+def check_managed_paths(repo):
+    # Include staged, unstaged, untracked and ignored files, even when
+    # unrelated ledger files are being actively written or staged.
+    for name in MANAGED:
+        path = repo / name
+        for part in (path, *path.parents):
+            if part == repo:
+                break
+            if part.is_symlink():
+                raise ValueError("Symlink in managed path: " + name)
+    status = git(repo, "status", "--porcelain=v1", "--untracked-files=all",
+                 "--no-renames", "--ignored=matching", "--", *MANAGED)
+    if status:
+        raise ValueError("Uncommitted managed files:\n" + status)
+
+
 def plan(repo, meta):
     if repo.is_symlink() or git(repo, "rev-parse", "--show-toplevel") != str(repo):
         raise ValueError("Not an independent archive checkout: " + str(repo))
-    if git(repo, "status", "--porcelain"):
-        raise ValueError("Archive checkout is dirty: " + str(repo))
+    check_managed_paths(repo)
     cfg = json.loads((repo / "archive.json").read_text())
     if cfg.get("schema") != "chisel-archive-v1":
         raise ValueError("Unexpected archive schema: " + str(repo))
@@ -167,7 +184,8 @@ def plan(repo, meta):
 
 def apply(repo, changes, snapshot_dir):
     # Do not overwrite a previously unmanaged core or transaction files.
-    # The caller has checked that every target is clean and recognized.
+    # Recheck immediately before writing; unrelated ledger data is allowed.
+    check_managed_paths(repo)
     core = repo / "core"
     originals = {name: (repo / name).read_bytes()
                  if (repo / name).exists() else None for name in changes}
@@ -226,14 +244,24 @@ def main():
     with tempfile.TemporaryDirectory(prefix="chisel-reader-") as tmp:
         dest = Path(tmp) / "core"
         meta = snapshot(args.source.resolve(strict=True), args.ref, dest)
-        plans = [(root / name, plan(root / name, meta)) for name in names]
         print("Release:", meta["version"], meta["ref"])
         print("Snapshot files:", len(meta["sha256"]))
-        for repo, changes in plans:
-            print("APPLY" if args.apply else "DRY RUN", repo)
-            if args.apply:
-                apply(repo, changes, dest)
+        ready = blocked = 0
+        for name in names:
+            repo = root / name
+            try:
+                changes = plan(repo, meta)
+                if args.apply:
+                    apply(repo, changes, dest)
+                print("APPLIED" if args.apply else "DRY RUN", repo)
+                ready += 1
+            except (ValueError, OSError, subprocess.CalledProcessError) as exc:
+                print("SKIP", repo, "-", exc)
+                blocked += 1
+        print("Ready/applied:", ready, "Blocked:", blocked)
         print("Review and commit locally; no Git push was performed.")
+        if blocked:
+            raise SystemExit(1)
 
 
 if __name__ == "__main__":
