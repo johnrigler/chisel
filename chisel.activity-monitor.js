@@ -99,7 +99,10 @@
     const msg = String(message || "");
     const failure = level === "error" || /error|fail|rejected|timeout|unavailable/i.test(msg);
 
-    renderEvent(src, detail || msg, level);
+    // Do not erase a latched signing error with background Portal activity.
+    if (!(src === "Portal" && current.dataset.latched === "error" && !failure)) {
+      renderEvent(src, detail || msg, level);
+    }
 
     if (src === "Portal" && document.body.dataset.mode === "portal" &&
         current.dataset.latched !== "error") {

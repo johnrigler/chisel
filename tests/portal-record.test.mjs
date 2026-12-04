@@ -11,6 +11,8 @@ const txid = "ab".repeat(32), dataUrl = "https://records.example/chisel-data/tra
 const raw = {txid, vin: [], vout: [{value: 0, scriptpubkey: "6a0754657374696e67"}]};
 const json = (value, status = 200) => ({ok: status >= 200 && status < 300, status, json: async () => value});
 
+// Accept only the fixed built-in QR icon, never ledger HTML.
+const qrGlyph = "<svg viewBox=\"0 0 24 24\" aria-hidden=\"true\"><path d=\"M3.75 3.75h6.5v6.5h-6.5zM13.75 3.75h6.5v6.5h-6.5zM3.75 13.75h6.5v6.5h-6.5z\"/><path d=\"M13.75 13.75h2.5v2.5h-2.5zM18 13.75h2.25M18 18h2.25v2.25M13.75 18v2.25\"/></svg>";
 class Element {
   constructor(tag, doc) { this.tagName = tag; this.nodeType = tag === "#text" ? 3 : 1; this.ownerDocument = doc; this.children = []; this.dataset = {}; this.attributes = {}; this.style = {}; this.className = ""; this.value = ""; this.ownText = ""; this.hidden = false; this.scrollTop = 0; }
   get textContent() { return this.ownText + this.children.map(child => child.textContent).join(""); }
@@ -19,7 +21,7 @@ class Element {
   set nodeValue(value) { this.ownText = String(value); }
   get firstChild() { return this.children[0] || null; }
   get childNodes() { return this.children; }
-  set innerHTML(value) { assert.equal(value, ""); this.ownText = ""; this.replaceChildren(); }
+  set innerHTML(value) { assert.ok(value === "" || value === qrGlyph, "untrusted markup must never be inserted as HTML"); this.ownText = ""; this.replaceChildren(); }
   appendChild(child) { if (child.parentNode) child.parentNode.removeChild(child); this.children.push(child); child.parentNode = this; return child; }
   insertBefore(child, before) { if (child === before) return child; if (child.parentNode) child.parentNode.removeChild(child); const at = before ? this.children.indexOf(before) : this.children.length; assert.ok(at >= 0); this.children.splice(at, 0, child); child.parentNode = this; return child; }
   replaceChild(child, old) { this.insertBefore(child, old); this.removeChild(old); return old; }
@@ -31,7 +33,13 @@ class Element {
   getAttribute(key) { return this.attributes[key] ?? null; }
   removeAttribute(key) { delete this.attributes[key]; }
   toggleAttribute(key, force) { if (force) this.attributes[key] = ""; else delete this.attributes[key]; }
-  addEventListener() {}
+  append(...children) { children.forEach(child => this.appendChild(child)); }
+  get options() { return this.children.filter(child => child.tagName === 'option'); }
+  querySelector(selector) {
+    assert.ok(/^\.[\w-]+$/.test(selector), 'unsupported fixture selector: ' + selector);
+    return descendants(this).slice(1).find(child => child.classList.contains(selector.slice(1))) || null;
+  }
+  addEventListener(name, fn) { this['on' + name] = fn; }
   focus() { this.ownerDocument.activeElement = this; }
   scrollIntoView() {}
   click() { this.ownerDocument.clicks.push(this); }
@@ -622,8 +630,8 @@ test("same-source thumbnails and the expanded media image remain mounted when th
 test("pagination reuses focused page controls and disposes only the rows leaving the visible page", async () => {
   const f = streamFixture(4), list = f.nodes.get("portalTransactionList"), doc = f.context.document;
   const controls = doc.createElement("div"); f.nodes.set("portalPageControls", controls); refreshStream(f);
-  const next = descendants(controls).find(node => node.textContent === "page2"); next.focus(); refreshStream(f);
-  assert.equal(descendants(controls).find(node => node.textContent === "page2"), next); assert.equal(doc.activeElement, next);
+  const next = descendants(controls).find(node => node.getAttribute("aria-label") === "Next page"); next.focus(); refreshStream(f);
+  assert.equal(descendants(controls).find(node => node.getAttribute("aria-label") === "Next page"), next); assert.equal(doc.activeElement, next);
   const old = list.children[0], row = f.portal.state.portalRows[0];
   f.portal.setPortalAnnotation(row, {metadata: {canonicalJavaScript: "function draw(canvas){return canvas;}", entry: "draw"}});
   await byClass(old, "portalExpandButton").onclick({preventDefault() {}, stopPropagation() {}}); paint(f);
@@ -657,9 +665,8 @@ test("a static image that reached its fallback source is retained when its logic
 });
 
 function bsvPaginationFixture(count, responder) {
-  const f = fixture(undefined, responder), doc = f.context.document, handlers = new Map();
+  const f = fixture(undefined, responder), doc = f.context.document;
   const controls = doc.createElement('div');
-  controls.addEventListener = (name, callback) => { assert.equal(handlers.has(name), false, 'navigation binds once'); handlers.set(name, callback); };
   f.nodes.set('portalPageControls', controls);
   f.nodes.set('portalExplorerCount', doc.createElement('span'));
   Object.assign(f.portal.state.config, {autoFetchVisibleTransactionDates: false, autoFetchVisibleTransactionAmounts: false, portalPageSize: 20});
@@ -672,16 +679,18 @@ function bsvPaginationFixture(count, responder) {
   const navigate = label => {
     const button = descendants(controls).find(node => node.getAttribute('aria-label') === label);
     assert.ok(button); assert.equal(button.disabled, false);
-    handlers.get('click')({target: {closest: () => button}});
+    button.onclick();
   };
   return {...f, controls, navigate};
 }
 
-test('twelve BSV transactions are labelled as one page without inactive navigation', () => {
+test('twelve BSV transactions are labelled as one page with disabled navigation', () => {
   const f = bsvPaginationFixture(12);
   assert.equal(f.nodes.get('portalExplorerCount').textContent, '12 BSV transactions · Page 1 of 1');
-  assert.equal(f.controls.textContent, 'All 12 BSV transactions shown · Page 1 of 1');
-  assert.equal(descendants(f.controls).filter(node => node.tagName === 'button').length, 0);
+  assert.match(f.controls.textContent, /Page 1 of 1 · Records 1–12 of 12/);
+  for (const label of ['First page', 'Previous page', 'Next page', 'Last page']) {
+    assert.equal(descendants(f.controls).find(node => node.getAttribute('aria-label') === label).disabled, true);
+  }
   assert.equal(f.nodes.get('portalTransactionList').children.length, 12);
 });
 

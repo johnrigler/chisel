@@ -3,18 +3,31 @@ import { readFile } from 'node:fs/promises';
 import test from 'node:test';
 import vm from 'node:vm';
 const portal = await readFile(new URL('../chisel.portal.js', import.meta.url), 'utf8');
-const helper = portal.slice(portal.indexOf('  function compactPortalText('), portal.indexOf('  function renderPortalStreamItem('));
-test('closed previews bound multiline and unbroken text without modifying the source', () => {
-  const context = vm.createContext({});
-  vm.runInContext(helper, context);
+const helper = portal.slice(portal.indexOf('  function compactPortalHeading('), portal.indexOf('  function renderPortalStreamItem('));
+test('closed previews bound prose but retain complete multiline source', () => {
   const source = Array.from({length: 200}, (_, i) => 'line ' + i).join('\n');
-  const preview = context.compactPortalText(source);
-  assert.equal(preview.text.split('\n').length, 8);
-  assert.ok(preview.truncated);
-  assert.equal(context.compactPortalText('x'.repeat(10000)).text.length, 901);
-  assert.equal(context.compactPortalText('Short note').text, 'Short note');
-  assert.equal(context.compactPortalText('Short note').truncated, false);
-  assert.equal(source.split('\n').length, 200);
+  const code = portal.slice(portal.indexOf('  function makeYamlPre('), portal.indexOf('  function extractUrlsFromText('));
+  function node(tag) {
+    return {tag, children: [], dataset: {}, attributes: {}, textContent: '',
+      appendChild(child) { child.parentNode = this; this.children.push(child); },
+      setAttribute(k,v) { this.attributes[k] = v; }};
+  }
+  const render = vm.runInNewContext(code + '\nappendReadablePortalText', {
+    document: {createElement: node},
+    appendLinkedTransactionText: (n, v) => { n.textContent = v; }
+  });
+  const target = node('div');
+  render(target, source, false);
+  const [pre, disclosure] = target.children[0].children;
+  assert.equal(pre.tag, 'pre');
+  assert.equal(pre.textContent, source);
+  assert.equal(pre.attributes['data-preview'], '');
+  assert.equal(disclosure.textContent, '[more]');
+  const prose = node('div'); render(prose, 'x'.repeat(10000), false);
+  assert.equal(prose.children[0].children[0].textContent.length, 400);
+  const short = node('div'); render(short, 'Short note', false);
+  assert.equal(short.children[0].children[0].textContent, 'Short note');
+  assert.equal(short.children[0].children.length, 1);
 });
 test('bare and JSON-carried base64 raster images are recognized without a protocol marker', () => {
   const context = vm.createContext({canonicalCoinForRow: () => 'bsv', atob});

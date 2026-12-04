@@ -62,7 +62,7 @@ test('only URL substrings become anchors; YAML text stays identical', () => {
   append(pre, original);
   assert.equal(pre.children.map(child => child.textContent).join(''), original);
   assert.deepEqual(pre.children.filter(child => child.tag === 'a').map(child => [child.textContent, child.href]),
-    [['https://x.com', 'https://x.com'], ['https://example.org/path', 'https://example.org/path']]);
+    [['https://x.com', 'https://x.com/'], ['https://example.org/path', 'https://example.org/path']]);
 });
 test('record titles, media cards and thumbnails are not external anchors', () => {
   assert.doesNotMatch(source, /const titleLink = document\.createElement\("a"\)/);

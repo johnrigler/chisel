@@ -142,7 +142,7 @@ test("snapshot distinguishes entered and configured ports and Send currency from
   f.portal.state.personalAccount={coin:"litecoin",address:"not exported"};
   f.portal.state.portalRows=[{publication:{coin:"litecoin",ledgerState:"awaiting-ledger",error:"Ledger read timed out",raw:{hex:"not exported"}}}];
   const data=f.debug.snapshot();
-  assert.equal(data.schema,"chisel-debug-v3");
+  assert.equal(data.schema,"chisel-debug-v4");
   assert.equal(data.fileProxy.configured.port,"47799"); assert.equal(data.fileProxy.entered.port,"7799");
   assert.equal(data.fileProxy.effective.port,"7799"); assert.equal(data.fileProxy.pageProtocol,"https:");
   assert.equal(data.selectedCurrency,"ravencoin"); assert.equal(data.portal.accountCoin,"litecoin");

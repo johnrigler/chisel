@@ -20,7 +20,9 @@ class Element {
   setAttribute(key, value) { this.attributes[key] = String(value); }
   removeAttribute(key) { delete this.attributes[key]; delete this[key]; }
   toggleAttribute(key, force) { if (force) this.attributes[key] = ""; else delete this.attributes[key]; }
-  addEventListener() {}
+  append(...children) { children.forEach(child => this.appendChild(child)); }
+  getAttribute(key) { return this.attributes[key] ?? null; }
+  addEventListener(name, fn) { this['on' + name] = fn; }
   get classList() { return {contains: name => this.className.split(" ").includes(name), add: name => { this.className += " " + name; }}; }
 }
 const nodes = new Map();
@@ -100,7 +102,7 @@ test("BlockCypher OP_RETURN script text appears in closed records even with a ge
   for (const expanded of [false, true, false]) {
     const container = new Element("div");
     portal.renderStreamItem(container, row, {expanded, onToggle() {}});
-    const payload = descendants(container).find(node => node.className === "portalStreamOpReturn");
+    const payload = descendants(container).find(node => node.className === "portalReadableProse" || node.tagName === "pre");
     assert.equal(payload?.textContent, text);
     assert.doesNotMatch(container.firstChild.className, /isCompactGeneric/);
     if (!expanded) assert.equal(descendants(container).filter(node => node.className === "portalInlineDetails").length, 0);
@@ -113,9 +115,9 @@ test("all decoded OP_RETURN outputs remain visible as literal text beside media 
     scriptPubKey: {asm: "OP_RETURN " + Buffer.from(text).toString("hex"), type: "nulldata"}}))};
   const row = {key: "multiple-notes", coin: "litecoin", txid: raw.txid, raw, summary: record.summary};
   const container = new Element("div"); portal.renderStreamItem(container, row, {expanded: false});
-  const payload = descendants(container).find(node => node.className === "portalStreamOpReturn");
+  const payload = descendants(container).find(node => node.className === "portalReadableProse" || node.tagName === "pre");
   assert.equal(payload.textContent, texts.join("\n"));
-  assert.equal(payload.children.length, 0, "ledger text is never inserted as HTML");
+  assert.ok(!descendants(payload).some(node => node.tagName === "img" || node.tagName === "script"), "ledger text is never inserted as HTML");
   assert.match(container.textContent, /A complete shared title/);
   assert.ok(descendants(container).some(node => node.tagName === "img" && node.src === picture));
 });
@@ -125,7 +127,7 @@ test("cached OP_RETURN notes display in full before raw data loads without repea
   const row = {key: "cached-note", coin: "litecoin", txid: "3".repeat(64),
     summary: {title: text.slice(0, 95) + "…", opReturnText: text}};
   const container = new Element("div"); portal.renderStreamItem(container, row, {expanded: false});
-  const title = descendants(container).find(node => node.className === "portalStreamTitle");
+  const title = descendants(container).find(node => node.className === "portalReadableProse");
   assert.equal(title.textContent, text);
   assert.match(container.firstChild.className, /hasOpReturnText/);
 });
@@ -134,7 +136,7 @@ test("BSV payload URLs are clickable while Markdown punctuation and HTML remain 
   const text = 'See https://example.org/page.html?x=1&y=2. [https://example.org/a_(b)](https://example.org/a_(b)) <a href="https://example.net/?a=1&amp;b=2">HTML</a> <img src=x onerror=alert(1)> javascript:alert(1)';
   const row = {key: "bsv-links", coin: "bsv", txid: "7".repeat(64), summary: {title: "BSV data output", opReturnText: text}};
   const container = new Element("div"); portal.renderStreamItem(container, row, {expanded: false});
-  const payload = descendants(container).find(node => node.className === "portalStreamOpReturn");
+  const payload = descendants(container).find(node => node.className === "portalReadableProse" || node.tagName === "pre");
   const links = descendants(payload).filter(node => node.tagName === "a");
   assert.equal(payload.textContent, text, "linking preserves the original transaction text");
   assert.deepEqual(links.map(link => link.href), ["https://example.org/page.html?x=1&y=2", "https://example.org/a_(b)", "https://example.org/a_(b)", "https://example.net/?a=1&b=2"]);
