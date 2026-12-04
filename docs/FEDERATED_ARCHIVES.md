@@ -140,3 +140,13 @@ annual archive subset, rebuild SQLite, and compare expected logical
 records. Prove one small block first, then expand. No protocol
 publication, database migration, or new background scanner is requested
 by this decision record.
+
+## Autonomous archive software releases (2026-12-04)
+
+A pinned upstream Git commit is reproducible only while someone still
+hosts that commit. Each annual archive should preserve its own browser
+reader source and release manifest, alongside its own catalog and raw
+records. See [archive release distribution](ARCHIVE_RELEASES.md).
+The common core remains the normal source of improvements, not a
+runtime or rebuild dependency. Updating software must not rewrite
+historical transactions or regenerate unrelated archive data.

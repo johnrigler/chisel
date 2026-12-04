@@ -65,3 +65,23 @@ The central failure to avoid: **reverting to standard JSON/application abstracti
   A lost response is not permission to send again. Never store private keys.
 - Annual Pages builds must use the approved current core release and retain
   annual data isolation. Do not introduce independent presentation forks.
+
+## Separate preservation from recognition
+
+- A literal LF (0x0A) or CR (0x0D) in readable ledger text is sufficient
+  to require preformatted display. This is not a YAML-specific rule.
+  Preserve the decoded text, indentation, blank lines and trailing
+  whitespace. Do not interpret the two literal characters backslash-n
+  as a line break unless the source protocol actually decodes them.
+- Format recognition is optional and independent: a leading `--- `
+  identifies the Chisel/YAML form, while `fiona () {` is a possible shell
+  function signature. A recognized language may supply a search facet
+  or syntax highlighting; unknown multiline text must still render
+  correctly. Never execute recognized source code merely to display it.
+- Use the same payload renderer for the live stream, expanded record,
+  standalone record and static archive. Preserve raw bytes separately;
+  classification is derived metadata, not a ledger rewrite.
+- Annual archives must eventually carry a committed, verified local
+  copy of their approved Chisel reader release. The central repository
+  is an optional update source, never a required build or read service.
+  See docs/ARCHIVE_RELEASES.md for distribution and recovery.
