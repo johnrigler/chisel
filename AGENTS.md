@@ -52,3 +52,16 @@ Before committing a codec, publishing path, or UI change, answer:
 5. Does the implementation preserve direct signing/broadcast options and make routing visible?
 
 The central failure to avoid: **reverting to standard JSON/application abstractions that erase the intended ledger-level compression or self-sovereignty.**
+
+## Record presentation and publication invariants
+
+- Every literal CR or LF in ledger text requires the shared preformatted
+  renderer, not only YAML. Preserve indentation, blank lines and trailing
+  whitespace. Do not classify Bash or other code as YAML just to display it.
+  Keep the same payload on collapsed, expanded and standalone record views.
+- No automatic repeat of identical EVM publication intent. Compare chain,
+  sender, destination, native calldata and value, ignoring nonce and fees.
+  Consume review once and persist the intent before calling the wallet.
+  A lost response is not permission to send again. Never store private keys.
+- Annual Pages builds must use the approved current core release and retain
+  annual data isolation. Do not introduce independent presentation forks.

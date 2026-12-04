@@ -36,6 +36,46 @@
     let currentReview = null;
     let revision = 0;
     let submitting = false;
+    // Deduplicate exact native intent across new reviews and browser reloads.
+    // Only a digest and public submission status are stored, never signing data.
+    const memory = new Map();
+    function storage() {
+      if (deps.storage) return deps.storage;
+      if (typeof root.document === "object") return root.localStorage;
+      return {getItem:k=>memory.get(k),setItem:(k,v)=>memory.set(k,v),removeItem:k=>memory.delete(k)};
+    }
+    function intentKey(review) {
+      const parts = [review.chainId,review.from.toLowerCase(),review.to.toLowerCase(),review.data.toLowerCase(),BigInt(review.value || 0).toString()];
+      const bytes = new TextEncoder().encode(parts.join("|"));
+      const hex = "0x" + Array.from(bytes,b=>b.toString(16).padStart(2,"0")).join("");
+      return "chisel.evm.intent.v1:" + ethersLib.keccak256(hex);
+    }
+    async function sendOnce(provider, review, tx) {
+      const key = intentKey(review);
+      const execute = async () => {
+        const journal = storage();
+        const prior = journal.getItem(key);
+        if (prior) {
+          const saved = JSON.parse(prior);
+          throw Error("Duplicate Polygon record blocked. " + (saved.hash ? "Existing transaction: " + saved.hash : "Prior submission unresolved; verify the ledger before resending."));
+        }
+        journal.setItem(key, JSON.stringify({state:"pending",at:Date.now()}));
+        let hash;
+        try {
+          hash = await provider.request({method:"eth_sendTransaction",params:[tx]});
+          if (!TX_HASH.test(String(hash || ""))) throw Error("Wallet did not return a valid transaction hash.");
+        } catch (error) {
+          if (error && (error.code === 4001 || error.feeRejected === true)) journal.removeItem(key);
+          else journal.setItem(key,JSON.stringify({state:"uncertain",at:Date.now(),hash:TX_HASH.test(String(error && error.transactionHash || "")) ? error.transactionHash : ""}));
+          throw error;
+        }
+        journal.setItem(key,JSON.stringify({state:"submitted",at:Date.now(),hash}));
+        return hash;
+      };
+      // Same-origin tabs serialize each intent with Web Locks when available.
+      if (root.navigator && root.navigator.locks) return root.navigator.locks.request(key,execute);
+      return execute();
+    }
 
     function invalidate() {
       revision += 1;
@@ -132,7 +172,8 @@
         }
         if (token !== revision) throw new Error("Review invalidated before wallet confirmation.");
         // Only this method can initiate a wallet transaction, after review.
-        const hash = await provider.request({method: "eth_sendTransaction", params: [tx]});
+        invalidate(); // consume approved review before crossing wallet boundary
+        const hash = await sendOnce(provider, review, tx);
         if (!TX_HASH.test(String(hash || ""))) throw new Error("Wallet did not return a valid transaction hash.");
         invalidate();
         return Object.freeze({hash, from: review.from, to: review.to, chainId: review.chainId, submitted: true});

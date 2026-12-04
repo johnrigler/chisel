@@ -282,3 +282,28 @@ test("EVM workbench includes the writer scripts and explicit review and send con
     assert.match(html,new RegExp('id="gomezAmount'+n+'"'));
   }
 });
+
+
+test("identical Polygon intent cannot be resent through a fresh writer and review", async () => {
+  const m=mock(), journal=new Map();
+  const storage={getItem:k=>journal.get(k),setItem:(k,v)=>journal.set(k,v),removeItem:k=>journal.delete(k)};
+  const fresh=()=>W.createWriter({registry:REG,ethers,storage});
+  const a=fresh(), b=fresh(), input=params("duplicate fixture","literal payload");
+  await a.submit(m.provider,await a.prepare(m.provider,input));
+  await assert.rejects(b.submit(m.provider,await b.prepare(m.provider,input)),/Duplicate Polygon record blocked/);
+  assert.equal(methodCount(m,"eth_sendTransaction"),1);
+  await b.submit(m.provider,await b.prepare(m.provider,params("duplicate fixture","different bytes")));
+  assert.equal(methodCount(m,"eth_sendTransaction"),2);
+});
+
+test("ambiguous wallet outcome stays blocked on new review", async () => {
+  const m=mock(), w=writer(), original=m.provider.request;
+  m.provider.request=async req=>{
+    if(req.method==="eth_sendTransaction"){m.calls.push(req);throw Error("connection lost");}
+    return original(req);
+  };
+  const input=params("uncertain","payload");
+  await assert.rejects(w.submit(m.provider,await w.prepare(m.provider,input)),/connection lost/);
+  await assert.rejects(w.submit(m.provider,await w.prepare(m.provider,input)),/Prior submission unresolved/);
+  assert.equal(methodCount(m,"eth_sendTransaction"),1);
+});

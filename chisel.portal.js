@@ -1286,7 +1286,7 @@
     }
     const outputs = extractOutputs(row && row.raw).filter(function (output) { return output.opReturnPayload; });
     const savedText = String(row && row.summary && (row.summary.opReturnText || row.summary.originalText || row.summary.cleanText) ||
-      row && row.draftRecord && row.draftRecord.ledger.opReturnText || "").trim();
+      row && row.draftRecord && row.draftRecord.ledger.opReturnText || "");
     // Hydration can yield script labels or partial outputs rather than readable
     // bytes. Do not replace existing readable text with those placeholders.
     if (outputs.length && savedText && !savedText.includes("\ufffd") &&
@@ -1973,7 +1973,7 @@
       hash: evmHashForExplorer(value, txid),
       title: title,
       cleanText: cleanText,
-      originalText: findYamlBlock(originalText) ? originalText : "",
+      originalText: originalText,
       evmWords: safeArray(decoded.words).length ? decoded.words : existing.evmWords || [],
       evmReceivers: decoded.receivers || existing.evmReceivers || [],
       evmAmounts: decoded.amounts || existing.evmAmounts || [],
@@ -5179,20 +5179,30 @@
 
   function portalPayloadForRow(row) {
     const yaml = yamlTextForRow(row);
-    return {text: yaml || opReturnTextForRow(row), yaml: Boolean(yaml)};
+    if (yaml) return {text: yaml, yaml: true, preformatted: true};
+    const summary = row && row.summary || {};
+    const decoded = rawDecodedForRow(row);
+    const sources = [decoded.message, decoded.text, decoded.body,
+      ...extractOutputs(row && row.raw).map(output => output.opReturnText),
+      summary.originalText, summary.opReturnText,
+      row && row.draftRecord && row.draftRecord.ledger.opReturnText];
+    const original = sources.find(value => typeof value === "string" && /[\r\n]/.test(value) && !value.includes("\ufffd"));
+    const text = original || opReturnTextForRow(row);
+    return {text, yaml: false, preformatted: /[\r\n]/.test(text)};
   }
 
-  function makeYamlPre(value) {
+  function makeYamlPre(value, yaml) {
     const pre = document.createElement("pre");
     pre.className = "portalYamlPre";
-    pre.dataset.format = "yaml";
-    appendLinkedTransactionText(pre, value + (/(?:\n|\r(?!\n))[ \t]*(?:\r\n|\r|\n)$/.test(value) ? "" : (value.match(/(?:\r\n|[\r\n])$/) || ["\n\n"])[0]));
+    pre.dataset.format = yaml ? "yaml" : "text";
+    appendLinkedTransactionText(pre, !yaml ? value : value + (/(?:\n|\r(?!\n))[ \t]*(?:\r\n|\r|\n)$/.test(value) ? "" : (value.match(/(?:\r\n|[\r\n])$/) || ["\n\n"])[0]));
     return pre;
   }
 
   // All record surfaces use the same text renderer and disclosure.
   function appendReadablePortalText(container, value, yaml, copyYaml) {
     const text = String(value || "");
+    const preformatted = yaml || /[\r\n]/.test(text);
     const lines = /(?:[^\r\n]*(?:\r\n|\r|\n)|[^\r\n]+$)/g;
     let end = 0;
     for (let i = 0; i < 10; i++) {
@@ -5200,18 +5210,18 @@
       if (!line) break;
       end = lines.lastIndex;
     }
-    if (!yaml) end = Math.min(end, 400);
+    if (!preformatted) end = Math.min(end, 400);
     function makeContent(source) {
-      if (yaml) return makeYamlPre(source);
+      if (preformatted) return makeYamlPre(source, yaml);
       const content = document.createElement("span");
       content.className = "portalReadableProse";
       appendLinkedTransactionText(content, source);
       return content;
     }
-    const wrapper = document.createElement(yaml ? "div" : "span");
-    wrapper.className = yaml ? "portalReadableText portalYamlText" : "portalReadableText";
-    const content = makeContent(yaml ? text : text.slice(0, end));
-    if (yaml && end < text.length) content.setAttribute("data-preview", "");
+    const wrapper = document.createElement(preformatted ? "div" : "span");
+    wrapper.className = preformatted ? "portalReadableText portalYamlText" : "portalReadableText";
+    const content = makeContent(preformatted ? text : text.slice(0, end));
+    if (preformatted && end < text.length) content.setAttribute("data-preview", "");
     wrapper.appendChild(content);
     if (end < text.length) {
       const button = document.createElement("button");
@@ -5224,18 +5234,18 @@
         const control = event.currentTarget;
         const open = control.getAttribute("aria-expanded") !== "true";
         const parent = control.parentNode;
-        if (yaml) content.toggleAttribute("data-preview", !open);
+        if (preformatted) content.toggleAttribute("data-preview", !open);
         else parent.replaceChild(makeContent(open ? text : text.slice(0, end)), parent.firstChild);
         control.setAttribute("aria-expanded", String(open));
         control.textContent = open ? "[less]" : "[more]";
       };
       wrapper.appendChild(button);
     }
-    if (yaml && copyYaml) {
+    if (preformatted && copyYaml) {
       const copy = document.createElement("button");
       copy.type = "button";
       copy.className = "secondaryButton";
-      copy.textContent = "COPY YAML";
+      copy.textContent = yaml ? "COPY YAML" : "COPY TEXT";
       copy.onclick = function (event) {
         event.preventDefault(); event.stopPropagation();
         copyPortalText(text, copy).catch(error => setStatus(error.message || String(error), true));
@@ -5448,7 +5458,8 @@
   }
 
   function appendPortalEvmMediaCards(container, row) {
-    const yaml = yamlTextForRow(row);
+    const reading = portalPayloadForRow(row);
+    const yaml = reading.preformatted ? reading.text : "";
     const cards = collectEvmMediaCards(row);
     if (!cards.length) return null;
 
@@ -5617,7 +5628,8 @@
     const kind = summary.recordKind || decoded.kind || summary.functionName || summary.methodId || "EVM record";
     const rawText = decoded.message || decoded.text || decoded.body || summary.cleanText || (decoded.image ? "" : summary.title) || "";
     const cleanText = cleanHtmlishText(rawText);
-    const yamlRecord = yamlTextForRow(row);
+    const reading = portalPayloadForRow(row);
+    const yamlRecord = reading.preformatted ? reading.text : "";
     const urls = uniqueStrings([summary.primaryUrl].concat(safeArray(summary.opReturnUrls), extractUrlsFromText(rawText), extractUrlsFromText(summary.title))).filter(url => !yamlRecord || !payloadContainsUrl(yamlRecord, url));
     const mediaCards = collectEvmMediaCards(row);
 
@@ -6259,8 +6271,8 @@
       }
     }, true);
     updatePortalDetailPart(view, "header", stamp + !!(options && options.recordPage), function (target) { appendPortalInlineHeader(target, row, options); }, true);
-    updatePortalDetailPart(view, "readingText", payload.yaml ? payload.text : stamp + !!(options && options.recordPage), function (target) {
-      if (payload.yaml) appendReadablePortalText(target, payload.text, true, true);
+    updatePortalDetailPart(view, "readingText", payload.preformatted ? payload.text : stamp + !!(options && options.recordPage), function (target) {
+      if (payload.preformatted) appendReadablePortalText(target, payload.text, payload.yaml, true);
       else if (options && options.recordPage) appendPortalReadingText(target, row, payload.text);
     });
     // Lazy JSON branches own their toggle handlers and mounted children. Keep
@@ -6329,7 +6341,7 @@
     if(post)title.textContent=options&&options.recordPage?"Transaction details":interpreted.twetchTitle(post);
     else if(interpreted && !getPortalAnnotation(row).metadata.title)title.textContent=interpreted.facts(row).name||title.textContent;
     if (inlineImage) title.textContent = "Embedded " + inlineImage.mime.slice(6).toUpperCase() + " image";
-    if (yamlTextForRow(row)) title.textContent = "Transaction details";
+    if (portalPayloadForRow(row).preformatted) title.textContent = "Transaction details";
 
     const tx = document.createElement("code");
     tx.textContent = row.txid || "";
@@ -6361,7 +6373,7 @@
     }
 
     const primaryTarget = recordTargetUrlForRow(row);
-    if (primaryTarget && !payloadContainsUrl(yamlTextForRow(row), primaryTarget)) {
+    if (primaryTarget && !payloadContainsUrl(portalPayloadForRow(row).text, primaryTarget)) {
       const primary = document.createElement("a");
       primary.className = "secondaryButton";
       primary.classList.add("portalRecordTarget");
@@ -7051,7 +7063,7 @@
     coin.textContent = coinLabelForRow(row).toUpperCase();
 
     const payload = portalPayloadForRow(row);
-    const yamlText = payload.yaml ? payload.text : "";
+    const yamlText = payload.preformatted ? payload.text : "";
     const titleWrap = document.createElement(yamlText ? "div" : "span");
     titleWrap.className = yamlText ? "portalStreamYaml" : "portalStreamTitle";
     const titleText = displayTitleForRow(row);
@@ -7236,7 +7248,7 @@
     if (mediaHero) mediaHero.classList.add("portalMediaHero");
     const title = document.createElement("h4");
     const payload = portalPayloadForRow(row);
-    title.textContent = payload.yaml ? "Transaction details" : row.summary.title;
+    title.textContent = payload.preformatted ? "Transaction details" : row.summary.title;
     container.appendChild(title);
 
     const note = document.createElement("p");
@@ -7244,7 +7256,7 @@
     note.textContent = "OP_RETURN and the configured outputs are sent to the ledger. Linked pictures and metadata are displayed from their sources; they are not embedded in OP_RETURN. TXID, inputs and change become available when the transaction is built.";
     container.appendChild(note);
 
-    appendReadablePortalText(container, payload.text || draft.ledger.opReturnText || (draft.ledger.opReturnHex ? "Binary OP_RETURN — see HEX below." : "No OP_RETURN"), payload.yaml, payload.yaml);
+    appendReadablePortalText(container, payload.text || draft.ledger.opReturnText || (draft.ledger.opReturnHex ? "Binary OP_RETURN — see HEX below." : "No OP_RETURN"), payload.yaml, payload.preformatted);
 
     const facts = document.createElement("p");
     facts.className = "help";
@@ -7740,7 +7752,7 @@
       document: document, rows: function () { return state.portalRows; },
       payload: function (row) {
         const payload = portalPayloadForRow(row);
-        if (!payload.yaml && (bsvInlineImageForRow(row) || bsvThumbnailForRow(row))) payload.text = "";
+        if (!payload.preformatted && (bsvInlineImageForRow(row) || bsvThumbnailForRow(row))) payload.text = "";
         return payload;
       },
       renderPayload: appendReadablePortalText,
@@ -10449,6 +10461,8 @@ function getPortalFirstCharacter() {
     buildSemantics: buildSemantics,
     extractInputAddresses: extractInputAddresses,
     displayTitleForRow: displayTitleForRow,
+    payloadForRow: portalPayloadForRow,
+    renderPayload: appendReadablePortalText,
     portalRecordBehaviorForRow: portalRecordBehaviorForRow,
     appendPortalInterpretedRecord: appendPortalInterpretedRecord,
     recordBehaviors: PORTAL_RECORD_BEHAVIORS,
