@@ -41,7 +41,7 @@
   let title = "", titledContent = "";
   const chainChoice = $("ytPublishChain");
   const chainPreference = "chisel.youtube.publishChain.v1";
-  try { const saved = root.localStorage.getItem(chainPreference); if (saved === "polygon" || saved === "metamask" || saved === "local") chainChoice.value = saved; } catch (_) {}
+  try { const saved = root.localStorage.getItem(chainPreference); if (["utxo", "polygon", "metamask", "local"].includes(saved)) chainChoice.value = saved; } catch (_) {}
   chainChoice.addEventListener("change", function() {
     try { root.localStorage.setItem(chainPreference, chainChoice.value); } catch (_) {}
     $("ytStatus").textContent = "";

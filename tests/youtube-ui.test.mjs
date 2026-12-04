@@ -10,8 +10,9 @@ const [shareSource, uiSource] = await Promise.all([
 
 // Small DOM fixture: test the production UI handler without a browser, a wallet,
 // a network connection, or the cryptographic core.
-function openYouTube({content = 'https://youtu.be/jNQXAC9IVRw', address = ''} = {}) {
+function openYouTube({content = 'https://youtu.be/jNQXAC9IVRw', address = '', savedChain = null} = {}) {
   const nodes = new Map(), rootHandlers = new Map(), actions = [];
+  const storage = new Map(savedChain === null ? [] : [['chisel.youtube.publishChain.v1', savedChain]]);
   function element(id) {
     const listeners = new Map(), classes = new Set();
     return {
@@ -65,6 +66,10 @@ function openYouTube({content = 'https://youtu.be/jNQXAC9IVRw', address = ''} = 
         Object.defineProperty(el, 'innerHTML', {
           set(html) {
             for (const match of html.matchAll(/\bid="([^"]+)"/g)) node(match[1]);
+            // An HTML select starts with its first option selected.
+            for (const match of html.matchAll(/<select\b[^>]*id="([^"]+)"[^>]*>\s*<option\b[^>]*value="([^"]+)"/g)) {
+              node(match[1]).value = match[2];
+            }
           },
         });
       }
@@ -72,6 +77,19 @@ function openYouTube({content = 'https://youtu.be/jNQXAC9IVRw', address = ''} = 
     },
   };
   const window = {
+    localStorage: {
+      getItem(key) { return storage.get(key) ?? null; },
+      setItem(key, value) { storage.set(key, value); },
+    },
+    location: {href: 'https://chisel.example/index.html'},
+    CHISEL_EVM_SHARE: {
+      openMetaMask(text) { actions.push('metamask:' + text); },
+      workbenchUrl(base, text) {
+        actions.push('polygon:' + text);
+        return new URL('evm.html#' + new URLSearchParams({chiselText:text}), base).href;
+      },
+    },
+    openPolygonSend({text}) { actions.push('local:' + text); },
     addEventListener(type, callback) { rootHandlers.set(type, callback); },
     setGuiMode(mode) { actions.push('mode:' + mode); },
   };
@@ -82,12 +100,13 @@ function openYouTube({content = 'https://youtu.be/jNQXAC9IVRw', address = ''} = 
   });
   vm.runInContext(shareSource, sandbox, {filename: 'chisel.share-driver.js'});
   vm.runInContext(uiSource, sandbox, {filename: 'chisel.youtube.ui.js'});
-  return {node, document, window, workbench, sendPanel, rootHandlers, actions};
+  return {node, document, window, workbench, sendPanel, rootHandlers, actions, storage};
 }
 
 test('YouTube link renders thumbnail and only public identity information', () => {
   const f = openYouTube({address: 'LfixturePublicAddress'});
   assert.equal(f.sendPanel.child.hidden, false);
+  assert.equal(f.node('ytPublishChain').value, 'utxo');
   assert.equal(f.node('ytImage').src, 'https://i.ytimg.com/vi/jNQXAC9IVRw/hqdefault.jpg');
   assert.match(f.node('ytIdentity').textContent, /LfixturePublicAddress/);
   assert.match(f.node('ytLink').textContent, /youtu.be/);
@@ -127,4 +146,40 @@ test('shared metadata title is shown only for the exact linked draft', () => {
   f.node('opReturnAscii').value = 'https://youtu.be/dQw4w9WgXcQ';
   f.node('opReturnAscii').dispatchEvent({type: 'input'});
   assert.equal(f.node('ytTitle').textContent, 'YouTube video');
+});
+
+test('a saved UTXO choice restores the audited Send route', () => {
+  const f = openYouTube({address: 'LfixturePublicAddress', savedChain: 'utxo'});
+  assert.equal(f.node('ytPublishChain').value, 'utxo');
+  f.node('ytGo').click();
+  assert.deepEqual(f.actions, ['Chisel send button']);
+});
+
+for (const chain of ['local', 'metamask', 'polygon']) {
+  test('saved ' + chain + ' choice routes public text only, not UTXO Send', () => {
+    const content = 'https://youtu.be/jNQXAC9IVRw';
+    const f = openYouTube({content, address: 'LfixturePublicAddress', savedChain: chain});
+    assert.equal(f.node('ytPublishChain').value, chain);
+    assert.match(f.node('ytIdentity').textContent, /Polygon mainnet \(137\)/);
+    f.node('ytGo').click();
+    assert.deepEqual(f.actions, [chain + ':' + content]);
+    if (chain === 'polygon') {
+      const url = new URL(f.window.location.href);
+      assert.equal(url.pathname, '/evm.html');
+      assert.equal(new URLSearchParams(url.hash.slice(1)).get('chiselText'), content);
+    }
+    f.node('ytPublishChain').value = 'utxo';
+    f.node('ytPublishChain').dispatchEvent({type: 'change'});
+    assert.equal(f.storage.get('chisel.youtube.publishChain.v1'), 'utxo');
+    assert.match(f.node('ytIdentity').textContent, /LfixturePublicAddress/);
+    f.node('ytGo').click();
+    assert.deepEqual(f.actions, [chain + ':' + content, 'Chisel send button']);
+  });
+}
+
+test('an invalid saved publishing choice does not select an external wallet', () => {
+  const f = openYouTube({address: 'LfixturePublicAddress', savedChain: 'invalid'});
+  assert.equal(f.node('ytPublishChain').value, 'utxo');
+  f.node('ytGo').click();
+  assert.deepEqual(f.actions, ['Chisel send button']);
 });
