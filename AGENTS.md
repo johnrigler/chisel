@@ -85,3 +85,21 @@ The central failure to avoid: **reverting to standard JSON/application abstracti
   copy of their approved Chisel reader release. The central repository
   is an optional update source, never a required build or read service.
   See docs/ARCHIVE_RELEASES.md for distribution and recovery.
+
+## Shared GitHub Actions maintenance
+
+- Resolve a repeated runner or action deprecation across the entire
+  affected repository family, including the annual archive template,
+  not only the workflow that reported it.
+- Prefer verified immutable action commit pins with release comments.
+  Inspect action.yml at the selected revision, including composite
+  actions' transitive steps. Use node24-compatible JavaScript actions.
+- Action runtime and setup-node's selected application test runtime
+  are separate. Use supported Node LTS versions; retain an explicit
+  project-required test version where necessary. Do not conceal
+  deprecations with runner override environment variables.
+- Preserve permissions, secret boundaries, test gates, and deployment
+  behavior. Do not rewrite transaction data for CI maintenance.
+- Use tools/workflow_actions.py to audit or update local related
+  checkouts. Review differences before committing. No live upstream
+  dependency is required to run a previously distributed policy.

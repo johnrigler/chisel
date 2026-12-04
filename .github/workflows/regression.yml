@@ -12,12 +12,13 @@ jobs:
     runs-on: ubuntu-latest
     steps:
       - name: Check out repository
-        uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+        uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6
 
       - name: Set up Node
-        uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4
+        uses: actions/setup-node@249970729cb0ef3589644e2896645e5dc5ba9c38 # v6
         with:
-          node-version: '20'
+          node-version: '24'
+          package-manager-cache: false
 
       - name: Run protocol and crypto-boundary tests
         run: node --test tests/*.test.mjs
@@ -93,11 +94,12 @@ jobs:
     runs-on: ubuntu-latest
     steps:
       - name: Check out repository
-        uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+        uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6
       - name: Set up Node
-        uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4
+        uses: actions/setup-node@249970729cb0ef3589644e2896645e5dc5ba9c38 # v6
         with:
-          node-version: '20'
+          node-version: '24'
+          package-manager-cache: false
       - name: Test Recast transcript parsing and provenance
         run: node --test tests/recast-*.test.mjs
       - name: Validate Recast scripts and renderer
@@ -116,12 +118,13 @@ jobs:
         working-directory: tools/secp256k1Migration
     steps:
       - name: Check out repository
-        uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+        uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6
 
       - name: Set up Node for Noble 3
-        uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4
+        uses: actions/setup-node@249970729cb0ef3589644e2896645e5dc5ba9c38 # v6
         with:
-          node-version: '20.19.0'
+          node-version: '24'
+          package-manager-cache: false
 
       - name: Install Noble migration dependency
         run: npm ci --ignore-scripts --no-audit --no-fund
@@ -136,12 +139,13 @@ jobs:
         working-directory: tools/m64Artifact
     steps:
       - name: Check out repository
-        uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+        uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6
 
       - name: Set up Node for Hardhat 3
-        uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4
+        uses: actions/setup-node@249970729cb0ef3589644e2896645e5dc5ba9c38 # v6
         with:
           node-version: '22.13.0'
+          package-manager-cache: false
 
       - name: Install Hardhat workspace
         run: npm install --no-audit --no-fund
@@ -156,7 +160,7 @@ jobs:
         run: SOLC=./node_modules/.bin/solcjs python3 ../../contracts/build-chisel.py
 
       - name: Upload compiled Chisel ABI and creation bytecode
-        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
+        uses: actions/upload-artifact@b7c566a772e6b6bfb58ed0dc250532a479d7789f # v6
         with:
           name: chisel-evm-deployment-artifact
           path: contracts/compiled/Chisel.json
@@ -169,7 +173,7 @@ jobs:
 
       - name: Upload compiler and dependency artifacts
         if: always()
-        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
+        uses: actions/upload-artifact@b7c566a772e6b6bfb58ed0dc250532a479d7789f # v6
         with:
           name: m64-dictionary-hardhat
           path: |
@@ -191,10 +195,10 @@ jobs:
       contents: write
     steps:
       - name: Check out repository
-        uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+        uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6
 
       - name: Retrieve compiled Chisel artifact from successful build
-        uses: actions/download-artifact@v4
+        uses: actions/download-artifact@37930b1c2abaa49bbe596cd826c3c89aef350131 # v7
         with:
           name: chisel-evm-deployment-artifact
           path: contracts/compiled
