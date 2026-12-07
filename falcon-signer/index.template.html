@@ -1,0 +1,124 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'unsafe-inline'; style-src 'unsafe-inline'; connect-src 'none'; base-uri 'none'; form-action 'none'">
+<title>Falcon-512 signer</title>
+<style>
+:root{color-scheme:dark;--bg:#0e141c;--panel:#17212d;--line:#344454;--muted:#a6b6c8;--accent:#8adad2;--fg:#eaf0f6}*{box-sizing:border-box}body{margin:0;background:var(--bg);color:var(--fg);font:16px/1.5 system-ui,sans-serif}main{max-width:900px;margin:0 auto;padding:24px 16px 48px}header{margin-bottom:22px}h1{font-size:clamp(28px,5vw,42px);line-height:1.1;margin:8px 0}h2{font-size:19px;margin:0 0 12px}p{margin:8px 0}.muted,small{color:var(--muted)}.eyebrow{font:12px monospace;letter-spacing:.12em;color:var(--accent)}section{background:var(--panel);border:1px solid var(--line);border-radius:12px;padding:16px;margin:12px 0}label{display:block;font-size:14px;margin:12px 0 5px}textarea,input{display:block;width:100%;padding:10px;border:1px solid var(--line);border-radius:6px;background:var(--bg);color:var(--fg);font:14px/1.45 ui-monospace,monospace}textarea{resize:vertical;min-height:86px}textarea[readonly]{color:var(--muted)}button{font:600 14px system-ui;border:1px solid var(--line);border-radius:6px;padding:10px 13px;background:#26384a;color:var(--fg);cursor:pointer}button.primary{background:var(--accent);color:#102723;border-color:var(--accent)}button:disabled{opacity:.45;cursor:default}.actions{display:flex;flex-wrap:wrap;gap:8px;margin:12px 0}.status{padding:12px;border:1px solid var(--line);border-radius:8px;white-space:pre-wrap;overflow-wrap:anywhere}.ok{color:#a5e9b1}.bad{color:#ffb2a9}.stats{display:flex;flex-wrap:wrap;gap:8px 20px;font:13px monospace;color:var(--muted)}code{overflow-wrap:anywhere}footer{font-size:13px;color:var(--muted)}
+</style>
+</head>
+<body><main>
+<header><div class="eyebrow">CHISEL / CRYPTOGRAPHY LAB</div><h1>Falcon-512 signer</h1><p class="muted">Round 3 · Padded detached signatures · Local browser execution</p><div id="status" class="status" role="status" aria-live="polite">Initializing cryptographic library…</div></header>
+<section><h2>01 / Identity</h2><p class="muted">Temporary keypair held in memory. Closing or reloading the page discards it. Use test messages and disposable keys only.</p><div class="actions"><button id="generate" class="primary" disabled>Generate keypair</button><button id="clear" disabled>Forget key</button><button id="test" disabled>Run self-test</button></div><label for="keyid">Public key fingerprint (SHA-256)</label><input id="keyid" readonly><label for="pub">Public key (Base64)</label><textarea id="pub" readonly rows="3"></textarea><div class="stats"><span id="pkSize">Public key: 0 bytes</span><span id="skSize">Secret key: 0 bytes</span></div></section>
+<section><h2>02 / Compose and sign</h2><label for="message">Message (UTF-8, LF line endings)</label><textarea id="message" rows="6" placeholder="Type your message here…"></textarea><div class="stats"><span id="msgSize">Message: 0 bytes</span><span id="sigSize">Signature: 0 bytes</span></div><div class="actions"><button id="sign" class="primary" disabled>Sign message</button></div><p class="muted">Signs the exact UTF-8 text in the composer, including whitespace. No blockchain transaction is sent.</p></section>
+<section><h2>03 / Signed record and verification</h2><p class="muted">The JSON is a portable export, not an on-chain encoding. Paste another signed record here to verify it without a private key.</p><label for="record">Signed record (editable JSON)</label><textarea id="record" rows="12" spellcheck="false" placeholder="Generated record or paste one here"></textarea><div class="actions"><button id="verify" class="primary" disabled>Verify record</button><button id="copy" disabled>Copy record</button><button id="download" disabled>Download record</button></div><label for="verified">Verified message (only shown after successful verification)</label><textarea id="verified" readonly rows="4"></textarea><p id="verification" role="status" aria-live="polite" class="muted">Not verified. A valid signature proves possession of the supplied key, not a person's identity.</p></section>
+<footer>Experimental Falcon Round 3, not FN-DSA / FIPS 206. Noble JavaScript is not independently audited and does not guarantee constant-time signing. No private-key persistence or network API. Browser memory cannot be reliably erased.</footer>
+</main>
+<script>/*__FALCON_BUNDLE__*/</script>
+<script>
+'use strict';
+(() => {
+const $ = id => document.getElementById(id);
+const algo = globalThis.ChiselFalcon && globalThis.ChiselFalcon.falcon512padded;
+const algorithm = 'falcon-round3-padded-512';
+const version = 1;
+const encoder = new TextEncoder();
+const textBytes = message => encoder.encode(message);
+let keys = null;
+let busy = false;
+let ready = false;
+const b64 = bytes => btoa(String.fromCharCode(...bytes));
+function unb64(value, size) {
+  if (typeof value !== 'string' || value.length !== Math.ceil(size / 3) * 4) throw Error('Incorrect Base64 length');
+  const bytes = Uint8Array.from(atob(value), c => c.charCodeAt(0));
+  if (bytes.length !== size || b64(bytes) !== value) throw Error('Invalid or noncanonical Base64');
+  return bytes;
+}
+async function fingerprint(bytes) {
+  const digest = new Uint8Array(await crypto.subtle.digest('SHA-256', bytes));
+  return Array.from(digest, x => x.toString(16).padStart(2, '0')).join('');
+}
+function status(message, kind='') { $('status').textContent=message; $('status').className='status '+kind; }
+function result(message, kind='muted') { $('verification').textContent=message; $('verification').className=kind; }
+function buttons() {
+  for (const id of ['generate','test','verify']) $(id).disabled=!ready||busy;
+  $('sign').disabled=!ready||busy||!keys;
+  $('clear').disabled=busy||!keys;
+  for (const id of ['copy','download']) $(id).disabled=busy||!$('record').value;
+  $('message').readOnly=busy; $('record').readOnly=busy;
+}
+function invalidate() { $('verified').value=''; result('Not verified.'); }
+function eraseKeys() {
+  if(keys) { keys.secretKey.fill(0); keys=null; }
+  $('pub').value=''; $('keyid').value=''; $('pkSize').textContent='Public key: 0 bytes'; $('skSize').textContent='Secret key: 0 bytes';
+}
+function checkKeypair(pair) {
+  if (pair.publicKey.length!==897 || pair.secretKey.length!==1281) throw Error('Unexpected key sizes');
+}
+async function task(fn) {
+  if(busy) return;
+  busy=true; buttons();
+  try { await fn(); } catch(e) { status('Error: '+e.message,'bad'); } finally { busy=false; buttons(); }
+}
+async function selfTest() {
+  const pair=algo.keygen();
+  try {
+    checkKeypair(pair);
+    const msg=textBytes('Falcon self-test\n你好');
+    const signature=algo.sign(msg,pair.secretKey);
+    if(signature.length!==666 || !algo.verify(signature,msg,pair.publicKey)) throw Error('Round trip failed');
+    if(algo.verify(signature,textBytes('Falcon self-test\n你好!'),pair.publicKey)) throw Error('Modified message accepted');
+    const altered=signature.slice(); altered[1]^=1;
+    if(algo.verify(altered,msg,pair.publicKey)) throw Error('Modified signature accepted');
+    const second=algo.keygen();
+    try { if(algo.verify(signature,msg,second.publicKey)) throw Error('Wrong public key accepted'); } finally { second.secretKey.fill(0); }
+  } finally { pair.secretKey.fill(0); }
+}
+function updateMessage(){ $('msgSize').textContent='Message: '+textBytes($('message').value).length+' bytes'; }
+$('message').addEventListener('input',updateMessage);
+$('record').addEventListener('input',()=>{invalidate();buttons();});
+$('generate').addEventListener('click',()=>task(async()=>{
+  status('Generating temporary keypair…');
+  const pair=algo.keygen();
+  try { checkKeypair(pair); const id=await fingerprint(pair.publicKey); eraseKeys(); keys=pair; $('pub').value=b64(pair.publicKey); $('keyid').value=id; $('pkSize').textContent='Public key: 897 bytes'; $('skSize').textContent='Secret key: 1281 bytes'; status('Temporary Falcon-512 keypair ready.','ok'); }
+  catch(e){pair.secretKey.fill(0);throw e;}
+}));
+$('clear').addEventListener('click',()=>{eraseKeys();status('Key forgotten (best-effort memory clearing).');buttons();});
+$('test').addEventListener('click',()=>task(async()=>{status('Running self-test…');await selfTest();status('Self-test passed: valid signature accepted; changed message, signature and wrong key rejected.','ok');}));
+$('sign').addEventListener('click',()=>task(async()=>{
+  const message=$('message').value;
+  const signature=algo.sign(textBytes(message),keys.secretKey);
+  if(signature.length!==666 || !algo.verify(signature,textBytes(message),keys.publicKey)) throw Error('Signature self-verification failed');
+  $('record').value=JSON.stringify({version,algorithm,message,publicKey:b64(keys.publicKey),keyid:await fingerprint(keys.publicKey),signature:b64(signature)},null,2);
+  $('sigSize').textContent='Signature: '+signature.length+' bytes'; invalidate(); status('Signed and checked locally. Export or verify the record.','ok');
+}));
+$('verify').addEventListener('click',()=>task(async()=>{
+  invalidate();
+  try {
+    const record=JSON.parse($('record').value);
+    if(!record||Object.keys(record).sort().join(',')!=='algorithm,keyid,message,publicKey,signature,version'||record.version!==version||record.algorithm!==algorithm||typeof record.message!=='string') throw Error('Unsupported record format');
+    const pk=unb64(record.publicKey,897), sig=unb64(record.signature,666);
+    if(await fingerprint(pk)!==record.keyid) throw Error('Fingerprint does not match public key');
+    if(!algo.verify(sig,textBytes(record.message),pk)) throw Error('Signature does not match message and public key');
+    $('verified').value=record.message; result('VALID — signature matches the supplied public key. Identity is not independently established.','ok');
+  }catch(e){result('INVALID — '+e.message,'bad');}
+}));
+$('copy').addEventListener('click',()=>task(async()=>{
+  if(!navigator.clipboard) throw Error('Clipboard unavailable; select and copy manually');
+  await navigator.clipboard.writeText($('record').value);status('Record copied.','ok');
+}));
+$('download').addEventListener('click',()=>{
+  const url=URL.createObjectURL(new Blob([$('record').value],{type:'application/json'})); const a=document.createElement('a');a.href=url;a.download='falcon-signed-record.json';a.click();setTimeout(()=>URL.revokeObjectURL(url),1000);
+});
+window.addEventListener('pagehide',()=>{eraseKeys();buttons();});
+(async()=>{
+  try {
+    if(!algo || !crypto.subtle || !crypto.getRandomValues) throw Error('Missing bundled Falcon library or secure browser context. Build the standalone HTML and use file:// or HTTPS.');
+    await selfTest(); ready=true; status('Ready. Startup self-test passed. All signing and verification are local.','ok');
+  }catch(e){status('Unavailable: '+e.message,'bad');}finally{buttons();updateMessage();}
+})();
+})();
+</script>
+</body></html>
