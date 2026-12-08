@@ -13,3 +13,5 @@ Canonical path: data/transactions/mvc/<height>/<first-byte>/<txid>.json, UTC blo
 MVC version >=10 uses hierarchical MetaTXID: https://github.com/mvc-labs/microvisionchain/blob/master/src/hash.h (TxSerializeHash). Legacy versions use SHA256d. The v10 test is synthetic; live v10 and large-block enumeration remain to be verified.
 
 The BSV scanner lives in Mogwai (tools/bsv_indexer.py); this initial adapter is standalone, with compatible archival shape, not a shared daemon. MVC portal registry and manifest/catalog generation still require integration. Keep annual SQLite databases out of Git.
+
+Block 202173 reported 36 transactions but default enumeration returned 10. The scanner now probes page/pageIndex/pageNo/offset query conventions, rejects duplicate/overlapping pages, and accepts only the reported full count in Merkle-verified order. Live pagination parameter remains to be confirmed.

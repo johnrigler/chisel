@@ -23,9 +23,22 @@ class Tests(unittest.TestCase):
             def get(self,path):
                 if path.endswith("/tx"):
                     return {"code":0,"data":{"num_tx":100,"tx":["a"*64]}}
-                return {"height":1,"txCount":100}
+                return {"height":1,"txCount":100,"blockHash":"b"*64,"merkleRoot":"c"*64}
         with self.assertRaisesRegex(ValueError, r'"returned": 1'):
             mvc.block_ids(API(),1)
+    def test_paginated_enumeration(self):
+        from urllib.parse import urlsplit, parse_qs
+        ids=[hashlib.sha256(str(i).encode()).hexdigest() for i in range(36)]
+        for base in (0,1):
+            class API:
+                def get(self,path):
+                    url=urlsplit(path)
+                    if not url.path.endswith("/tx"):
+                        return {"height":1,"txCount":36,"blockHash":"b"*64,"merkleRoot":mvc.merkle(ids)}
+                    query=parse_qs(url.query)
+                    start=(int(query.get("page",[base])[0])-base)*10
+                    return {"code":0,"data":{"num_tx":36,"tx":ids[start:start+10]}}
+            self.assertEqual(mvc.block_ids(API(),1)[1],ids)
     def test_truncation(self):
         with self.assertRaises(ValueError): mvc.decode(RAW[:-1])
     def test_push(self):

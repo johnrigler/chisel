@@ -108,30 +108,85 @@ class API:
                 if attempt==2: raise
                 time.sleep(2**attempt)
 
+def merkle(ids):
+    layer=[bytes.fromhex(x)[::-1] for x in ids]
+    if not layer: raise ValueError("Empty Merkle tree")
+    while len(layer)>1:
+        if len(layer)%2: layer.append(layer[-1])
+        layer=[dsha(layer[i]+layer[i+1]) for i in range(0,len(layer),2)]
+    return layer[0][::-1].hex()
+
 def block_ids(api,height):
     b=api.get("/block/"+str(height))
-    response=api.get("/block/"+str(height)+"/tx")
+    path="/block/"+str(height)+"/tx"
+    response=api.get(path)
     data=response.get("data") or {}
     ids=data.get("tx")
-    if (b.get("height")!=height or response.get("code")!=0 or not isinstance(ids,list)
-        or not ids or len(ids)!=b.get("txCount") or len(ids)!=data.get("num_tx")):
-        raise ValueError("Incomplete enumeration: "+json.dumps({
+    count=b.get("txCount")
+    def incomplete():
+        return ValueError("Incomplete enumeration: "+json.dumps({
             "requestedHeight":height,"returnedHeight":b.get("height"),
-            "blockHash":b.get("blockHash"),"blockTxCount":b.get("txCount"),
+            "blockHash":b.get("blockHash"),"blockTxCount":count,
             "code":response.get("code"),"message":response.get("message"),
             "num_tx":data.get("num_tx"),"returned":len(ids) if isinstance(ids,list) else None,
             "txType":type(ids).__name__,"dataKeys":list(data),
             "responseKeys":list(response)
         }))
+    if (b.get("height")!=height or response.get("code")!=0 or not isinstance(ids,list)
+        or not ids or not isinstance(count,int) or len(ids)>count or count!=data.get("num_tx")):
+        raise incomplete()
     ids=[hashid(x) for x in ids]
     if len(set(ids))!=len(ids): raise ValueError("Duplicate TXID")
     hashid(b.get("blockHash"))
-    layer=[bytes.fromhex(x)[::-1] for x in ids]
-    while len(layer)>1:
-        if len(layer)%2: layer.append(layer[-1])
-        layer=[dsha(layer[i]+layer[i+1]) for i in range(0,len(layer),2)]
-    if layer[0][::-1].hex()!=hashid(b.get("merkleRoot")): raise ValueError("Merkle mismatch")
-    return b,ids
+    root=hashid(b.get("merkleRoot"))
+    if len(ids)==count:
+        if merkle(ids)!=root: raise ValueError("Merkle mismatch")
+        return b,ids
+
+    # The public endpoint returned 10 of 36 on block 202173.
+    # Probe common query conventions; none is trusted until Merkle verification.
+    width=len(ids)
+    failures=[]
+    def page(query):
+        result=api.get(path+"?"+query)
+        payload=result.get("data") or {}
+        part=payload.get("tx")
+        if result.get("code")!=0 or payload.get("num_tx")!=count or not isinstance(part,list) or not part:
+            raise ValueError("Invalid page response")
+        return [hashid(x) for x in part]
+    for key,mode in (("page","page"),("pageIndex","page"),("pageNo","page"),("offset","offset")):
+        try:
+            collected=list(ids)
+            seen=set(ids)
+            if mode=="page":
+                first=page(key+"=1")
+                if first==ids:
+                    index=2
+                elif not seen.intersection(first):
+                    index=1  # zero-based page numbering
+                else:
+                    raise ValueError("First page overlaps default page")
+            else:
+                index=width
+                first=None
+            while len(collected)<count:
+                if mode=="page" and index==1 and first is not None:
+                    part=first
+                else:
+                    part=page(key+"="+str(index))
+                if len(set(part))!=len(part) or seen.intersection(part):
+                    raise ValueError("Repeated or overlapping page")
+                if len(collected)+len(part)>count:
+                    raise ValueError("Too many TXIDs")
+                collected.extend(part)
+                seen.update(part)
+                index=index+1 if mode=="page" else len(collected)
+            if merkle(collected)!=root:
+                raise ValueError("Merkle mismatch")
+            return b,collected
+        except (OSError,ValueError,TypeError,KeyError) as e:
+            failures.append(key+": "+str(e))
+    raise ValueError(str(incomplete())+"; pagination attempts: "+"; ".join(failures))
 
 def save(root,tx):
     year=dt.datetime.fromtimestamp(tx["blockTime"],dt.timezone.utc).year
