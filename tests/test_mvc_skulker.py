@@ -28,17 +28,21 @@ class Tests(unittest.TestCase):
             mvc.block_ids(API(),1)
     def test_paginated_enumeration(self):
         from urllib.parse import urlsplit, parse_qs
-        ids=[hashlib.sha256(str(i).encode()).hexdigest() for i in range(36)]
-        for base in (0,1):
-            class API:
-                def get(self,path):
-                    url=urlsplit(path)
-                    if not url.path.endswith("/tx"):
-                        return {"height":1,"txCount":36,"blockHash":"b"*64,"merkleRoot":mvc.merkle(ids)}
-                    query=parse_qs(url.query)
-                    start=(int(query.get("page",[base])[0])-base)*10
-                    return {"code":0,"data":{"num_tx":36,"tx":ids[start:start+10]}}
-            self.assertEqual(mvc.block_ids(API(),1)[1],ids)
+        ids=[hashlib.sha256(str(i).encode()).hexdigest() for i in range(236)]
+        calls=[]
+        class API:
+            def get(self,path):
+                url=urlsplit(path)
+                if not url.path.endswith("/tx"):
+                    return {"height":1,"txCount":len(ids),"blockHash":"b"*64,"merkleRoot":mvc.merkle(ids)}
+                query=parse_qs(url.query)
+                cursor=int(query.get("cursor",[0])[0])
+                size=int(query.get("size",[10])[0])
+                calls.append((cursor,size))
+                # Simulate an independent server-side page limit.
+                return {"code":0,"data":{"num_tx":len(ids),"tx":ids[cursor:cursor+min(size,50)]}}
+        self.assertEqual(mvc.block_ids(API(),1)[1],ids)
+        self.assertEqual(calls,[(0,10),(0,100),(50,100),(100,100),(150,86),(200,36)])
     def test_truncation(self):
         with self.assertRaises(ValueError): mvc.decode(RAW[:-1])
     def test_push(self):

@@ -143,50 +143,29 @@ def block_ids(api,height):
         if merkle(ids)!=root: raise ValueError("Merkle mismatch")
         return b,ids
 
-    # The public endpoint returned 10 of 36 on block 202173.
-    # Probe common query conventions; none is trusted until Merkle verification.
-    width=len(ids)
-    failures=[]
-    def page(query):
-        result=api.get(path+"?"+query)
+    # Upstream default.controller.ts and default.service.ts:
+    # cursor is a zero-based transaction offset (skip); size is take.
+    # Request bounded pages explicitly, starting at offset zero.
+    collected=[]
+    seen=set()
+    while len(collected)<count:
+        cursor=len(collected)
+        size=min(100,count-cursor)
+        result=api.get(path+"?cursor="+str(cursor)+"&size="+str(size))
         payload=result.get("data") or {}
         part=payload.get("tx")
-        if result.get("code")!=0 or payload.get("num_tx")!=count or not isinstance(part,list) or not part:
-            raise ValueError("Invalid page response")
-        return [hashid(x) for x in part]
-    for key,mode in (("page","page"),("pageIndex","page"),("pageNo","page"),("offset","offset")):
-        try:
-            collected=list(ids)
-            seen=set(ids)
-            if mode=="page":
-                first=page(key+"=1")
-                if first==ids:
-                    index=2
-                elif not seen.intersection(first):
-                    index=1  # zero-based page numbering
-                else:
-                    raise ValueError("First page overlaps default page")
-            else:
-                index=width
-                first=None
-            while len(collected)<count:
-                if mode=="page" and index==1 and first is not None:
-                    part=first
-                else:
-                    part=page(key+"="+str(index))
-                if len(set(part))!=len(part) or seen.intersection(part):
-                    raise ValueError("Repeated or overlapping page")
-                if len(collected)+len(part)>count:
-                    raise ValueError("Too many TXIDs")
-                collected.extend(part)
-                seen.update(part)
-                index=index+1 if mode=="page" else len(collected)
-            if merkle(collected)!=root:
-                raise ValueError("Merkle mismatch")
-            return b,collected
-        except (OSError,ValueError,TypeError,KeyError) as e:
-            failures.append(key+": "+str(e))
-    raise ValueError(str(incomplete())+"; pagination attempts: "+"; ".join(failures))
+        if (result.get("code")!=0 or payload.get("num_tx")!=count
+            or not isinstance(part,list) or not part or len(part)>size):
+            raise ValueError(str(incomplete())+"; invalid cursor page at "+str(cursor))
+        part=[hashid(x) for x in part]
+        if len(set(part))!=len(part) or seen.intersection(part):
+            raise ValueError(str(incomplete())+"; repeated or overlapping cursor page at "+str(cursor))
+        collected.extend(part)
+        seen.update(part)
+    if merkle(collected)!=root:
+        raise ValueError("Merkle mismatch after cursor pagination")
+    return b,collected
+
 
 def save(root,tx):
     year=dt.datetime.fromtimestamp(tx["blockTime"],dt.timezone.utc).year

@@ -15,3 +15,5 @@ MVC version >=10 uses hierarchical MetaTXID: https://github.com/mvc-labs/microvi
 The BSV scanner lives in Mogwai (tools/bsv_indexer.py); this initial adapter is standalone, with compatible archival shape, not a shared daemon. MVC portal registry and manifest/catalog generation still require integration. Keep annual SQLite databases out of Git.
 
 Block 202173 reported 36 transactions but default enumeration returned 10. The scanner now probes page/pageIndex/pageNo/offset query conventions, rejects duplicate/overlapping pages, and accepts only the reported full count in Merkle-verified order. Live pagination parameter remains to be confirmed.
+
+Pagination correction: upstream [controller](https://github.com/mvc-labs/mvc-assets-indexer/blob/main/src/routes/default/default.controller.ts) and [service](https://github.com/mvc-labs/mvc-assets-indexer/blob/main/src/routes/default/default.service.ts) specify `cursor` (zero-based offset) and `size` (limit). The scanner uses explicit bounded pages and verifies the entire Merkle root. The prior speculative parameter probes have been removed. Live deployment behavior still needs confirmation.
