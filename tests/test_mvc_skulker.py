@@ -18,6 +18,14 @@ class Tests(unittest.TestCase):
         root=raw[:4]+raw[-4:]+b"\x01\0\0\0"*2
         root+=h(raw[5:41]+raw[149:153])+h(h(raw[42:149]))+h(raw[154:162]+h(raw[163:188]))
         self.assertEqual(mvc.decode(raw)["txid"],h(h(root))[::-1].hex())
+    def test_incomplete_enumeration(self):
+        class API:
+            def get(self,path):
+                if path.endswith("/tx"):
+                    return {"code":0,"data":{"num_tx":100,"tx":["a"*64]}}
+                return {"height":1,"txCount":100}
+        with self.assertRaisesRegex(ValueError, r'"returned": 1'):
+            mvc.block_ids(API(),1)
     def test_truncation(self):
         with self.assertRaises(ValueError): mvc.decode(RAW[:-1])
     def test_push(self):

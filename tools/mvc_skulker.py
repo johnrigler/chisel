@@ -115,7 +115,14 @@ def block_ids(api,height):
     ids=data.get("tx")
     if (b.get("height")!=height or response.get("code")!=0 or not isinstance(ids,list)
         or not ids or len(ids)!=b.get("txCount") or len(ids)!=data.get("num_tx")):
-        raise ValueError("Incomplete enumeration")
+        raise ValueError("Incomplete enumeration: "+json.dumps({
+            "requestedHeight":height,"returnedHeight":b.get("height"),
+            "blockHash":b.get("blockHash"),"blockTxCount":b.get("txCount"),
+            "code":response.get("code"),"message":response.get("message"),
+            "num_tx":data.get("num_tx"),"returned":len(ids) if isinstance(ids,list) else None,
+            "txType":type(ids).__name__,"dataKeys":list(data),
+            "responseKeys":list(response)
+        }))
     ids=[hashid(x) for x in ids]
     if len(set(ids))!=len(ids): raise ValueError("Duplicate TXID")
     hashid(b.get("blockHash"))
