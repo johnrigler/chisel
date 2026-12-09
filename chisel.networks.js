@@ -9,28 +9,9 @@
     return value;
   }
 
-  C.privateKeyToCoinWif = async function (privateKeyHex, coin, compressed) {
-    const key = String(privateKeyHex || "").trim().replace(/^0x/i, "").toLowerCase();
-    if (!/^[0-9a-f]{64}$/.test(key)) throw new Error("Expected a 32-byte private key.");
-    // Validate the scalar before encoding. A checksum alone does not validate a private key.
-    C.privateKeyHexToPublicKeyHex(key, compressed !== false);
-    if (!coin || !Number.isInteger(coin.WIF_PREFIX) || coin.WIF_PREFIX < 0 || coin.WIF_PREFIX > 255) throw new Error("Unknown WIF network.");
-    const bytes = new Uint8Array(compressed === false ? 33 : 34);
-    bytes[0] = coin.WIF_PREFIX;
-    bytes.set(C.hexToUint8Array(key), 1);
-    if (compressed !== false) bytes[33] = 1;
-    return C.base58CheckEncode(bytes);
-  };
-
-  C.accountFromSharedWif = async function (wif, coin) {
-    const decoded = await C.wifToPrivateKey(wif);
-    const known = C.getCoins().some(function (entry) {
-      return entry.WIF_PREFIX === decoded.version || (entry.WIF_PREFIXES || []).includes(decoded.version);
-    });
-    if (!known) throw new Error("WIF version is not used by an installed chain.");
-    const converted = await C.privateKeyToCoinWif(decoded.privateKeyHex, coin, decoded.compressed);
-    return { wif: converted, account: await coin.wifToAccount(converted) };
-  };
+  // Compatibility names, with all key handling owned by CHISEL.keys.
+  C.privateKeyToCoinWif = C.keys.toWif;
+  C.accountFromSharedWif = C.keys.accountFromKey;
 
   async function publicAddress(address, prefix) {
     const bytes = await C.base58CheckDecode(String(address || ""));

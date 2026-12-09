@@ -1,4 +1,82 @@
+/* Shared private-key boundary: no network calls, chain-independent scalar, native output encoding. */
+(function (root) {
+  "use strict";
+  const ORDER = 0xfffffffffffffffffffffffffffffffebaaedce6af48a03bbfd25e8cd0364141n;
+  const ALPHABET = "123456789ABCDEFGHJKLMNPQRSTUVWXYZabcdefghijkmnopqrstuvwxyz";
+
+  function validate(input) {
+    const hex = String(input || "").trim().replace(/^0x/i, "").toLowerCase();
+    if (!/^[0-9a-f]{64}$/.test(hex) || BigInt("0x" + hex) === 0n || BigInt("0x" + hex) >= ORDER) {
+      throw new Error("Expected a valid 32-byte private key.");
+    }
+    return hex;
+  }
+
+  function decodeWif(input, doubleSha256) {
+    const value = String(input || "").trim();
+    if (!/^[1-9A-HJ-NP-Za-km-z]{50,53}$/.test(value)) throw new Error("Invalid WIF format.");
+    let n = 0n;
+    for (const c of value) n = n * 58n + BigInt(ALPHABET.indexOf(c));
+    let hex = n.toString(16);
+    if (hex.length % 2) hex = "0" + hex;
+    hex = "00".repeat((value.match(/^1+/) || [""])[0].length) + hex;
+    if (hex.length !== 74 && hex.length !== 76) throw new Error("Invalid WIF payload length.");
+    const payload = hex.slice(0, -8);
+    const compressed = payload.length === 68;
+    if (compressed && payload.slice(66) !== "01") throw new Error("Invalid compressed WIF flag.");
+    const result = { version: parseInt(payload.slice(0, 2), 16), compressed: compressed,
+      privateKeyHex: validate(payload.slice(2, 66)) };
+    const hash = doubleSha256 || (root.CHISEL && root.CHISEL.doubleSha256Hex);
+    if (typeof hash !== "function") throw new Error("Missing local checksum backend.");
+    function verify(digest) {
+      if (String(digest).replace(/^0x/i, "").toLowerCase().slice(0, 8) !== hex.slice(-8)) {
+        throw new Error("Invalid WIF checksum.");
+      }
+      return result;
+    }
+    const digest = hash(payload);
+    return digest && typeof digest.then === "function" ? digest.then(verify) : verify(digest);
+  }
+
+  function decode(input, doubleSha256) {
+    const value = String(input || "").trim();
+    if (/^(?:0x)?[0-9a-f]{64}$/i.test(value)) {
+      return { version: null, compressed: true, privateKeyHex: validate(value) };
+    }
+    return decodeWif(value, doubleSha256);
+  }
+
+  async function toWif(privateKeyHex, coin, compressed) {
+    const key = validate(privateKeyHex);
+    const prefix = coin && (Number.isInteger(coin.WIF_PREFIX) ? coin.WIF_PREFIX :
+      Array.isArray(coin.WIF_PREFIXES) ? coin.WIF_PREFIXES[0] : undefined);
+    if (!Number.isInteger(prefix) || prefix < 0 || prefix > 255) throw new Error("Unknown WIF network.");
+    const C = root.CHISEL;
+    const bytes = new Uint8Array(compressed === false ? 33 : 34);
+    bytes[0] = prefix;
+    bytes.set(C.hexToUint8Array(key), 1);
+    if (compressed !== false) bytes[33] = 1;
+    return C.base58CheckEncode(bytes);
+  }
+
+  async function accountFromKey(input, coin) {
+    const decoded = await decode(input);
+    const wif = await toWif(decoded.privateKeyHex, coin, decoded.compressed);
+    return { wif: wif, account: await coin.wifToAccount(wif) };
+  }
+
+  function toPublicKey(privateKeyHex, compressed) {
+    return root.CHISEL.privateKeyHexToPublicKeyHex(validate(privateKeyHex), compressed !== false);
+  }
+
+  const api = Object.freeze({ validate, decode, decodeWif, toWif, accountFromKey, toPublicKey });
+  root.CHISEL_KEYS = api;
+  if (root.CHISEL) root.CHISEL.keys = api;
+})(typeof window !== "undefined" ? window : globalThis);
+
 (function () {
+  // Standalone EVM pages use only the shared key boundary above.
+  if (typeof window === "undefined" || !window.CHISEL) return;
   //
   // Constants
   //
@@ -397,23 +475,7 @@
   };
 
   CHISEL.wifToPrivateKey = async function wifToPrivateKey(wif) {
-    const payload = await CHISEL.base58CheckDecode(wif);
-    const version = payload[0];
-    const compressed = payload.length === 34;
-
-    if (payload.length !== 33 && payload.length !== 34) {
-      throw new Error("Unexpected WIF payload length.");
-    }
-
-    if (compressed && payload[33] !== 1) {
-      throw new Error("Invalid compressed WIF flag.");
-    }
-
-    return {
-      version: version,
-      compressed: compressed,
-      privateKeyHex: CHISEL.bytesToHex(payload.slice(1, 33))
-    };
+    return CHISEL.keys.decodeWif(wif);
   };
 
   CHISEL.privateKeyHexToPublicKeyHex = function privateKeyHexToPublicKeyHex(privateKeyHex, compressed) {

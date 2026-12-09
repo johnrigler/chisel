@@ -61,11 +61,13 @@ test('WIF conversion preserves the scalar and uncompressed public-key choice acr
   assert.equal(returned.wif,original);
 });
 
-test('invalid scalar, unknown WIF version, checksum errors and wrong-network addresses fail before requests', async () => {
+test('invalid scalar, checksum errors and wrong-network addresses fail before requests', async () => {
   const {C,calls} = fixture(), btc = C.getCoin('bitcoin');
   for (const key of ['0'.repeat(64),'f'.repeat(64)]) await assert.rejects(C.privateKeyToCoinWif(key,btc,true));
   const bytes = new Uint8Array(34); bytes[0]=17; bytes.set(C.hexToUint8Array(privateKey),1); bytes[33]=1;
-  await assert.rejects(C.accountFromSharedWif(await C.base58CheckEncode(bytes),btc), /not used/);
+  const foreign = await C.accountFromSharedWif(await C.base58CheckEncode(bytes),btc);
+  assert.equal(foreign.account.address,mainAddress);
+  assert.equal((await C.wifToPrivateKey(foreign.wif)).version,128);
   const wif = await C.privateKeyToCoinWif(privateKey,btc,true);
   await assert.rejects(C.accountFromSharedWif(wif.slice(0,-1)+'0',btc));
   await assert.rejects(btc.getAddressBalance(null,{},testAddress), /selected network/);
@@ -160,4 +162,20 @@ test('testnet funding and network choice are available in the static app and ext
   const context={crypto:webcrypto,Uint8Array,TextEncoder,TextDecoder,setTimeout,clearTimeout,AbortController};
   context.window=context; vm.runInNewContext(await read('dist/chisel-driver.js'),context);
   assert.equal(context.CHISEL.getCoin('bsvTestnet').CAN_SEND,false);
+});
+
+
+test('Polygon hex, foreign WIF and native WIF converge on one Bitcoin identity locally', async () => {
+  const {C,calls} = fixture(), btc = C.getCoin('bitcoin');
+  const expected = await C.keys.toWif(privateKey,btc,true);
+  for (const key of [privateKey, '0x'+privateKey, '0X'+privateKey, expected,
+      await C.keys.toWif(privateKey,C.getCoin('litecoin'),true)]) {
+    const imported = await C.keys.accountFromKey(key,btc);
+    assert.equal(imported.wif,expected);
+    assert.equal(imported.account.privateKeyHex,privateKey);
+    assert.equal(imported.account.address,mainAddress);
+  }
+  assert.throws(() => C.keys.decode('0x'+'0'.repeat(64)), /valid 32-byte/);
+  assert.throws(() => C.keys.decode('f'.repeat(64)), /valid 32-byte/);
+  assert.equal(calls.length,0);
 });

@@ -15,8 +15,8 @@
     },
     {
       "path": "chisel.sign.js",
-      "sha256": "0286ce31c1c499567465be7b3bb4c7c811490fc77d937804403f3538dc21a7d9",
-      "bytes": 14461
+      "sha256": "2ce457692c1183e27edc3846f9048533c89dfced26b8a3fc38b70f91f359d8a0",
+      "bytes": 17571
     },
     {
       "path": "vendor/noble-secp256k1-3.2.0.browser.js",
@@ -45,8 +45,8 @@
     },
     {
       "path": "chisel.identity.js",
-      "sha256": "746f67d39989f15c58c4a988cff756d9692f74d196a124372038b6c2c065fbd4",
-      "bytes": 8250
+      "sha256": "e8d02cd867b129f735649002769bca0bc302ee9c98cc48b85346eda755a35d86",
+      "bytes": 7909
     },
     {
       "path": "chisel.ravencoin.js",
@@ -65,8 +65,8 @@
     },
     {
       "path": "chisel.networks.js",
-      "sha256": "369674eca2572643189ba18a542f4bb56559b215202ecb6f38d52605e4bb39b6",
-      "bytes": 8120
+      "sha256": "2f557c27a19236bd5eac9fd473e29c9f71d6df7bff26dc347682ca1fd448934d",
+      "bytes": 9571
     }
   ],
   "excludes": [
@@ -93,7 +93,7 @@
     "public-provider": "Driver uses one or more public provider APIs for UTXOs, transaction lookup, and broadcast."
   },
   "keyPrintTool": "tools/keyPrint/index.html",
-  "sha256": "3f52f03ee65e1b9a2036ead37c93542c02c22ee21e2e4b2eefb2e78288dd953e",
-  "bytes": 319918,
+  "sha256": "0b734759965c0537ff3c13ed123d4c59e5f54d6b7dbbd6db3368aeeb8370df63",
+  "bytes": 324138,
   "externalRuntimeDependencies": []
 }

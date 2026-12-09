@@ -2,31 +2,18 @@
 (function(root) {
   "use strict";
   const CHAIN = 137, RPC = "https://polygon.drpc.org";
-  const SCALAR_LIMIT = BigInt("0xfffffffffffffffffffffffffffffffebaaedce6af48a03bbfd25e8cd0364141");
+  function keyChecksum(ethers) {
+    return payload => ethers.sha256(ethers.sha256("0x" + payload));
+  }
   function walletFromWif(wif, ethers) {
-    let bytes;
     try {
-      const value = String(wif || "").trim();
-      if (!/^[1-9A-HJ-NP-Za-km-z]{50,53}$/.test(value)) throw Error();
-      bytes = ethers.getBytes(ethers.toBeHex(ethers.decodeBase58(value)));
-      if (![37,38].includes(bytes.length)) throw Error();
-      const payload = bytes.slice(0,-4);
-      if (payload.length === 34 && payload[33] !== 1) throw Error();
-      const checksum = ethers.getBytes(ethers.sha256(ethers.sha256(payload))).slice(0,4);
-      if (!checksum.every((v,i)=>v===bytes[bytes.length-4+i])) throw Error();
-      const hex = ethers.hexlify(payload.slice(1,33));
-      const scalar = BigInt(hex);
-      if (scalar === 0n || scalar >= SCALAR_LIMIT) throw Error();
-      return new ethers.Wallet(hex);
+      const key = root.CHISEL_KEYS.decodeWif(wif, keyChecksum(ethers));
+      return new ethers.Wallet("0x" + key.privateKeyHex);
     } catch (_) { throw new Error("Invalid WIF checksum, format or private key."); }
-    finally { if (bytes) bytes.fill(0); }
   }
   function walletFromKey(value, ethers) {
-    const key = String(value || "").trim().replace(/^0x/i, "");
-    if (!/^[0-9a-f]{64}$/i.test(key)) return walletFromWif(value, ethers);
-    const scalar = BigInt("0x" + key);
-    if (scalar === 0n || scalar >= SCALAR_LIMIT) throw Error("Invalid private key scalar.");
-    return new ethers.Wallet("0x" + key);
+    const key = root.CHISEL_KEYS.decode(value, keyChecksum(ethers));
+    return new ethers.Wallet("0x" + key.privateKeyHex);
   }
   function rpcBroadcastDiagnostic(error) {
     // ethers may put the real JSON-RPC response under info.error.

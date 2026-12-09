@@ -13,15 +13,7 @@
   const FORMAT = "chisel-signed-v1";
   const ALGORITHM = "secp256k1-sha256";
   const DOMAIN = "CHISEL-SIGNED-V1";
-  const ORDER = 0xfffffffffffffffffffffffffffffffebaaedce6af48a03bbfd25e8cd0364141n;
-
-  function normalizePrivateKey(privateKeyHex) {
-    const value = CHISEL.normalizeHex(String(privateKeyHex || ""));
-    if (!/^[0-9a-f]{64}$/.test(value) || BigInt("0x" + value) === 0n || BigInt("0x" + value) >= ORDER) {
-      throw new Error("Expected a 32-byte private key.");
-    }
-    return value;
-  }
+  const normalizePrivateKey = CHISEL.keys.validate;
 
   function identityPublicKey(identity) {
     const value = String(identity || "").trim().toLowerCase();

@@ -2298,7 +2298,85 @@
 ;
 
 /* Source module: chisel.sign.js */
+/* Shared private-key boundary: no network calls, chain-independent scalar, native output encoding. */
+(function (root) {
+  "use strict";
+  const ORDER = 0xfffffffffffffffffffffffffffffffebaaedce6af48a03bbfd25e8cd0364141n;
+  const ALPHABET = "123456789ABCDEFGHJKLMNPQRSTUVWXYZabcdefghijkmnopqrstuvwxyz";
+
+  function validate(input) {
+    const hex = String(input || "").trim().replace(/^0x/i, "").toLowerCase();
+    if (!/^[0-9a-f]{64}$/.test(hex) || BigInt("0x" + hex) === 0n || BigInt("0x" + hex) >= ORDER) {
+      throw new Error("Expected a valid 32-byte private key.");
+    }
+    return hex;
+  }
+
+  function decodeWif(input, doubleSha256) {
+    const value = String(input || "").trim();
+    if (!/^[1-9A-HJ-NP-Za-km-z]{50,53}$/.test(value)) throw new Error("Invalid WIF format.");
+    let n = 0n;
+    for (const c of value) n = n * 58n + BigInt(ALPHABET.indexOf(c));
+    let hex = n.toString(16);
+    if (hex.length % 2) hex = "0" + hex;
+    hex = "00".repeat((value.match(/^1+/) || [""])[0].length) + hex;
+    if (hex.length !== 74 && hex.length !== 76) throw new Error("Invalid WIF payload length.");
+    const payload = hex.slice(0, -8);
+    const compressed = payload.length === 68;
+    if (compressed && payload.slice(66) !== "01") throw new Error("Invalid compressed WIF flag.");
+    const result = { version: parseInt(payload.slice(0, 2), 16), compressed: compressed,
+      privateKeyHex: validate(payload.slice(2, 66)) };
+    const hash = doubleSha256 || (root.CHISEL && root.CHISEL.doubleSha256Hex);
+    if (typeof hash !== "function") throw new Error("Missing local checksum backend.");
+    function verify(digest) {
+      if (String(digest).replace(/^0x/i, "").toLowerCase().slice(0, 8) !== hex.slice(-8)) {
+        throw new Error("Invalid WIF checksum.");
+      }
+      return result;
+    }
+    const digest = hash(payload);
+    return digest && typeof digest.then === "function" ? digest.then(verify) : verify(digest);
+  }
+
+  function decode(input, doubleSha256) {
+    const value = String(input || "").trim();
+    if (/^(?:0x)?[0-9a-f]{64}$/i.test(value)) {
+      return { version: null, compressed: true, privateKeyHex: validate(value) };
+    }
+    return decodeWif(value, doubleSha256);
+  }
+
+  async function toWif(privateKeyHex, coin, compressed) {
+    const key = validate(privateKeyHex);
+    const prefix = coin && (Number.isInteger(coin.WIF_PREFIX) ? coin.WIF_PREFIX :
+      Array.isArray(coin.WIF_PREFIXES) ? coin.WIF_PREFIXES[0] : undefined);
+    if (!Number.isInteger(prefix) || prefix < 0 || prefix > 255) throw new Error("Unknown WIF network.");
+    const C = root.CHISEL;
+    const bytes = new Uint8Array(compressed === false ? 33 : 34);
+    bytes[0] = prefix;
+    bytes.set(C.hexToUint8Array(key), 1);
+    if (compressed !== false) bytes[33] = 1;
+    return C.base58CheckEncode(bytes);
+  }
+
+  async function accountFromKey(input, coin) {
+    const decoded = await decode(input);
+    const wif = await toWif(decoded.privateKeyHex, coin, decoded.compressed);
+    return { wif: wif, account: await coin.wifToAccount(wif) };
+  }
+
+  function toPublicKey(privateKeyHex, compressed) {
+    return root.CHISEL.privateKeyHexToPublicKeyHex(validate(privateKeyHex), compressed !== false);
+  }
+
+  const api = Object.freeze({ validate, decode, decodeWif, toWif, accountFromKey, toPublicKey });
+  root.CHISEL_KEYS = api;
+  if (root.CHISEL) root.CHISEL.keys = api;
+})(typeof window !== "undefined" ? window : globalThis);
+
 (function () {
+  // Standalone EVM pages use only the shared key boundary above.
+  if (typeof window === "undefined" || !window.CHISEL) return;
   //
   // Constants
   //
@@ -2697,23 +2775,7 @@
   };
 
   CHISEL.wifToPrivateKey = async function wifToPrivateKey(wif) {
-    const payload = await CHISEL.base58CheckDecode(wif);
-    const version = payload[0];
-    const compressed = payload.length === 34;
-
-    if (payload.length !== 33 && payload.length !== 34) {
-      throw new Error("Unexpected WIF payload length.");
-    }
-
-    if (compressed && payload[33] !== 1) {
-      throw new Error("Invalid compressed WIF flag.");
-    }
-
-    return {
-      version: version,
-      compressed: compressed,
-      privateKeyHex: CHISEL.bytesToHex(payload.slice(1, 33))
-    };
+    return CHISEL.keys.decodeWif(wif);
   };
 
   CHISEL.privateKeyHexToPublicKeyHex = function privateKeyHexToPublicKeyHex(privateKeyHex, compressed) {
@@ -4285,15 +4347,7 @@ var ChiselNoble = (() => {
   const FORMAT = "chisel-signed-v1";
   const ALGORITHM = "secp256k1-sha256";
   const DOMAIN = "CHISEL-SIGNED-V1";
-  const ORDER = 0xfffffffffffffffffffffffffffffffebaaedce6af48a03bbfd25e8cd0364141n;
-
-  function normalizePrivateKey(privateKeyHex) {
-    const value = CHISEL.normalizeHex(String(privateKeyHex || ""));
-    if (!/^[0-9a-f]{64}$/.test(value) || BigInt("0x" + value) === 0n || BigInt("0x" + value) >= ORDER) {
-      throw new Error("Expected a 32-byte private key.");
-    }
-    return value;
-  }
+  const normalizePrivateKey = CHISEL.keys.validate;
 
   function identityPublicKey(identity) {
     const value = String(identity || "").trim().toLowerCase();
@@ -5237,28 +5291,9 @@ function getRequiredFeeUnits(feeUnits, values) {
     return value;
   }
 
-  C.privateKeyToCoinWif = async function (privateKeyHex, coin, compressed) {
-    const key = String(privateKeyHex || "").trim().replace(/^0x/i, "").toLowerCase();
-    if (!/^[0-9a-f]{64}$/.test(key)) throw new Error("Expected a 32-byte private key.");
-    // Validate the scalar before encoding. A checksum alone does not validate a private key.
-    C.privateKeyHexToPublicKeyHex(key, compressed !== false);
-    if (!coin || !Number.isInteger(coin.WIF_PREFIX) || coin.WIF_PREFIX < 0 || coin.WIF_PREFIX > 255) throw new Error("Unknown WIF network.");
-    const bytes = new Uint8Array(compressed === false ? 33 : 34);
-    bytes[0] = coin.WIF_PREFIX;
-    bytes.set(C.hexToUint8Array(key), 1);
-    if (compressed !== false) bytes[33] = 1;
-    return C.base58CheckEncode(bytes);
-  };
-
-  C.accountFromSharedWif = async function (wif, coin) {
-    const decoded = await C.wifToPrivateKey(wif);
-    const known = C.getCoins().some(function (entry) {
-      return entry.WIF_PREFIX === decoded.version || (entry.WIF_PREFIXES || []).includes(decoded.version);
-    });
-    if (!known) throw new Error("WIF version is not used by an installed chain.");
-    const converted = await C.privateKeyToCoinWif(decoded.privateKeyHex, coin, decoded.compressed);
-    return { wif: converted, account: await coin.wifToAccount(converted) };
-  };
+  // Compatibility names, with all key handling owned by CHISEL.keys.
+  C.privateKeyToCoinWif = C.keys.toWif;
+  C.accountFromSharedWif = C.keys.accountFromKey;
 
   async function publicAddress(address, prefix) {
     const bytes = await C.base58CheckDecode(String(address || ""));
@@ -5274,6 +5309,46 @@ function getRequiredFeeUnits(feeUnits, values) {
       return await (text ? C.fetchText(url, options) : C.fetchJson(url, options));
     } finally { clearTimeout(timer); }
   }
+
+  // Read only public addresses, with bounded requests and independent BSV fallback.
+  C.readBsvAddressBalance = async function (address, network) {
+    const main = network === "mainnet";
+    if (!main && network !== "testnet") throw new Error("Unsupported BSV network");
+    await publicAddress(address, main ? 0 : 111);
+    const providers = [{name:"WhatsOnChain", base:"https://api.whatsonchain.com/v1/bsv/" + (main ? "main" : "test")}];
+    if (main) providers.push({name:"BananaBlocks", base:"https://bananablocks.com/api/v1/bsv/main"});
+    const errors = [];
+    let partial = null;
+    async function get(provider, field) {
+      const controller = new AbortController();
+      const timer = setTimeout(() => controller.abort(), 7000);
+      try {
+        const response = await fetch(provider.base + "/address/" + encodeURIComponent(address) + "/" + field + "/balance", {
+          signal:controller.signal, credentials:"omit", referrerPolicy:"no-referrer", cache:"no-store"
+        });
+        if (!response.ok) throw new Error("HTTP " + response.status);
+        const data = await response.json();
+        if (data?.address !== address || data.error) throw new Error(data?.error ? "Provider reported an address error" : "Unexpected address response");
+        return integer(data[field], field + " balance", field === "unconfirmed");
+      } finally { clearTimeout(timer); }
+    }
+    for (const provider of providers) {
+      const [confirmed, pending] = await Promise.allSettled([get(provider,"confirmed"),get(provider,"unconfirmed")]);
+      const describe = result => result.reason?.name === "AbortError" ? "timeout" : (result.reason?.message || "request failed");
+      if (confirmed.status === "fulfilled") {
+        const value = {chain:"bsv",network,address,confirmedSats:confirmed.value,unconfirmedSats:null,totalSats:null,provider:provider.name};
+        if (pending.status === "fulfilled") {
+          value.unconfirmedSats = pending.value;
+          value.totalSats = integer(confirmed.value + pending.value,"total balance");
+          return value;
+        }
+        if (!partial) partial = value;
+      }
+      errors.push(provider.name + ": " + [confirmed,pending].map(r => r.status === "fulfilled" ? "OK" : describe(r)).join(" / "));
+    }
+    if (partial) return Object.assign(partial,{warning:errors.join("; ")});
+    throw new Error(errors.join("; "));
+  };
 
   function accountCoin(config) {
     const prefix = config.testnet ? 111 : 0;
@@ -5307,8 +5382,13 @@ function getRequiredFeeUnits(feeUnits, values) {
       },
       getAddressBalance: async function (_client, _values, address) {
         await publicAddress(address, prefix);
+        if (config.chain === "bsv") {
+          const result = await C.readBsvAddressBalance(address, config.network);
+          if (result.totalSats === null) throw new Error(result.warning || "Pending BSV balance unavailable");
+          return result;
+        }
         const url = config.api + "/address/" + encodeURIComponent(address);
-        const data = await read(url + (config.chain === "bsv" ? "/balance" : ""));
+        const data = await read(url);
         let confirmed, unconfirmed;
         if (config.chain === "bitcoin") {
           if (!data || data.address !== address || !data.chain_stats || !data.mempool_stats) throw new Error("Unexpected Bitcoin address response.");

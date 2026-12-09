@@ -1740,7 +1740,9 @@ function getMinimumRequiredFeeUnits(coin, values) {
     let requiredFeeUnits = Math.max(values.feeUnits, minimumRequiredFeeUnits);
 
     setStatusMessage("Deriving " + coin.TICKER + " account from WIF...", false);
-    const account = await coin.wifToAccount(values.senderWif);
+    const imported = await CHISEL.keys.accountFromKey(values.senderWif, coin);
+    values.senderWif = imported.wif;
+    const account = imported.account;
 
     setAccountData({
       currency: coin.NAME,
@@ -2117,7 +2119,9 @@ function getMinimumRequiredFeeUnits(coin, values) {
     const client = await makeClientForValues(coin, values);
 
     setStatusMessage("Deriving signing account from WIF...", false);
-    const account = await coin.wifToAccount(values.senderWif);
+    const imported = await CHISEL.keys.accountFromKey(values.senderWif, coin);
+    values.senderWif = imported.wif;
+    const account = imported.account;
     setAccountData({
       currency: coin.NAME,
       ticker: coin.TICKER,
@@ -2541,7 +2545,7 @@ function onClickAddCommonAddressButton() {
     const coin = getCoin();
     if (!coin || typeof coin.wifToAccount !== "function") return;
     try {
-      const imported = CHISEL.accountFromSharedWif ? await CHISEL.accountFromSharedWif(wif, coin) : { wif:wif, account:await coin.wifToAccount(wif) };
+      const imported = await CHISEL.accountFromSharedWif(wif, coin);
       const account = imported.account;
       if (!elems.senderWif || elems.senderWif.value.trim() !== wif || getCoin().NAME !== coin.NAME) return;
       elems.senderWif.value = imported.wif;
@@ -2563,33 +2567,18 @@ function onClickAddCommonAddressButton() {
       // A partially typed or wrong-network WIF is normal while editing. Do not
       // expose it in a status message, URL, localStorage, or fileProxy.
       if (elems.senderWif && elems.senderWif.value.trim() === wif && wif.length >= 50) {
-        setReceiveMonitorStatus("Could not load this WIF. Check its checksum and private-key format.", "error");
+        setReceiveMonitorStatus("Could not load this key. Enter a valid WIF or 32-byte hexadecimal private key.", "error");
       }
     }
   }
 
-  function getCoinWifPrefix(coin) {
-    if (coin && typeof coin.WIF_PREFIX === "number") return coin.WIF_PREFIX;
-    if (coin && Array.isArray(coin.WIF_PREFIXES) && coin.WIF_PREFIXES.length) return coin.WIF_PREFIXES[0];
-    if (coin && coin.NAME === "litecoin") return 176;
-    if (coin && coin.NAME === "litecoinTestnet") return 239;
-    return 128;
-  }
-
   async function privateKeyHexToWifForCoin(privateKeyHex, coin, compressed) {
-    if (CHISEL.privateKeyToCoinWif) return CHISEL.privateKeyToCoinWif(privateKeyHex, coin, compressed);
-    const clean = String(privateKeyHex || "").trim().replace(/^0x/i, "").replace(/\s+/g, "").toLowerCase();
-    if (!/^[0-9a-f]{64}$/.test(clean)) throw new Error("Private key hex must be exactly 64 hex characters.");
-    const payload = new Uint8Array(compressed === false ? 33 : 34);
-    payload[0] = getCoinWifPrefix(coin);
-    payload.set(CHISEL.hexToUint8Array(clean), 1);
-    if (compressed !== false) payload[33] = 1;
-    return CHISEL.base58CheckEncode(payload);
+    return CHISEL.keys.toWif(privateKeyHex, coin, compressed);
   }
 
   async function deriveIdentityAccounts(privateKeyHex) {
-    const clean = String(privateKeyHex || "").trim().replace(/^0x/i, "").replace(/\s+/g, "").toLowerCase();
-    if (!/^[0-9a-f]{64}$/.test(clean)) return [];
+    let clean;
+    try { clean = CHISEL.keys.validate(privateKeyHex); } catch (_) { return []; }
 
     const accounts = [];
     const coins = CHISEL.getCoins().filter(function (coin) {
@@ -2738,7 +2727,7 @@ function onClickAddCommonAddressButton() {
     }
 
     if (payload.privateKeyHex) {
-      state.identityPrivateKeyHex = String(payload.privateKeyHex).trim().replace(/^0x/i, "").replace(/\s+/g, "").toLowerCase();
+      state.identityPrivateKeyHex = CHISEL.keys.validate(payload.privateKeyHex);
       state.identityCompressed = payload.compressed !== false;
     }
 

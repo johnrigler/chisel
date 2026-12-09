@@ -5,7 +5,8 @@ import {readFile} from "node:fs/promises";
 import vm from "node:vm";
 const require=createRequire(import.meta.url);
 const ethers=require("../vendor/ethers-6.6.0.umd.min.js");
-const context={}; vm.runInNewContext(await readFile(new URL("../chisel.evm.local.js",import.meta.url),"utf8"),context);
+const context={};
+for (const file of ["chisel.sign.js","chisel.evm.local.js"]) vm.runInNewContext(await readFile(new URL("../"+file,import.meta.url),"utf8"),context);
 const api=context.CHISEL_EVM_LOCAL;
 const pk="0x"+"0".repeat(63)+"1";
 function wif(prefix,compressed) {
@@ -101,4 +102,13 @@ test("explicit Polygon gas tip rejection is retryable only after negative hash l
  lookupFails=true;
  await adapter.quote(tx,"30000");
  await assert.rejects(adapter.request({method:"eth_sendTransaction",params:[tx]}),e=>e.feeRejected===false && /uncertain/.test(e.message));
+});
+
+
+test("shared key boundary accepts raw and WIF forms with identical EVM identity",()=>{
+  const expected="0x7E5F4552091A69125d5DfCb7b8C2659029395Bdf";
+  for(const key of [pk,pk.slice(2),wif(128,true),wif(176,false),wif(17,true)])
+    assert.equal(api.walletFromKey(key,ethers).address,expected);
+  assert.throws(()=>api.walletFromKey("0x"+"0".repeat(64),ethers),/valid 32-byte/);
+  assert.throws(()=>api.walletFromKey("f".repeat(64),ethers),/valid 32-byte/);
 });

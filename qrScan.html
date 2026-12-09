@@ -5,7 +5,7 @@
   <meta content="width=device-width, initial-scale=1" name="viewport" />
   <title data-chisel-release-title="QR WIF Loader">Chisel QR WIF Loader</title>
 
-  <script src="chisel.version.js?rev=20261208-mvc-2981"></script>
+  <script src="chisel.version.js?rev=20261209-shared-keys-v2982"></script>
   <script src="vendor/html5-qrcode.min.js"></script>
 
   <style>
@@ -158,7 +158,7 @@
 
   <script src="chisel.js"></script>
   <script src="chisel.stickers.js?rev=20261119-simple-labels-v2865"></script>
-  <script src="chisel.sign.js"></script>
+  <script src="chisel.sign.js?rev=20261209-shared-keys-v2982"></script>
 <script src="vendor/noble-secp256k1-3.2.0.browser.js?20261017-security1"></script>
 <script src="chisel.secp256k1.js?20261017-security1"></script>
 <script src="chisel.secp256k1.noble.js?20261017-security1"></script>
@@ -166,10 +166,10 @@
   <script src="chisel.ravencoin.js"></script>
   <script src="chisel.digibyte.js"></script>
   <script src="chisel.litecoin.js"></script>
-  <script src="chisel.networks.js?rev=20261120-network-accounts-v2866"></script>
+  <script src="chisel.networks.js?rev=20261209-shared-keys-v2982"></script>
 
   <script src="vendor/ethers-6.6.0.umd.min.js"></script>
-  <script src="chisel.evm.local.js?rev=20261125-polygon-fees-v2890"></script>
+  <script src="chisel.evm.local.js?rev=20261209-shared-keys-v2982"></script>
   <script>
 (function () {
   "use strict";
@@ -344,38 +344,8 @@
     }).join("");
   }
 
-  function getCoinWifPrefix(coin) {
-    if (coin && typeof coin.WIF_PREFIX === "number") {
-      return coin.WIF_PREFIX;
-    }
-
-    if (coin && Array.isArray(coin.WIF_PREFIXES) && coin.WIF_PREFIXES.length) {
-      return coin.WIF_PREFIXES[0];
-    }
-
-    if (coin && coin.NAME === "litecoin") {
-      return 176;
-    }
-
-    if (coin && coin.NAME === "litecoinTestnet") {
-      return 239;
-    }
-
-    return 128;
-  }
-
   async function privateKeyHexToWif(privateKeyHex, compressed, coin) {
-    var payload = new Uint8Array(compressed ? 34 : 33);
-    var keyBytes = CHISEL.hexToUint8Array(normalizeHex(privateKeyHex));
-
-    payload[0] = getCoinWifPrefix(coin);
-    payload.set(keyBytes, 1);
-
-    if (compressed) {
-      payload[33] = 1;
-    }
-
-    return CHISEL.base58CheckEncode(payload);
+    return CHISEL.keys.toWif(privateKeyHex, coin, compressed);
   }
 
   function tryParseJson(value) {
@@ -524,7 +494,7 @@
     var candidateWif = String(input.wif || text || "").trim();
     var ok;
 
-    if (!isProbablyWif(candidateWif)) {
+    if (!isProbablyWif(candidateWif) && !/^(?:0x)?[0-9a-f]{64}$/i.test(input.privateKeyHex || candidateWif)) {
       return false;
     }
 
@@ -650,11 +620,12 @@
     var account;
 
     if (currency === "polygon") {
-      var wallet = window.CHISEL_EVM_LOCAL.walletFromKey(input.privateKeyHex ? normalizeHex(input.privateKeyHex) : wif, window.ethers);
-      var hex = wallet.privateKey.slice(2);
+      var decoded = await CHISEL.keys.decode(input.privateKeyHex || wif);
+      var wallet = window.CHISEL_EVM_LOCAL.walletFromKey(decoded.privateKeyHex, window.ethers);
+      var hex = decoded.privateKeyHex;
       return {
         currency: "polygon", label: "Polygon", ticker: "POL", network: "mainnet (137)",
-        wif: "", address: wallet.address, privateKeyHex: hex,
+        wif: "", address: wallet.address, privateKeyHex: hex, compressed: decoded.compressed,
         compressedPublicKeyHex: CHISEL.privateKeyHexToPublicKeyHex(hex, true),
         uncompressedPublicKeyHex: CHISEL.privateKeyHexToPublicKeyHex(hex, false)
       };
@@ -668,7 +639,9 @@
       throw new Error("No WIF or private key hex found.");
     }
 
-    account = await coin.wifToAccount(wif);
+    var imported = await CHISEL.keys.accountFromKey(wif, coin);
+    wif = imported.wif;
+    account = imported.account;
 
     return {
       currency: coin.NAME,
