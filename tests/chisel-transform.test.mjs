@@ -63,3 +63,17 @@ test('partial UTF-8 text keeps its valid prefix and does not affect the next fil
     assert.equal(result.messages[1].text,'OK');
   } finally {mock.files=original;}
 });
+
+ test('MVC MetaID public payload uses shared decoder and Node parity',()=>{
+  const fields=['metaid','create','/info/avatar','0','1.0','image/png;binary'];
+  const raw=tx('006a'+fields.map(s=>push(str(s))).join('')+push('89504e470d0a1a0a00000000'));
+  const result=api.classifyRecord(raw,'mvc');
+  assert.equal(result.kind,'image');assert.equal(result.files[0].name,'/info/avatar');
+  assert.equal(api.thumbnailFile(raw,'mvc').data.length,12);
+  const run=spawnSync(process.execPath,[new URL('../tools/chisel-transform-runner.cjs',import.meta.url).pathname,'mvc'],{input:JSON.stringify(raw),encoding:'utf8'});
+  assert.equal(run.status,0,run.stderr);assert.deepEqual(JSON.parse(run.stdout),JSON.parse(JSON.stringify(result)));
+  const textRaw=tx('006a'+['metaid','create','/protocols/test','0','1.0','text/plain','hello'].map(s=>push(str(s))).join(''));
+  assert.equal(api.classifyRecord(textRaw,'mvc').text,'hello');
+  const encrypted=tx('006a'+['metaid','create','/protocols/test','1','1.0','text/plain','secret'].map(s=>push(str(s))).join(''));
+  assert.equal(api.classifyRecord(encrypted,'mvc').text,'');
+});

@@ -23,8 +23,7 @@ The Node runner reads one raw JSON record from stdin and emits JSON:
 
 This is local derived metadata, not a new ledger wire format. The
 input record is not altered; no network requests or writes occur.
-The first implementation supports BSV and BSV testnet only. Additional
-ledgers and further title/message rules should migrate incrementally.
+The shared implementation supports BSV, BSV testnet and public MetaID v1 MVC envelopes. The MVC decoder checks the declared image MIME against the payload signature and never treats encrypted envelopes as text. Other MetaID formats remain unsupported. Additional ledgers should migrate incrementally.
 FileProxy can invoke this runner from a locally checked out Chisel.
 Do not download or execute remote scripts at runtime. Git publication
 of annual thumbnails remains a separate, explicit operator action.

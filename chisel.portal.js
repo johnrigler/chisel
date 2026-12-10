@@ -1307,7 +1307,16 @@
   }
 
   function bsvInlineImageForRow(row) {
-    if (!row || !/^(?:bsv|bsvTestnet)$/.test(canonicalCoinForRow(row))) return null;
+    if (!row) return null;
+    if (canonicalCoinForRow(row) === "mvc") {
+      if (!row.raw || !window.CHISEL_TRANSFORM) return null;
+      const file = window.CHISEL_TRANSFORM.thumbnailFile(row.raw,"mvc");
+      if (!file || !file.complete || file.bytes > 4*1024*1024) return null;
+      let binary = "";
+      for (let i=0;i<file.data.length;i+=8192) binary += String.fromCharCode(...file.data.subarray(i,i+8192));
+      return {src:"data:"+file.mime+";base64,"+btoa(binary),mime:file.mime,bytes:file.bytes};
+    }
+    if (!/^(?:bsv|bsvTestnet)$/.test(canonicalCoinForRow(row))) return null;
     const candidates = [];
     if (row.raw) {
       extractOutputs(row.raw).forEach(function (output) {
@@ -2040,6 +2049,11 @@
       blockTimeEstimated: !!(value && value.summary && value.summary.blockTimeEstimated),
       explorerUrl: indexEntry && txid && window.CHISEL_THUNDERWORDS ? window.CHISEL_THUNDERWORDS.getTxUrl(indexEntry, txid) : ""
     };
+    if (normalizeCoinName(value.coin || (indexEntry && indexEntry.coin)) === "mvc" && window.CHISEL_TRANSFORM) {
+      const interpreted = window.CHISEL_TRANSFORM.classifyRecord(value,"mvc");
+      Object.assign(summary,{coin:"mvc",ticker:"SPACE",files:interpreted.files,recordKind:interpreted.kind,
+        title:interpreted.title || "MVC transaction",opReturnText:interpreted.text});
+    }
     if (/^(?:bsv|bsvTestnet)$/.test(normalizeCoinName(indexEntry && (indexEntry.coin || indexEntry.ticker))) && window.CHISEL_BSV_MEDIA) {
       Object.assign(summary, window.CHISEL_TRANSFORM ? window.CHISEL_TRANSFORM.summarizeBsv(value) : window.CHISEL_BSV_MEDIA.summarize(value));
       if (summary.recordType && summary.recordType.id === "krep-v1") summary.title = summary.recordType.name;
@@ -2781,7 +2795,7 @@
     if (bsvInlineImage) {
       const img = document.createElement("img");
       img.className = "portalStreamThumbImage";
-      img.alt = "Image embedded in BSV transaction";
+      img.alt = "Image embedded in "+coinLabelForRow(row)+" transaction";
       img.title = "Embedded " + bsvInlineImage.mime.slice(6).toUpperCase() + " image · " + bsvInlineImage.bytes.toLocaleString() + " bytes";
       img.loading = "lazy";
       img.src = bsvInlineImage.src;
@@ -2795,7 +2809,7 @@
     if (evmImages.length) {
       const img = document.createElement("img");
       img.className = "portalStreamThumbImage";
-      img.alt = "EVM image thumbnail";
+      img.alt = coinLabelForRow(row)+" image thumbnail";
       img.title = evmImages[0].assetId || "EVM image asset";
       img.loading = "lazy";
       const imageUrl = evmImages[0].inline ? (img.src = evmImages[0].path, "") : setPortalAssetImage(img, evmImages[0].path, row);
@@ -4028,7 +4042,9 @@
     const found = api.listIndexes().find(function (entry) {
       return normalizeCoinName(entry.coin || entry.name) === clean || String(entry.ticker || "").toLowerCase() === ticker;
     });
-    return found || fallback || state.currentIndex || null;
+    if (found) return found;
+    if (clean === "mvc") return {coin:"mvc",ticker:"SPACE",name:"MVC",label:"MVC archive"};
+    return fallback || state.currentIndex || null;
   }
 
   function rowIndexEntry(row) {

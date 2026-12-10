@@ -135,7 +135,8 @@
           contractAddress: row.contractAddress || (row.summary && row.summary.contractAddress) || ""
         };
       }
-      return getCoinIndexByCoinName(coin || row.ticker || row.sourceId) || {
+      const registered = getCoinIndexByCoinName(coin || row.ticker || row.sourceId);
+      return (registered && normalizeCoinName(registered.coin || registered.ticker || registered.name) === coin ? registered : null) || {
         coin: coin || row.coin || "unknown",
         ticker: row.ticker || tickerForCoin(coin) || "",
         name: row.sourceId || coin || "static",

@@ -19,6 +19,9 @@
       litecointestnet: "litecoinTestnet",
       btc: "bitcoin",
       bitcoin: "bitcoin",
+      mvc: "mvc",
+      space: "mvc",
+      microvisionchain: "mvc",
       bsv: "bsv",
       bitcoinsv: "bsv",
       bsvtestnet: "bsvTestnet",
@@ -45,6 +48,7 @@
     if (coin === "litecoin") return "LTC";
     if (coin === "litecoinTestnet") return "tLTC";
     if (coin === "bitcoin") return "BTC";
+    if (coin === "mvc") return "SPACE";
     if (coin === "bsv") return "BSV";
     if (coin === "bsvTestnet") return "tBSV";
     if (coin === "dogecoin") return "DOGE";

@@ -17,8 +17,36 @@
       Number.isSafeInteger(file.bytes) && file.bytes > 0 && file.bytes <= MAX_IMAGE_BYTES;
   }
 
-  function thumbnailFile(raw) {
-    return media().files(raw).find(isRaster) || null;
+  // MetaID v1 public envelopes: marker, operation, path, encryption,
+  // version, MIME/encoding, payload. Do not guess encrypted content.
+  function mvcFiles(raw) {
+    const tx = raw.tx || raw, outputs = tx.vout || tx.outputs || [];
+    const utf8 = new TextDecoder("utf-8",{fatal:true});
+    return outputs.flatMap((output,i)=>{
+      const script = output.scriptPubKey || output.script || {};
+      const parts = media().pushes(typeof script === "string" ? script : script.hex);
+      if (parts.length !== 7 || !parts.slice(0,6).every(p=>p.complete && p.bytes<=1024)) return [];
+      let fields;
+      try { fields = parts.slice(0,6).map(p=>utf8.decode(p.data)); } catch (_) { return []; }
+      const [marker,operation,metaPath,encryption,version,declared] = fields;
+      if (marker.toLowerCase() !== "metaid" || !/^(create|modify|revoke)$/.test(operation) || encryption !== "0" || version !== "1.0") return [];
+      const mime = declared.split(";")[0].toLowerCase();
+      const body = parts[6];
+      if (body.bytes > MAX_IMAGE_BYTES || !body.complete) return [];
+      if (/^image\//.test(mime) && media().sniff(body.data) !== mime) return [];
+      if (!/^(?:image\/(?:jpeg|png|gif|webp)|text\/[a-z0-9.+-]+|application\/(?:json|yaml|x-yaml))$/.test(mime)) return [];
+      return [{protocol:"MetaID",protocolLabel:"MetaID",name:metaPath,operation,
+        output:output.n == null ? i : output.n,part:6,mime,bytes:body.bytes,
+        availableBytes:body.data.length,complete:true,data:body.data}];
+    });
+  }
+
+  function filesForRecord(raw,coin) {
+    return coin === "mvc" ? mvcFiles(raw) : media().files(raw);
+  }
+
+  function thumbnailFile(raw,coin) {
+    return filesForRecord(raw,coin).find(isRaster) || null;
   }
 
   function thumbnailSize(width,height) {
@@ -61,15 +89,15 @@
     const tx = raw.tx || raw;
     const txid = String(tx.txid || raw.txid || tx.hash || raw.hash || "").toLowerCase();
     if (!/^[0-9a-f]{64}$/.test(txid)) throw Error("Expected 64-character transaction ID");
-    if (coin !== "bsv" && coin !== "bsvTestnet") throw Error("Transform v1 supports BSV only");
-    const api = media(), files = api.files(raw), candidate = files.find(isRaster);
-    const summary = summarizeBsv(raw);
+    if (!["bsv","bsvTestnet","mvc"].includes(coin)) throw Error("Unsupported transform ledger");
+    const api = media(), files = filesForRecord(raw,coin), candidate = files.find(isRaster);
+    const summary = coin === "mvc" ? {files:files.map(({data,...file})=>file), metadata:[], parentInputs:api.parentInputs(raw), recordType:files.length?{id:"metaid-v1",name:"MetaID · "+files[0].name}:null} : summarizeBsv(raw);
     const messages = files.map(textFile).filter(Boolean);
     const covered = new Set(files.map(file=>file.output));
     const outputs = tx.vout || tx.outputs || [];
     // Unrecognized OP_RETURN: use the existing shared payload decoder.
     // Never interpret a recognized binary/encrypted payload as free text.
-    if (Array.isArray(outputs) && root.CHISEL_PORTAL_PAYLOAD) {
+    if (coin !== "mvc" && Array.isArray(outputs) && root.CHISEL_PORTAL_PAYLOAD) {
       outputs.forEach((output,i)=>{
         if (!output) return;
         const n = output.n == null ? i : output.n;
@@ -99,6 +127,6 @@
       }:null};
   }
 
-  root.CHISEL_TRANSFORM = Object.freeze({classifyRecord,summarizeBsv,thumbnailFile,
+  root.CHISEL_TRANSFORM = Object.freeze({classifyRecord,summarizeBsv,filesForRecord,thumbnailFile,
     thumbnailSize,isRaster,thumbnailPolicy:THUMBNAIL});
 })(typeof window !== "undefined" ? window : globalThis);
