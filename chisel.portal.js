@@ -1738,7 +1738,9 @@
   }
 
   function setSafeHref(element, value) {
-    const safe = CHISEL.safeWebUrl(value, window.location.href);
+    const safe = /^ipfs:\/\//i.test(String(value || "").trim())
+      ? window.CHISEL_BUNDLE.safePayloadUrl(value)
+      : CHISEL.safeWebUrl(value, window.location.href);
     if (safe) element.href = safe;
     else element.removeAttribute("href");
     return safe;
@@ -3294,6 +3296,11 @@
   function applyPortalConfig(config) {
     state.config = Object.assign({}, DEFAULT_PORTAL_CONFIG, config || {});
     state.config.fileProxyUrl = normalizeFileProxyUrl(state.config.fileProxyUrl);
+    const ipfsInput = $("#portalIpfsGateway");
+    const gateway = configValue("ipfsGateway", "https://ipfs.io/ipfs/");
+    if (!ipfsInput || !ipfsInput.dataset.edited) {
+      if (window.CHISEL_BUNDLE.setIpfsGateway(gateway) && ipfsInput) ipfsInput.value = gateway;
+    }
     const yearSelect = $("#portalArchiveYear");
     if (yearSelect) {
       Object.keys(configValue("archiveManifests", {}) || {}).filter(year => /^\d{4}$/.test(year)).sort().forEach(year => {
@@ -5151,7 +5158,7 @@
   function appendLinkedTransactionText(container, value) { window.CHISEL_BUNDLE.appendLinkedTransactionText(container, value); }
 
   function payloadContainsUrl(text, url) {
-    const href = CHISEL.safeWebUrl(decodeHtmlEntities(url), window.location.href);
+    const href = /^ipfs:\/\//i.test(String(url || "")) ? window.CHISEL_BUNDLE.safePayloadUrl(url) : CHISEL.safeWebUrl(decodeHtmlEntities(url), window.location.href);
     return !!href && transactionTextUrlRanges(text).some(link => link.href === href);
   }
 
@@ -10108,6 +10115,18 @@ function getPortalFirstCharacter() {
       failedFileProxyBase = "";
       proxyCatalogConnected = false;
       refreshOptionalFileProxy();
+    });
+    const gatewayInput = $("#portalIpfsGateway");
+    if (gatewayInput) gatewayInput.addEventListener("change", function () {
+      if (!window.CHISEL_BUNDLE.setIpfsGateway(gatewayInput.value)) {
+        setStatus("Enter native or an HTTPS IPFS gateway ending in /ipfs/ (local HTTP is also allowed).", true); return;
+      }
+      gatewayInput.dataset.edited = "true";
+      // Existing rendered links must use the selected gateway immediately.
+      document.querySelectorAll("a.portalPayloadLink").forEach(function (a) {
+        if (/^ipfs:\/\//i.test(a.textContent)) setSafeHref(a, a.textContent);
+      });
+      setStatus("IPFS link destination updated.", false);
     });
     const staticInput = $("#portalStaticDataUrl");
     if (staticInput) {

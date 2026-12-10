@@ -443,3 +443,24 @@ test("captured media titles remain visible without a local annotation and unsafe
   assert.doesNotMatch(open.textContent, /Netflix reference \(metadata not captured\)/);
   assert.equal(descendants(open).filter(node => node.tagName === "img").length, 0);
 });
+
+test("IPFS payload links retain original text and support configurable or native destinations", () => {
+  const api = context.CHISEL_BUNDLE, cid = "Qm" + "a".repeat(44);
+  const raw = "ipfs://" + cid + "/file%20name.txt?x=1#section";
+  const text = "Read " + raw + " and javascript:alert(1)";
+  const target = new Element("div");
+  try {
+    assert.equal(api.setIpfsGateway("http://127.0.0.1:8080/ipfs/"), true);
+    api.appendLinkedTransactionText(target, text);
+    assert.equal(target.textContent, text);
+    const links = descendants(target).filter(node => node.tagName === "a");
+    assert.equal(links.length, 1);
+    assert.equal(links[0].href, "http://127.0.0.1:8080/ipfs/" + cid + "/file%20name.txt?x=1#section");
+    assert.equal(api.setIpfsGateway("native"), true);
+    assert.equal(api.safePayloadUrl(raw), raw);
+    assert.equal(api.safePayloadUrl("ipfs://" + cid + "/%2e%2e/other"), "");
+    assert.equal(api.safePayloadUrl("ipfs://not-a-cid/path"), "");
+    assert.equal(api.setIpfsGateway("javascript:alert(1)"), false);
+    assert.equal(api.safePayloadUrl("javascript:alert(1)"), "");
+  } finally { api.setIpfsGateway("https://ipfs.io/ipfs/"); }
+});

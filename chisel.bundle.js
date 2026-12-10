@@ -65,9 +65,39 @@ function serializeBundle(rows){
   });
   return result.join("\n")+"\n";
 }
+  // IPFS is an explicit content-addressed scheme, not an arbitrary executable URL.
+  // Retain the original CID/path in the ledger text. Only the destination changes.
+  let ipfsGateway = "https://ipfs.io/ipfs/";
+  function setIpfsGateway(value) {
+    if (value === "native") { ipfsGateway = value; return true; }
+    try {
+      const url = new URL(String(value || "").trim());
+      if (!/^https?:$/.test(url.protocol) || url.username || url.password || url.search || url.hash) return false;
+      if (url.protocol === "http:" && !["localhost","127.0.0.1","[::1]"].includes(url.hostname)) return false;
+      if (!/\/ipfs\/?$/.test(url.pathname)) return false;
+      ipfsGateway = url.href.replace(/\/?$/, "/");
+      return true;
+    } catch (_) { return false; }
+  }
+  function ipfsHref(text) {
+    if (/[\u0000-\u0020\u007f\\]/.test(text)) return "";
+    const match = /^ipfs:\/\/(?:ipfs\/)?(Qm[1-9A-HJ-NP-Za-km-z]{44}|b[a-z2-7]{20,}|B[A-Z2-7]{20,}|z[1-9A-HJ-NP-Za-km-z]{20,}|k[0-9a-z]{20,})(?=\/|[?#]|$)(.*)$/i.exec(text);
+    if (!match) return "";
+    const cid = match[1], tail = match[2], path = tail.split(/[?#]/)[0];
+    // Reject path traversal (including encoded dot segments and separators).
+    if (path.split("/").some(segment => {
+      try { const part = decodeURIComponent(segment); return part === "." || part === ".." || /[/\\\u0000-\u001f\u007f]/.test(part); }
+      catch (_) { return true; }
+    })) return "";
+    if (ipfsGateway === "native") return "ipfs://" + cid + tail;
+    const dest = new URL(ipfsGateway + cid + tail);
+    if (!dest.href.startsWith(ipfsGateway + cid)) return "";
+    return dest.href;
+  }
   function safePayloadUrl(value) {
     const text = String(value || "").replace(/&amp;/g, "&").replace(/&lt;/g, "<").replace(/&gt;/g, ">").replace(/&quot;/g, '"').replace(/&#39;/g, "'").trim();
     if (!text || /[\u0000-\u001f\u007f]/.test(text)) return "";
+    if (/^ipfs:\/\//i.test(text)) return ipfsHref(text);
     try {
       const url = new URL(text);
       return /^(?:https?:)$/.test(url.protocol) && !url.username && !url.password ? url.href : "";
@@ -76,7 +106,7 @@ function serializeBundle(rows){
 
   function transactionTextUrlRanges(value) {
     const text = String(value || ""), links = [];
-    const pattern = /https?:\/\/[^\s'"<>]+/gi;
+    const pattern = /(?:https?|ipfs):\/\/[^\s'"<>]+/gi;
     let match;
     while ((match = pattern.exec(text))) {
       // A Markdown label and its destination can contain adjacent URLs.
@@ -117,7 +147,7 @@ function serializeBundle(rows){
     appendText(text.slice(offset));
   }
 
-  window.CHISEL_BUNDLE = {currencyForKey, parse:parseBundle, serialize:serializeBundle, transactionTextUrlRanges, appendLinkedTransactionText};
+  window.CHISEL_BUNDLE = {currencyForKey, parse:parseBundle, serialize:serializeBundle, safePayloadUrl, setIpfsGateway, transactionTextUrlRanges, appendLinkedTransactionText};
 (async function(){
             if(document.body.dataset.mode!=="portal")return;
             const list=document.getElementById("portalTransactionList");
