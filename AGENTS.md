@@ -128,7 +128,19 @@ The central failure to avoid: **reverting to standard JSON/application abstracti
   `test.sh` and `build.sh`. GitHub Actions invokes those scripts, rather
   than defining an independent required build process.
 - Standalone Solidity compilation is the required path. Do not make Hardhat
-  a required runtime, development, or release dependency. Retain optional
-  execution/comparison tests as documented in TESTS.md.
+  a required runtime, development, or release dependency. The old M64
+  Hardhat workspace is dormant; do not run it in automated workflows.
 - Do not weaken or skip existing security and regression gates to obtain a
   green check. Distinguish test infrastructure failures from product bugs.
+
+## Dormant M64 compression research
+
+- Freeze general-purpose M64 compression experiments. Preserve the source,
+  historical artifacts and test files, but do not spend routine development
+  effort on testing, refactoring, dependency upgrades, or CI for them unless
+  the user explicitly resumes the research.
+- Preserve the already deployed SVG icon dictionary and static image/artifact
+  recovery, even where implemented inside tools/m64Artifact. Keep tests for
+  active shared EVM, ABI, signing, transaction safety, and artifact integrity.
+- Use the explicit dormant test exclusions in test.sh; do not broadly exclude
+  all EVM or image tests merely because they reference M64 fixtures.

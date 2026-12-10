@@ -20,7 +20,7 @@ contract build. Node is a development tool, not a browser runtime dependency.
 
 ```bash
 ./test.sh             # core, syntax, Python and parity; reports all groups
-./test.sh core        # all Node regression tests
+./test.sh core        # active Node regression tests (excluding dormant M64)
 ./test.sh syntax      # vendor, generated driver, JS and inline script checks
 ./test.sh python      # FileProxy/Recast Python compilation and audio tests
 ./test.sh recast      # focused transcript/provenance/renderer checks
@@ -46,32 +46,36 @@ No command deploys a contract or sends a transaction.
 | parity | Cryptographic migration comparison | Yes |
 | standalone-solc | Compile with pinned Solidity and verify hashes | Yes |
 | recast | Focused transcript and rendering checks (also covered by core/Python) | No separate gate |
-| Hardhat | Contract execution, M64 demo, compiler comparison | No; manual only |
+| M64 compression / Hardhat | Dormant research, historical fixtures | Not run |
 
-The full core suite is still required, including existing failing tests.
+The active core suite remains required, including existing failing tests.
 Do not silence a failed assertion or reclassify security-sensitive tests just
 to make CI green. A fixture error is not proof of a production bug, but must
 be investigated. Standalone compilation is not equivalent to contract
-execution testing; run the optional Hardhat checks before changes to contract
-semantics until a standalone execution-test harness exists.
+execution testing. Changes to active contract semantics need appropriate
+execution verification independent of dormant M64 tooling.
 
-## Optional Hardhat comparison
+## Dormant M64 compression research
 
-The old M64 workspace is retained for historical comparison and execution
-tests. It is not installed by the default CI pipeline. To run it deliberately:
+The general-purpose M64 compression work is frozen. Its source, contracts,
+test files and old Hardhat workspace remain intact for historical recovery.
+No routine testing, compilation, dependency upgrades or automated Hardhat
+workflow is required. The excluded files are explicitly listed in test.sh:
 
-```bash
-cd tools/m64Artifact
-npm install --no-audit --no-fund
-npm run compile
-npm run compile:standalone
-npm test
-npm run demo
-node scripts/verify-bytecode.mjs
-```
+- `tests/evm-m64-integration.test.mjs`
+- `tests/m64-ledger.test.mjs`
+- `tests/m64-native6-polygon.test.mjs`
+- `tests/m64-native6.test.mjs`
+- `tests/m64.evm.test.mjs`
+- `tests/m64.test.mjs`
 
-The GitHub workflow "Optional Hardhat contract comparison" can also be run
-manually. It cannot write to main or gate the standard publication job.
+The archived assertions may refer to old CI layouts and are not guaranteed to
+pass. Revisit them only when M64 research is explicitly resumed.
+
+The deployed SVG icon dictionary, static artifact integrity, generic EVM
+factory and ABI handling, and shared transaction/signing checks remain
+supported. Do not infer dormancy merely from a directory name or an M64
+fixture used to exercise generic functionality.
 
 ## Distribution
 

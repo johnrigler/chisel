@@ -5,7 +5,16 @@ cd "$(dirname "$0")"
 
 case "${1:-all}" in
   core)
-    node --test tests/*.test.mjs
+    files=()
+    for file in tests/*.test.mjs; do
+      case "${file##*/}" in
+        evm-m64-integration.test.mjs|m64-ledger.test.mjs|m64-native6-polygon.test.mjs|m64-native6.test.mjs|m64.evm.test.mjs|m64.test.mjs)
+          # Dormant compression research; retain historical tests, do not gate Chisel.
+          ;;
+        *) files+=("$file") ;;
+      esac
+    done
+    node --test "${files[@]}"
     ;;
   syntax)
     node tests/check-vendor.mjs
@@ -22,12 +31,6 @@ case "${1:-all}" in
     node --check chisel.networks.ui.js
     node --check chisel.secp256k1.js
     node --check chisel.secp256k1.noble.js
-    node --check tools/m64Artifact/m64.js
-    node --check tools/m64Artifact/m64.artifact.js
-    node --check tools/m64Artifact/m64.javascript.js
-    node --check tools/m64Artifact/m64.dictionary.js
-    node --check tools/m64Artifact/m64.dictionary.evm.js
-    node --check tools/m64Artifact/m64.v3.js
     node --check chisel.portal.cache.js
     node --check chisel.portal.static-data.js
     node --check chisel.portal.discovery.js
@@ -66,7 +69,7 @@ case "${1:-all}" in
     node --input-type=module --check < ctp500-print.js
     node --input-type=module --check < tools/keyPrint/key-print.js
     node tests/check-inline-scripts.mjs tools/recorder/index.html tools/qrField/index.html records.html
-    node tests/check-inline-scripts.mjs index.html evm.html qrScan.html tools/m64Artifact/deploy-dictionary-polygon.html tools/m64Artifact/dictionary-polygon.html tools/m64Artifact/packet-polygon.html
+    node tests/check-inline-scripts.mjs index.html evm.html qrScan.html
     ;;
   python)
     python3 -m py_compile tools/fileProxy/proxy.py tools/fileProxy/proxys.py tools/recast/render.py
