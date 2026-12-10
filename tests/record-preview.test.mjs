@@ -118,7 +118,8 @@ test("all decoded OP_RETURN outputs remain visible as literal text beside media 
   const payload = descendants(container).find(node => node.className === "portalReadableProse" || node.tagName === "pre");
   assert.equal(payload.textContent, texts.join("\n"));
   assert.ok(!descendants(payload).some(node => node.tagName === "img" || node.tagName === "script"), "ledger text is never inserted as HTML");
-  assert.match(container.textContent, /A complete shared title/);
+  // Multiline ledger text owns the heading; linked media metadata remains secondary.
+  assert.match(container.textContent, /Synthetic channel · YouTube/);
   assert.ok(descendants(container).some(node => node.tagName === "img" && node.src === picture));
 });
 

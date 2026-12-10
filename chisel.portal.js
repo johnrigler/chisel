@@ -6291,6 +6291,42 @@
       if (payload.preformatted) appendReadablePortalText(target, payload.text, payload.yaml, true);
       else if (options && options.recordPage) appendPortalReadingText(target, row, payload.text);
     });
+    // Ledger payload bytes are independent of their prose or media presentation.
+    // Keep the encoding selector mounted across unrelated metadata updates.
+    const byteOutputs = extractOutputs(row.raw).filter(output => {
+      const part = output.opReturnPayload;
+      return part && ["ascii","utf8","binary"].includes(part.kind) && part.hex && part.bytes <= 65536;
+    });
+    const bytesStamp = JSON.stringify(byteOutputs.map(output => [output.n, output.opReturnPayload.hex]));
+    updatePortalDetailPart(view, "payloadBytes", bytesStamp, function(target) {
+      if (!byteOutputs.length) return;
+      const drawer = makeInlineDrawer("OP_RETURN payload bytes", false);
+      drawer.className = "portalInlineDrawer";
+      const selected = row.payloadEncodings || (row.payloadEncodings = Object.create(null));
+      for (const output of byteOutputs) {
+        const part = output.opReturnPayload;
+        const section = document.createElement("section");
+        section.className = "portalPayload";
+        const label = document.createElement("label");
+        label.textContent = "Output " + output.n + " · " + part.bytes + " bytes · ";
+        const select = document.createElement("select");
+        select.setAttribute("aria-label","Payload encoding for output " + output.n);
+        for (const encoding of ["hex","base64"]) {
+          const option = document.createElement("option");
+          option.value = encoding; option.textContent = encoding === "hex" ? "HEX" : "Base64";
+          select.appendChild(option);
+        }
+        const pre = document.createElement("pre");
+        pre.className = "portalPayloadValue";
+        select.value = selected[output.n] === "base64" ? "base64" : "hex";
+        function render() { pre.textContent = select.value === "base64" ? part.base64 : part.hex; }
+        select.onchange = function() { selected[output.n] = select.value; render(); };
+        render();
+        label.appendChild(select); section.appendChild(label); section.appendChild(pre);
+        drawer.appendChild(section);
+      }
+      target.appendChild(drawer);
+    });
     // Lazy JSON branches own their toggle handlers and mounted children. Keep
     // them intact through unrelated notes, connectivity and metadata updates.
     const payloadStamp = JSON.stringify([canonicalCoinForRow(row), row.txid,
@@ -6482,7 +6518,7 @@
       if(!(options&&options.recordPage)){
         Array.from(new Set(interpreted.facts(row).parents.map(p=>p.txid))).slice(0,4).forEach(txid=>{
           const a=document.createElement("a");a.className="secondaryButton";a.textContent="Open parent "+txid.slice(0,12)+"…";
-          const coin=canonicalCoinForRow(row);a.href=relatedRecordUrl(coin,txid);
+          const coin=canonicalCoinForRow(row);setSafeHref(a,relatedRecordUrl(coin,txid));
           a.onclick=event=>{if(event.button>0||event.ctrlKey||event.metaKey||event.shiftKey||event.altKey)return;event.preventDefault();openRelatedRecord(coin,txid);};
           header.appendChild(a);
         });

@@ -431,7 +431,7 @@
         if (!parseRoute(root.location.href)) {
           if (root.history && "scrollRestoration" in root.history) root.history.scrollRestoration = "manual";
           returnToList();
-          if (root.scrollTo) root.scrollTo(0,0);
+          // Binding can be lazy on the first record click. Do not reset the list scroll.
         }
       } catch (_) {}
       return openFromUrl();

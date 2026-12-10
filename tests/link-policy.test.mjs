@@ -28,8 +28,22 @@ test('portal rejects executable links at rendering time and removes stale hrefs'
   assert.equal(f.normalizeMediaUrl('https://open.spotify.com/embed/track/abc'), 'https://open.spotify.com/track/abc');
 });
 test('portal anchor writes use checked links or a locally generated download Blob', () => {
-  const assignments = portal.split('\n').filter(line => /\.href\s*=/.test(line));
-  assert.deepEqual(assignments.map(line => line.trim()), ['if (safe) element.href = safe;', 'a.href = objectUrl;']);
+  const assignments = portal.split('\n').filter(line => /\.href\s*=(?!=)/.test(line)).map(line => line.trim());
+  assert.deepEqual(assignments, [
+    'if (safe) element.href = safe;',
+    'link.href = objectUrl; link.download = filename;',
+    'link.href = objectUrl; link.download = filename;',
+    'a.href = objectUrl;',
+    'const link=document.createElement("a");link.href=url;link.download="bsv-"+row.txid+"-"+file.output+"-encrypted.json";',
+    'const link=document.createElement("a");link.href=url;link.download=(full.name||("bsv-"+row.txid+"-"+file.output+(/ogg/.test(full.mime)?".ogg":/^text\\//.test(full.mime)?".txt":".bin"))).replace(/[^a-zA-Z0-9._-]/g,"_");',
+    'link.href = url;'
+  ]);
+  for (const line of assignments.filter(line => /href\s*=\s*(?:objectUrl|url)\b/.test(line))) {
+    const offset = portal.indexOf(line);
+    const preceding = portal.slice(Math.max(0,offset-400),offset);
+    assert.match(preceding, /(?:objectUrl|url)\s*=\s*URL\.createObjectURL\(/);
+  }
+  assert.match(portal, /setSafeHref\(a,relatedRecordUrl\(coin,txid\)\)/);
   const download = source('downloadPageMetadata');
   assert.match(download, /const objectUrl = URL\.createObjectURL\(blob\);/);
   assert.match(download, /a\.href = objectUrl;/);
