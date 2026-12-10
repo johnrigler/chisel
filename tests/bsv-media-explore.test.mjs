@@ -4,7 +4,7 @@ import vm from 'node:vm';
 import test from 'node:test';
 
 const read = path => readFile(new URL('../' + path, import.meta.url), 'utf8');
-const sources = await Promise.all(['chisel.portal.store.js', 'chisel.bsv.media.js', 'chisel.portal.explore.js'].map(async path => [path, await read(path)]));
+const sources = await Promise.all(['chisel.portal.store.js', 'chisel.bsv.media.js', 'chisel.portal.view.js', 'chisel.portal.explore.js'].map(async path => [path, await read(path)]));
 const manifest = JSON.parse(await read('data-bsv/manifest.json'));
 const catalog = JSON.parse(await read('data-bsv/' + manifest.defaultIndex)).transactions;
 const marker = Buffer.from('19HxigV4QyBv3tHpQVcUEQyq1pzZVdoAut');
@@ -12,8 +12,12 @@ const push = data => Buffer.concat([data.length < 76 ? Buffer.from([data.length]
 const script = (...parts) => Buffer.concat([Buffer.from([0, 106]), ...parts.map(push)]).toString('hex');
 const tx = hex => ({vout: [{n: 0, scriptPubKey: {hex}}]});
 class Element {
-  constructor(tag = 'div') { this.tagName = tag; this.children = []; this.value = ''; this.textContent = ''; this.events = {}; this.attributes = {}; }
+  constructor(tag = 'div') { this.tagName = tag; this.children = []; this.value = ''; this.textContent = ''; this.events = {}; this.attributes = {}; this.style = {}; this.dataset = {}; }
   appendChild(node) { return this.insertBefore(node, null); }
+  replaceChildren(...nodes) { for (const child of [...this.children]) child.remove(); for (const node of nodes) this.appendChild(node); }
+  get nextSibling() { return this.parentNode?.children[this.parentNode.children.indexOf(this)+1] || null; }
+  click() { this.pendingClick = this.onclick?.({preventDefault() {}, stopPropagation() {}}); return this.pendingClick; }
+  closest(selector) { return selector.split(',').some(tag => tag === this.tagName) ? this : this.parentNode?.closest(selector) || null; }
   insertBefore(node, before) { node.remove(); this.children.splice(before ? this.children.indexOf(before) : this.children.length, 0, node); node.parentNode = this; return node; }
   remove() { if (this.parentNode) this.parentNode.children.splice(this.parentNode.children.indexOf(this), 1); this.parentNode = null; }
   addEventListener(name, fn) { this.events[name] = fn; }
@@ -59,7 +63,16 @@ test('bundled image search finds seven actual B files and keeps chain and block 
   const {explore, media} = fixture();
   for (const row of catalog) {
     const raw = JSON.parse(await read('data-bsv/' + row.rawPath));
-    assert.deepEqual(JSON.parse(JSON.stringify(media.summarize(raw).files)), row.summary.files);
+    const decoded = JSON.parse(JSON.stringify(media.summarize(raw).files));
+    assert.equal(decoded.length, row.summary.files.length);
+    for (const [i, saved] of row.summary.files.entries()) {
+      assert.deepEqual(Object.fromEntries(Object.keys(saved).map(key => [key, decoded[i][key]])), saved);
+      if (saved.protocol === 'B') {
+        assert.equal(decoded[i].protocolLabel, 'Bitcom B');
+        assert.equal(decoded[i].protocolAddress, marker.toString());
+        assert.equal(typeof decoded[i].containerFragment, 'boolean');
+      }
+    }
   }
   const rows = [...catalog, {...catalog[0], coin: 'litecoin', sourceId: 'litecoin'}];
   const images = explore.search(rows, catalog[0], {type: 'images'});
@@ -73,6 +86,8 @@ test('record controls, search results and file buttons retain node identity duri
   const {explore, nodes} = fixture(), opened = [];
   const controller = explore.createController({document: {querySelector: id => nodes.get(id), createElement: tag => new Element(tag)},
     rows: () => catalog, open: row => opened.push(row), recordUrl: row => 'https://example.org/?txid=' + row.txid,
+    payload: row => ({text: row.summary?.opReturnText || '', yaml:false}), renderPayload: (target,text) => {target.textContent=text;},
+    parentUrl: (_coin,id) => 'https://example.org/?txid='+id, openParent() {}, showTwetch() {}, hydrate: async row => row,
     checkFileProxy: async () => 'connected', checkScanner: async () => { throw new Error('HTTP 404'); }, refresh: async () => {}});
   controller.setRow(catalog[0]);
   const query = nodes.get('#portalRecordSearch'), type = nodes.get('#portalRecordFileType');
@@ -85,7 +100,7 @@ test('record controls, search results and file buttons retain node identity duri
   assert.equal(fileNode.children.filter(child => child.tagName === 'button').length, 1);
   assert.equal(fileNode.children.find(child => child.tagName === 'button'), button);
   assert.equal(query.value, 'jpeg'); assert.equal(type.value, 'images');
-  firstResult.onclick({preventDefault() {}}); assert.equal(opened[0].txid, catalog[0].txid);
+  firstResult.children.find(child=>child.tagName==='a').onclick({preventDefault() {}}); assert.equal(opened[0].txid, catalog[0].txid);
   await nodes.get('#portalRecordRefreshCatalog').onclick();
   assert.match(nodes.get('#portalRecordServiceStatus').textContent, /FileProxy: connected.*BSV scanner feed: HTTP 404/);
   controller.clear(); assert.equal(nodes.get('#portalRecordFiles').children.length, 0);
@@ -100,15 +115,19 @@ test('loading an image retains its button and image node across record refreshes
   context.fetch = async () => ({ok: true, text: async () => full});
   const controller = explore.createController({document: {querySelector: id => nodes.get(id), createElement: tag => new Element(tag)},
     rows: () => [row], open() {}, recordUrl: () => 'https://example.org/record',
+    payload: () => ({text:'',yaml:false}), renderPayload: (target,text) => {target.textContent=text;},
+    parentUrl: (_coin,id) => 'https://example.org/?txid='+id, openParent() {}, showTwetch() {}, hydrate: async row => row,
     checkFileProxy: async () => 'connected', checkScanner: async () => 'available', refresh: async () => {}});
   controller.setRow(row);
   const file = nodes.get('#portalRecordFiles').children[0], button = file.children.find(child => child.tagName === 'button');
-  await button.onclick();
+  await button.pendingClick;
   const image = file.children.find(child => child.tagName === 'img');
-  assert.ok(image.src.startsWith('blob:')); assert.equal(button.hidden, true);
+  assert.ok(image.src.startsWith('blob:'));
+  assert.notEqual(button.hidden, true, 'not marked decoded before browser reports success');
+  image.onload(); assert.equal(button.hidden, true);
   controller.setRow({...row, summary: {...row.summary}});
   assert.equal(file.children.find(child => child.tagName === 'img'), image);
   assert.equal(file.children.find(child => child.tagName === 'button'), button);
-  assert.match(file.children[1].textContent, /Loaded 5 bytes/);
+  assert.ok(file.children.some(child => /Loaded 5 bytes/.test(child.textContent)));
   controller.clear();
 });
