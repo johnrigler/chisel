@@ -4097,6 +4097,9 @@
 
   function rowExplorerUrl(row) {
     if (row.draftRecord) return "";
+    if (canonicalCoinForRow(row) === "mvc" && /^[0-9a-f]{64}$/i.test(String(row.txid || ""))) {
+      return "https://www.mvcscan.com/tx/" + row.txid;
+    }
     // Blockchair is a human-readable verification page, not a JSON transport.
     // Keep Esplora and BlockCypher as independent JSON fetch providers.
     if (canonicalCoinForRow(row) === "litecoin" && /^[0-9a-f]{64}$/i.test(String(row && row.txid || ""))) {
@@ -6648,7 +6651,7 @@
         setSafeHref(verify, verifyUrl);
         verify.target = "_blank";
         verify.rel = "noopener noreferrer";
-        verify.textContent = "verify tx";
+        verify.textContent = canonicalCoinForRow(row) === "mvc" ? "View on MVCScan" : "verify tx";
         actions.appendChild(verify);
       }
     }
