@@ -4111,6 +4111,61 @@
     return "";
   }
 
+  // MAN's MVC indexer uses the first standard address-bearing output,
+  // not the output containing the MetaID OP_RETURN envelope.
+  function rowMetaIdUrl(row) {
+    const txid = String(row.txid || "").toLowerCase();
+    if (row.draftRecord || canonicalCoinForRow(row) !== "mvc" || !/^[0-9a-f]{64}$/.test(txid)) return "";
+    const summary = row.summary || {};
+    const recognized = (summary.recordType && summary.recordType.id === "metaid-v1") ||
+      (Array.isArray(summary.files) && summary.files.some(file => file && file.protocol === "MetaID"));
+    if (!recognized) return "";
+    const explicit = [summary.pinId, summary.pinID, row.pinId].find(value =>
+      typeof value === "string" && value.toLowerCase().startsWith(txid + "i") && /^[0-9a-f]{64}i[0-9]+$/i.test(value));
+    if (explicit) return "https://man.metaid.io/pin/" + explicit.toLowerCase();
+    const raw = row.raw && (row.raw.tx || row.raw);
+    const outputs = raw && (raw.vout || raw.outputs);
+    let owner = 0; // Common MVC envelope layout and MAN's default index.
+    if (Array.isArray(outputs) && outputs.length) {
+      const index = outputs.findIndex(output => {
+        if (!output) return false;
+        const script = output.scriptPubKey || output.script || {};
+        const type = String(output.scriptpubkey_type || script.type || "").toLowerCase();
+        if (/^(nulldata|nonstandard|op_return)$/.test(type)) return false;
+        const hex = String(typeof script === "string" ? script : script.hex || output.scriptpubkey || "").toLowerCase();
+        return !!getOutputAddress(output) || /^(?:pubkeyhash|scripthash|pubkey|multisig|p2pkh|p2sh|p2pk)$/.test(type) ||
+          /^(?:76a914[0-9a-f]{40}88ac|a914[0-9a-f]{40}87|21[0-9a-f]{66}ac|41[0-9a-f]{130}ac)$/.test(hex);
+      });
+      if (index >= 0) owner = index;
+    }
+    return "https://man.metaid.io/pin/" + txid + "i" + owner;
+  }
+
+  function mvcExplorerControls(row) {
+    if (canonicalCoinForRow(row) !== "mvc") return null;
+    const links = [
+      {label:"MVCScan", url:rowExplorerUrl(row), title:"Verify transaction on MVCScan"},
+      {label:"MetaID", url:rowMetaIdUrl(row), title:"Open MetaID PIN in MAN Explorer"}
+    ].filter(link => link.url);
+    if (!links.length) return null;
+    const group = document.createElement("span");
+    group.className = "portalExplorerControls";
+    group.setAttribute("aria-label","External explorers");
+    Object.assign(group.style,{display:"inline-flex",alignItems:"center",gap:"4px",flexWrap:"wrap",whiteSpace:"nowrap"});
+    links.forEach(link => {
+      const a = document.createElement("a");
+      a.className = "portalPayloadLink portalExplorerChip";
+      setSafeHref(a,link.url);
+      a.target = "_blank"; a.rel = "noopener noreferrer";
+      a.textContent = link.label + " ↗";
+      a.title = link.title; a.setAttribute("aria-label",link.title);
+      Object.assign(a.style,{fontSize:"11px",fontWeight:"600",lineHeight:"1.25",padding:"3px 5px",border:"1px solid currentColor",borderRadius:"5px",textDecoration:"none",display:"inline-flex",alignItems:"center"});
+      a.onclick = event => event.stopPropagation();
+      group.appendChild(a);
+    });
+    return group;
+  }
+
   function rowFlags(row) {
     const s = row.summary || {};
     const flags = [];
@@ -6643,7 +6698,7 @@
       setSafeHref(project,"https://indelible.one/drift/");project.target="_blank";project.rel="noopener noreferrer";actions.appendChild(project);
     }
 
-    if (canonicalCoinForRow(row) !== "litecoin") {
+    if (!/^(?:litecoin|mvc)$/.test(canonicalCoinForRow(row))) {
       const verifyUrl = rowExplorerUrl(row);
       if (verifyUrl) {
         const verify = document.createElement("a");
@@ -6651,7 +6706,7 @@
         setSafeHref(verify, verifyUrl);
         verify.target = "_blank";
         verify.rel = "noopener noreferrer";
-        verify.textContent = canonicalCoinForRow(row) === "mvc" ? "View on MVCScan" : "verify tx";
+        verify.textContent = "verify tx";
         actions.appendChild(verify);
       }
     }
@@ -6709,7 +6764,12 @@
       actions.appendChild(feedback);
     }
 
-    header.appendChild(title);
+    const explorers = mvcExplorerControls(row);
+    if (explorers) {
+      const heading = document.createElement("div");
+      Object.assign(heading.style,{display:"flex",alignItems:"flex-start",justifyContent:"space-between",gap:"8px",flexWrap:"wrap"});
+      title.style.margin = "0"; heading.append(title,explorers); header.appendChild(heading);
+    } else header.appendChild(title);
     if(interpreted){
       if(!post)interpreted.interpretationLines(row).forEach(line=>{const info=document.createElement("p");info.textContent=line;header.appendChild(info);});
       if(!(options&&options.recordPage)){
@@ -7416,7 +7476,15 @@
 
     let verify = null;
     const url = rowExplorerUrl(row);
-    if (expanded && url) {
+    if (!expanded && canonicalCoinForRow(row) === "mvc") {
+      const explorers = mvcExplorerControls(row);
+      if (explorers) {
+        explorers.style.cssFloat = "right";
+        explorers.style.marginLeft = "6px";
+        titleWrap.prepend(explorers);
+      }
+    }
+    if (expanded && url && canonicalCoinForRow(row) !== "mvc") {
       verify = document.createElement("span");
       const a = document.createElement("a");
       a.className = "portalStreamVerify";
