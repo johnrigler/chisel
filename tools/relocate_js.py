@@ -233,6 +233,9 @@ def main():
             run(candidate, "bash", "test.sh", "syntax")
             run(candidate, "bash", "test.sh", "python")
             run(candidate, "python3", "-m", "unittest", "discover", "-s", "tests", "-p", "test_archive*.py", "-v")
+            # The existing parity suite has a pinned npm dev dependency.
+            # A detached worktree does not inherit the main checkout\'s node_modules.
+            run(candidate / "tools/secp256k1Migration", "npm", "ci", "--ignore-scripts", "--no-audit", "--no-fund")
             run(candidate, "bash", "test.sh", "parity")
             run(candidate, "bash", "build.sh", "verify")
             run(candidate, "git", "add", "-A")
