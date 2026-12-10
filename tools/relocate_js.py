@@ -16,7 +16,7 @@ SELF = "tools/relocate_js.py"
 KEEP = {"service-worker.js"}
 TEXT = {".js", ".mjs", ".cjs", ".html", ".py", ".sh", ".md", ".yml",
         ".yaml", ".json", ".css", ".ts", ".webmanifest"}
-SKIP = {"data", "data-bundled", "data-bsv", "data-bsv-anchors", "vendor",
+SKIP = {"debug", "data", "data-bundled", "data-bsv", "data-bsv-anchors", "vendor",
         "dist", "logs", "fixtures", "chisel-artifacts", "11932", "6797",
         "THIRD_PARTY_LICENSES"}
 # Historical archive fixture uses the pre-move reader intentionally.
