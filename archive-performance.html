@@ -1,0 +1,77 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Chisel archive performance</title>
+<style>
+:root{color-scheme:light dark;font:16px system-ui,sans-serif}body{max-width:850px;margin:1rem auto;padding:0 1rem;line-height:1.5}
+button,select{font:inherit;padding:.45rem;max-width:100%}section{border:1px solid #8886;padding:1rem;margin:1rem 0;border-radius:.5rem}label{display:block;margin:.5rem 0}
+pre{white-space:pre-wrap;overflow-wrap:anywhere}small{opacity:.8}
+</style>
+</head>
+<body>
+<h1>Chisel archive performance</h1>
+<p>Measure the public catalog on this device. No FileProxy, wallet, account, or transaction download is required.</p>
+<p><a href="index.html">Main Chisel</a></p>
+<section>
+<label>Archive year <select id="year"></select></label>
+<button id="manifest">Load weekly manifest</button>
+<button id="full">Measure full index</button>
+<label>Week / currency / page <select id="page" disabled></select></label>
+<button id="shard" disabled>Measure selected page</button>
+<button id="clear">Clear results</button>
+<p id="status" role="status"></p>
+<pre id="report" aria-live="polite"></pre>
+<small>Decoded UTF-8 bytes are not compressed wire bytes. Browser transfer sizes are shown only when exposed and nonzero. Read time includes network and body decoding; parse time measures JSON.parse. This measures catalog loading, not Portal rendering or image downloads.</small>
+</section>
+<script>
+"use strict";
+const el=id=>document.getElementById(id);
+let manifest=null, full=null, shard=null, busy=false;
+const years=el("year"), pages=el("page");
+for(let year=2019;year<=Math.max(2027,new Date().getUTCFullYear());year++){
+  const option=document.createElement("option");option.value=String(year);option.textContent=year;years.append(option);
+}
+const requested=new URLSearchParams(location.search).get("year");
+years.value=[...years.options].some(o=>o.value===requested)?requested:"2026";
+const base=()=> "https://raw.githubusercontent.com/johnrigler/chisel_"+years.value+"/main/data/";
+const format=n=>Number(n).toLocaleString();
+async function read(path){
+  if(!/^(?:weekly\.manifest\.json|index\/portal\.index\.json|index\/weekly\/(?:empty\.json|\d{4}-W\d{2}\/[a-z0-9_-]+\.json))$/.test(path))throw Error("Unexpected catalog path");
+  const url=new URL(path,base()).href;
+  const started=performance.now();
+  const res=await fetch(url,{cache:"no-store",credentials:"omit",signal:AbortSignal.timeout(30000)});
+  if(!res.ok)throw Error("HTTP "+res.status+" for "+path);
+  const text=await res.text(), readMs=performance.now()-started;
+  const parseStart=performance.now(), doc=JSON.parse(text), parseMs=performance.now()-parseStart;
+  const bytes=new TextEncoder().encode(text).byteLength;
+  const entry=performance.getEntriesByName(url,"resource").slice(-1)[0];
+  return {doc,bytes,readMs,parseMs,wire:entry&&entry.transferSize>0?entry.transferSize:null};
+}
+function describe(name,r){
+  const rows=Array.isArray(r.doc)?r.doc:r.doc.transactions;
+  return name+": "+format(r.bytes)+" decoded bytes · "+r.readMs.toFixed(1)+" ms read · "+r.parseMs.toFixed(1)+" ms parse"+(Array.isArray(rows)?" · "+format(rows.length)+" records":"")+(r.wire===null?" · wire bytes unavailable":" · "+format(r.wire)+" transfer bytes");
+}
+function line(text){el("report").textContent+=text+"\n";}
+function controls(){for(const id of ["year","manifest","full","clear"])el(id).disabled=busy;pages.disabled=busy||!manifest||!manifest.pages.length;el("shard").disabled=pages.disabled;}
+async function task(fn){
+  if(busy)return;busy=true;controls();el("status").textContent="Reading…";
+  try{await fn();el("status").textContent="Complete.";}catch(e){el("status").textContent=String(e.message||e);}
+  finally{busy=false;controls();}
+}
+years.onchange=()=>{manifest=full=shard=null;pages.replaceChildren();el("report").textContent="";controls();};
+el("manifest").onclick=()=>task(async()=>{
+  manifest=null;pages.replaceChildren();
+  const r=await read("weekly.manifest.json");
+  if(r.doc.schema!=="chisel-weekly-index-v1"||String(r.doc.year)!==years.value||!Array.isArray(r.doc.pages))throw Error("Unexpected weekly manifest");
+  manifest=r.doc;line(describe("Weekly manifest",r));line("Snapshot: "+format(manifest.records)+" records; full index at generation "+format(manifest.sourceBytes)+" bytes.");
+  for(const [i,p] of manifest.pages.entries()){const o=document.createElement("option");o.value=String(i);o.textContent=p.week+" · "+p.coin+" · page "+p.page+" · "+p.records+" rows";pages.append(o);}
+});
+el("full").onclick=()=>task(async()=>{full=await read("index/portal.index.json");line(describe("Full annual index",full));if(manifest&&crypto.subtle){const raw=await fetch(new URL("index/portal.index.json",base()),{cache:"no-store",credentials:"omit",signal:AbortSignal.timeout(30000)});if(raw.ok){const digest=await crypto.subtle.digest("SHA-256",await raw.arrayBuffer());const hash=Array.from(new Uint8Array(digest),b=>b.toString(16).padStart(2,"0")).join("");line(hash===manifest.sourceSha256?"Weekly snapshot matches checked source.":"Weekly snapshot differs from checked source; regenerate after pulling new records.");}}});
+el("shard").onclick=()=>task(async()=>{const p=manifest.pages[Number(pages.value)];shard=await read(p.path);if(shard.bytes!==p.bytes||shard.doc.transactions?.length!==p.records)throw Error("Shard size or count differs from manifest");line(describe(p.week+" "+p.coin+" page "+p.page,shard));if(full)line("Selected page uses "+(100*shard.bytes/full.bytes).toFixed(2)+"% of the measured full index's decoded bytes.");});
+el("clear").onclick=()=>{el("report").textContent="";full=shard=null;el("status").textContent="";};
+controls();
+</script>
+</body>
+</html>
