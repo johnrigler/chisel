@@ -51,12 +51,12 @@ storage or uploaded to a server.
 
 ## Reuse from another browser page
 
-`../../ctp500-print.js` provides the image preparation and connection adapter.
+`../../js/ctp500-print.js` provides the image preparation and connection adapter.
 Call the connection function from the user's Connect button. Keep that returned
 connection for subsequent print jobs:
 
 ```js
-import { ctp500ConnectPrinter, ctp500PreparePrint } from '../../ctp500-print.js?v=20261016-print4';
+import { ctp500ConnectPrinter, ctp500PreparePrint } from '../../js/ctp500-print.js?v=20261016-print4';
 
 let printer;
 connectButton.onclick = async () => {

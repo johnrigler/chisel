@@ -18,7 +18,7 @@ Historically, the JavaScript `elliptic` library made local browser secp256k1 sig
 
 The Noble migration keeps the important part unchanged: private keys and transaction signing remain local to the browser. What changes is the curve implementation, not Chisel's transaction model, WIF handling, address derivation, sighash construction, script construction, or browser-first distribution model.
 
-The migration boundary is implemented in `chisel.secp256k1.js`, the Noble adapter is `chisel.secp256k1.noble.js`, and the guarded regression path is documented in `docs/SECP256K1_MIGRATION.md`.
+The migration boundary is implemented in `js/chisel.secp256k1.js`, the Noble adapter is `js/chisel.secp256k1.noble.js`, and the guarded regression path is documented in `docs/SECP256K1_MIGRATION.md`.
 
 The normal static browser path still retains the legacy elliptic runtime until a pinned standalone Noble browser build is wired into ordinary Chisel. That is a packaging and cutover issue, not a change in project direction. Noble is the target implementation; elliptic is now compatibility scaffolding.
 
@@ -72,11 +72,11 @@ Note: use MacDougall in new writing. Older source files may contain MacDougal. D
 
 | White paper concept | Chisel term | Current implementation / location | Interpretation |
 | --- | --- | --- | --- |
-| Browser-local signing feasibility | Noble secp256k1 target behind common boundary | `chisel.secp256k1.js`, `chisel.secp256k1.noble.js`, `chisel.sign.backend.js` | The browser can keep signing local while the curve implementation remains replaceable. |
-| Static browser interface | Vanilla JS application shell | `index.html`, `app.js`, `chisel.js` | No bundler or Node build step is required for the main reader/authoring path. |
+| Browser-local signing feasibility | Noble secp256k1 target behind common boundary | `js/chisel.secp256k1.js`, `js/chisel.secp256k1.noble.js`, `js/chisel.sign.backend.js` | The browser can keep signing local while the curve implementation remains replaceable. |
+| Static browser interface | Vanilla JS application shell | `index.html`, `js/app.js`, `js/chisel.js` | No bundler or Node build step is required for the main reader/authoring path. |
 | Physical usability layer | QR labels and stickers | `tools/qrField`, `tools/keyPrint`, scan pages | Keys, txids, addresses, and route labels can move through ordinary printed objects. |
 | Base58-Hash currency family | Multi-chain UTXO target | DigiByte, Ravencoin, Litecoin, Dogecoin modules | The common substrate is UTXO transaction construction, not a single chain brand. |
-| Obviously unspendable address | MacDougall address line | `chisel.unspendable.js`, `unspendable.py` lineage | Readable output address intended as a burn / non-spendable target. |
+| Obviously unspendable address | MacDougall address line | `js/chisel.unspendable.js`, `unspendable.py` lineage | Readable output address intended as a burn / non-spendable target. |
 | Address namespace | DAx / DBx / DCx / DDx / DEx | MacDougall conventions | DAx person, DBx transport/source, DCx subject, DDx/DEx split pointer. |
 | Advanced satoshi code | ASC / Shoctal / amount tag | Daisy scripts, chord output, amount fields | Small value-level metadata used as a tag, checksum, or logical binder. |
 | OP_RETURN | Payload channel | Chain send modules and decode logic | Useful but optional. Chisel does not depend on OP_RETURN as the only semantic layer. |

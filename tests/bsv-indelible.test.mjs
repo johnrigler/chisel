@@ -3,7 +3,7 @@ import assert from 'node:assert/strict';
 import {readFile} from 'node:fs/promises';
 import vm from 'node:vm';
 const window={};
-vm.runInNewContext(await readFile(new URL('../chisel.bsv.media.js',import.meta.url),'utf8'),{window,TextDecoder});
+vm.runInNewContext(await readFile(new URL('../js/chisel.bsv.media.js',import.meta.url),'utf8'),{window,TextDecoder});
 const api=window.CHISEL_BSV_MEDIA;
 const payload=JSON.stringify({protocol:'indelible.claude-code',encrypted:[12,16,12559].map(n=>Buffer.alloc(n,42).toString('base64')).join(':'),wrap_owner:'synthetic-owner-wrap'});
 const buf=Buffer.from(payload), len=Buffer.alloc(2);len.writeUInt16LE(buf.length);
@@ -22,7 +22,7 @@ test('encrypted wrapper preserves exact envelope and summarizes only metadata',(
  assert.equal(api.files({vout:[{scriptPubKey:{hex:hex.replace(marker,'00'.repeat(19))}}]}).length,0);
 });
 test('portal does not insert encrypted raw transaction JSON into the document',async()=>{
- const portal=await readFile(new URL('../chisel.portal.js',import.meta.url),'utf8');
+ const portal=await readFile(new URL('../js/chisel.portal.js',import.meta.url),'utf8');
  assert.match(portal,/Download encrypted envelope/);
  assert.match(portal,/if \(!encryptedFiles.length\) dataContainer.appendChild\(makeInlinePre/);
 });

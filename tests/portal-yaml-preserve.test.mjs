@@ -3,7 +3,7 @@ import assert from 'node:assert/strict';
 import { readFile } from 'node:fs/promises';
 import test from 'node:test';
 import vm from 'node:vm';
-const source = await readFile(new URL('../chisel.portal.js', import.meta.url), 'utf8');
+const source = await readFile(new URL('../js/chisel.portal.js', import.meta.url), 'utf8');
 const code = source.match(/  function findYamlBlock\(value\) \{[\s\S]*?\n  \}\n(?=\n  function yamlTextForRow)/)[0];
 const findYamlBlock = vm.runInNewContext(code + '\nfindYamlBlock');
 const cases = [
@@ -110,7 +110,7 @@ test('YAML stream bypasses the clamped title class', () => {
 });
 
 test('record search results use the shared renderer and a separate navigation anchor', async () => {
-  const explore = await readFile(new URL('../chisel.portal.explore.js', import.meta.url), 'utf8');
+  const explore = await readFile(new URL('../js/chisel.portal.explore.js', import.meta.url), 'utf8');
   assert.match(source, /renderPayload: appendReadablePortalText/);
   assert.match(explore, /deps.renderPayload\(view.title, title, payload.yaml\)/);
   assert.match(explore, /const node = doc.createElement\("div"\); node.className = "portalRecordResult"/);

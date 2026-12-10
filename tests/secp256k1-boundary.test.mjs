@@ -1,7 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 
-await import('../chisel.secp256k1.js');
+await import('../js/chisel.secp256k1.js');
 
 const S = globalThis.ChiselSecp256k1;
 

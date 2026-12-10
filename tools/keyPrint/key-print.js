@@ -1,5 +1,5 @@
-import { createPrintPreview } from '../../ctp500-preview.js?v=20261017-menu1';
-import { ctp500ConnectPrinter, ctp500PreparePrint, ctp500BeginPrintSession } from '../../ctp500-print.js?v=20261016-print4';
+import { createPrintPreview } from '../../js/ctp500-preview.js?v=20261017-menu1';
+import { ctp500ConnectPrinter, ctp500PreparePrint, ctp500BeginPrintSession } from '../../js/ctp500-print.js?v=20261016-print4';
 import { createKeyReceipt } from './key-receipt.js?v=20261016-print4';
 
 (function () {

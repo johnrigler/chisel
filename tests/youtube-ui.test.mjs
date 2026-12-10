@@ -4,8 +4,8 @@ import test from 'node:test';
 import vm from 'node:vm';
 
 const [shareSource, uiSource] = await Promise.all([
-  readFile(new URL('../chisel.share-driver.js', import.meta.url), 'utf8'),
-  readFile(new URL('../chisel.youtube.ui.js', import.meta.url), 'utf8'),
+  readFile(new URL('../js/chisel.share-driver.js', import.meta.url), 'utf8'),
+  readFile(new URL('../js/chisel.youtube.ui.js', import.meta.url), 'utf8'),
 ]);
 
 // Small DOM fixture: test the production UI handler without a browser, a wallet,
@@ -98,8 +98,8 @@ function openYouTube({content = 'https://youtu.be/jNQXAC9IVRw', address = '', sa
     Event: class { constructor(type) {this.type = type;} },
     MutationObserver: class {observe() {}},
   });
-  vm.runInContext(shareSource, sandbox, {filename: 'chisel.share-driver.js'});
-  vm.runInContext(uiSource, sandbox, {filename: 'chisel.youtube.ui.js'});
+  vm.runInContext(shareSource, sandbox, {filename: 'js/chisel.share-driver.js'});
+  vm.runInContext(uiSource, sandbox, {filename: 'js/chisel.youtube.ui.js'});
   return {node, document, window, workbench, sendPanel, rootHandlers, actions, storage};
 }
 

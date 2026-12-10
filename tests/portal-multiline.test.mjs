@@ -3,7 +3,7 @@ import assert from "node:assert/strict";
 import vm from "node:vm";
 import {readFile} from "node:fs/promises";
 
-const source = await readFile(new URL("../chisel.portal.js", import.meta.url), "utf8");
+const source = await readFile(new URL("../js/chisel.portal.js", import.meta.url), "utf8");
 const helpers = source.slice(source.indexOf("  function findYamlBlock("),
   source.indexOf("  function extractUrlsFromText("));
 function node(tag) {

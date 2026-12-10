@@ -11,12 +11,12 @@ test("Polygon workbench uses a bundled ethers UMD script", async () => {
   assert.match(evm, /<script src="vendor\/ethers-6\.6\.0\.umd\.min\.js"><\/script>/);
   assert.doesNotMatch(evm, /<script[^>]+src="https?:\/\/[^"]+ethers[^"]*"/i);
   assert.ok(evm.indexOf('src="vendor/ethers-6.6.0.umd.min.js"') <
-    evm.indexOf('src="chisel.evm.contracts.js'), "load ethers before EVM consumers");
+    evm.indexOf('src="js/chisel.evm.contracts.js'), "load ethers before EVM consumers");
 });
 
 test("main Send navigation retains the Polygon workbench", async () => {
   const main = await source("index.html");
-  const app = await source("app.js");
+  const app = await source("js/app.js");
   assert.match(main, /<option value="polygon">Polygon<\/option>/);
   assert.match(main, /data-mode-panel="polygon"/);
   assert.match(main, /<iframe class="polygonWorkbenchFrame" src="evm\.html\?rev=[^"]+"/);
@@ -24,7 +24,7 @@ test("main Send navigation retains the Polygon workbench", async () => {
 });
 
 test("an explicit Gomez Portal record opens Portal while a bare EVM link opens the workbench", async () => {
-  const app = await source('app.js');
+  const app = await source('js/app.js');
   const start = app.indexOf('  function bindGuiModeShell() {');
   const end = app.indexOf('\n  //\n  // Console tools', start);
   const bind = app.slice(start, end);

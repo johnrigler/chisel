@@ -7,7 +7,7 @@ import {
 } from "./keeper-common.js";
 
 import * as noble from "../../vendor/noble-secp256k1-3.2.0.js";
-import "../../chisel.secp256k1.js";
+import "../../js/chisel.secp256k1.js";
 const der = globalThis.ChiselSecp256k1;
 
 export async function privateKeyFromLitecoinWif(wif) {

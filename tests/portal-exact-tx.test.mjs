@@ -3,7 +3,7 @@ import {readFile} from 'node:fs/promises';
 import vm from 'node:vm';
 import test from 'node:test';
 
-const source = await readFile(new URL('../chisel.portal.js', import.meta.url), 'utf8');
+const source = await readFile(new URL('../js/chisel.portal.js', import.meta.url), 'utf8');
 const start = source.indexOf('  function exactPortalSearchId(');
 const end = source.indexOf('  let exactSearchSequence', start);
 const id = '2a1d929620e0661c2f036d74aad5357dabc8725d128606a29ec9a5fa7370ad51';

@@ -7,7 +7,7 @@ import vm from "node:vm";
 const context = vm.createContext({URL, Uint8Array, AbortController, setTimeout, clearTimeout, addEventListener() {},
   document: {readyState: "loading", addEventListener() {}}});
 context.window = context;
-vm.runInContext(await readFile(new URL("../chisel.portal.static-data.js", import.meta.url), "utf8"), context);
+vm.runInContext(await readFile(new URL("../js/chisel.portal.static-data.js", import.meta.url), "utf8"), context);
 const S = context.CHISEL_PORTAL_STATIC_DATA;
 const root = "https://records.example/chisel-data/", directory = root + "transactions/litecoin/";
 const id = "a".repeat(64), other = "b".repeat(64);

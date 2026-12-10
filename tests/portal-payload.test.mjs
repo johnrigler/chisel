@@ -5,7 +5,7 @@ import vm from "node:vm";
 
 const context = vm.createContext({TextDecoder, Uint8Array});
 context.window = context;
-vm.runInContext(await readFile(new URL("../chisel.portal.payload.js", import.meta.url), "utf8"), context);
+vm.runInContext(await readFile(new URL("../js/chisel.portal.payload.js", import.meta.url), "utf8"), context);
 const P = context.CHISEL_PORTAL_PAYLOAD;
 const screenshotTx = JSON.parse(await readFile(new URL("fixtures/portal-binary-opreturn.json", import.meta.url), "utf8"));
 

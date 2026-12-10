@@ -7,7 +7,7 @@ import vm from 'node:vm';
 export const context = { URL, crypto: webcrypto, Uint8Array, TextEncoder, TextDecoder, console, setTimeout, clearTimeout };
 context.window = context;
 vm.createContext(context);
-for (const file of ['chisel.js', 'chisel.sign.js']) vm.runInContext(await readFile(new URL('../' + file, import.meta.url), 'utf8'), context);
+for (const file of ['js/chisel.js', 'js/chisel.sign.js']) vm.runInContext(await readFile(new URL('../' + file, import.meta.url), 'utf8'), context);
 export const C = context.CHISEL;
 export const fixture = JSON.parse(await readFile(new URL('fixtures/security-known-values.json', import.meta.url), 'utf8'));
 export const script = '76a914751e76e8199196d454941c45d1b3a323f1433bd688ac';
@@ -55,7 +55,7 @@ test('decimal amounts are exact and reject hex, exponent, rounding, and unsafe v
   for (const value of ['0x10', '1e2', '1e-8', '0.000000001', '1.234567899', '-1', '+1', '1.', '.1', '', 'Infinity', '90071992.54740992', 0.000000001, NaN]) assert.throws(() => C.parseAmountUnits(value), String(value));
 });
 
-await vm.runInContext(await readFile(new URL('../chisel.safety.js', import.meta.url), 'utf8'), context);
+await vm.runInContext(await readFile(new URL('../js/chisel.safety.js', import.meta.url), 'utf8'), context);
 const safety = C.transactionSafety;
 async function coinFixture(value = 1000000) {
   const raw = rawTransaction(1, script, value), txid = await C.transactionId(raw);

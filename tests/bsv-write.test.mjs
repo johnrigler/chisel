@@ -4,7 +4,7 @@ import vm from "node:vm";
 const coins={bsv:{NAME:"bsv",DISPLAY_NAME:"Bitcoin SV",CAN_SEND:false},bsvTestnet:{NAME:"bsvTestnet",DISPLAY_NAME:"Bitcoin SV Testnet",CAN_SEND:false},ravencoin:{NAME:"ravencoin",DISPLAY_NAME:"Ravencoin"}};
 const window={CHISEL:{coins,getCoins:()=>Object.values(coins)}};
 const context=vm.createContext({window,TextEncoder,TextDecoder,Uint8Array,DataView});
-for(const path of ["chisel.send.registry.js","chisel.bsv.write.js","chisel.bsv.media.js"])vm.runInContext(fs.readFileSync(new URL("../"+path,import.meta.url),"utf8"),context);
+for(const path of ["js/chisel.send.registry.js","js/chisel.bsv.write.js","js/chisel.bsv.media.js"])vm.runInContext(fs.readFileSync(new URL("../"+path,import.meta.url),"utf8"),context);
 const W=window.CHISEL_BSV_WRITE,M=window.CHISEL_BSV_MEDIA,R=window.CHISEL_SEND;
 for(const n of [1,75,76,255,256,65535,65536,247193]){
   const bytes=new Uint8Array(n).fill(0xa5),o=W.build({content:bytes,mime:"image/png",filename:"test.png"});

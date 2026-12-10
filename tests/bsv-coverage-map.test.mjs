@@ -4,7 +4,7 @@ import test from 'node:test';
 import vm from 'node:vm';
 
 const context = vm.createContext({}); context.window = context;
-vm.runInContext(await readFile(new URL('../chisel.portal.coverage.js', import.meta.url), 'utf8'), context);
+vm.runInContext(await readFile(new URL('../js/chisel.portal.coverage.js', import.meta.url), 'utf8'), context);
 const {createModel, cellLabel} = context.CHISEL_BSV_COVERAGE;
 const base = {kind: 'bsv-block-scan', coin: 'bsv', blocks: [], jobs: []};
 

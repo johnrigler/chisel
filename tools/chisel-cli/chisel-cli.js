@@ -18,17 +18,17 @@ const { createHash, webcrypto } = require("node:crypto");
 const CLI_VERSION = "2.7.10";
 
 const REQUIRED_MODULES = Object.freeze([
-  "chisel.js",
-  "chisel.unspendable.js",
-  "chisel.sign.js",
+  "js/chisel.js",
+  "js/chisel.unspendable.js",
+  "js/chisel.sign.js",
   "vendor/noble-secp256k1-3.2.0.browser.js",
-  "chisel.secp256k1.js",
-  "chisel.secp256k1.noble.js",
-  "chisel.sign.backend.js",
-  "chisel.safety.js",
-  "chisel.ravencoin.js",
-  "chisel.digibyte.js",
-  "chisel.litecoin.js"
+  "js/chisel.secp256k1.js",
+  "js/chisel.secp256k1.noble.js",
+  "js/chisel.sign.backend.js",
+  "js/chisel.safety.js",
+  "js/chisel.ravencoin.js",
+  "js/chisel.digibyte.js",
+  "js/chisel.litecoin.js"
 ]);
 
 const COIN_ALIASES = Object.freeze({

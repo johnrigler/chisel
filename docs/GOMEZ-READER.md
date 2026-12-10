@@ -6,8 +6,8 @@ titles such as `GOMEZ transaction` do not override recovered content. Visible
 EVM rows load their original JSON in batches of four; older summaries can
 appear immediately, then improve when their input is read.
 
-`chisel.evm.decode.js` reads the existing interfaces in
-`chisel.evm.contracts.js`, with no wallet library or network dependency:
+`js/chisel.evm.decode.js` reads the existing interfaces in
+`js/chisel.evm.contracts.js`, with no wallet library or network dependency:
 
 - Gomez `tell(string,address,uint256,address,uint256,address,uint256,address,uint256)`:
   selector `0x3740071f`, nine 32-byte head words. Word zero points to the

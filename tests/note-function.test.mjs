@@ -7,7 +7,7 @@ const read = file => readFile(new URL("../" + file, import.meta.url), "utf8");
 const first = JSON.parse(await read("tests/fixtures/portal-binary-opreturn.json"));
 const continuation = JSON.parse(await read("tests/fixtures/portal-trapezoid-root.json"));
 const note = JSON.parse(await read("data-bundled/annotations/litecoin/" + first.txid + ".json"));
-const moduleSource = await read("chisel.portal.note-function.js"), payloadSource = await read("chisel.portal.payload.js");
+const moduleSource = await read("js/chisel.portal.note-function.js"), payloadSource = await read("js/chisel.portal.payload.js");
 const runnerSource = await read("tools/noteRunner/runner.js");
 const pixelCount = 640 * 360 * 4;
 

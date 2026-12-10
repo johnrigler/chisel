@@ -12,7 +12,7 @@ test("M64 canonical source, ABI and compiler artifact are registered without inv
     read("contracts/M64Dictionary.sol"),
     read("contracts/compiled/M64Dictionary.json"),
     read("contracts/compiled/M64Dictionary.abi.json"),
-    read("chisel.evm.contracts.js")
+    read("js/chisel.evm.contracts.js")
   ]);
   assert.match(source,/contract M64Dictionary/);
   const a=JSON.parse(artifactText),abi=JSON.parse(abiText);

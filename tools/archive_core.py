@@ -20,7 +20,7 @@ MANAGED = ("core", "archive.json", "archive_core.py", "build_archive.py",
 ROOT_FILES = {".nojekyll", "b57.json", "AGENTS.md", "ARCHITECTURE.md",
               "README.md", "LICENSE", "LICENSE.md", "LICENSE.txt"}
 ROOT_SUFFIXES = {".html", ".js", ".css", ".svg", ".webmanifest"}
-DIRECTORIES = ("vendor", "fixtures/etch", "THIRD_PARTY_LICENSES")
+DIRECTORIES = ("js", "vendor", "fixtures/etch", "THIRD_PARTY_LICENSES")
 TESTS = ("tests/evm-write.test.mjs", "tests/version-release.test.mjs")
 REQUIRED = ("index.html", "app.js", "chisel.version.js",
             "chisel.portal.js", "chisel.evm.write.js", *TESTS)
@@ -68,6 +68,15 @@ def inventory(root):
     return result
 
 
+def reader_path(core, name):
+    return core / "js" / name if (core / "js" / name).is_file() else core / name
+
+
+def required_paths(core):
+    return {reader_path(core, n).relative_to(core).as_posix()
+            if n.endswith(".js") else n for n in REQUIRED}
+
+
 def verify(core, expected):
     core = Path(core)
     marker = core / MARKER
@@ -80,10 +89,10 @@ def verify(core, expected):
             or expected.get("mode") != "vendored"):
         raise ValueError("Local core release does not match archive.json")
     files = inventory(core)
-    if files != meta.get("sha256") or not set(REQUIRED) <= files.keys():
+    if files != meta.get("sha256") or not required_paths(core) <= files.keys():
         raise ValueError("Local core files do not match release manifest")
     match = re.search(r"const version = '(\d+\.\d+\.\d+)';",
-                      (core / "chisel.version.js").read_text())
+                      reader_path(core, "chisel.version.js").read_text())
     if not match or match[1] != meta["version"]:
         raise ValueError("Core application version mismatch")
     return meta
@@ -118,7 +127,7 @@ def snapshot(source, ref, dest):
             else:
                 raise ValueError("Unsupported tracked entry: " + member.name)
     match = re.search(r"const version = '(\d+\.\d+\.\d+)';",
-                      (dest / "chisel.version.js").read_text())
+                      reader_path(dest, "chisel.version.js").read_text())
     if not match:
         raise ValueError("Cannot identify canonical application version")
     meta = {"schema": "chisel-reader-snapshot-v1", "ref": ref,
@@ -157,6 +166,8 @@ def plan(repo, meta):
     cfg["core"].update(ref=meta["ref"], version=meta["version"],
                        mode="vendored")
     builder = (repo / "build_archive.py").read_text()
+    if any(name.startswith("js/") for name in meta["sha256"]):
+        raise ValueError("JS-layout reader requires an adapted annual builder; keep existing core pin")
     if OLD_CHECK in builder:
         if builder.count(OLD_CHECK) != 1:
             raise ValueError("Ambiguous core check")

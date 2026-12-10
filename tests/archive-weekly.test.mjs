@@ -4,7 +4,7 @@ import test from "node:test";
 import vm from "node:vm";
 
 const window = {document:{readyState:"loading",addEventListener(){}},addEventListener(){},setTimeout(){return 1;},clearTimeout(){}};
-vm.runInNewContext(readFileSync(new URL("../chisel.portal.static-data.js",import.meta.url),"utf8"), {window,URL,Map,Set,Number,Date});
+vm.runInNewContext(readFileSync(new URL("../js/chisel.portal.static-data.js",import.meta.url),"utf8"), {window,URL,Map,Set,Number,Date});
 const validate = window.CHISEL_PORTAL_STATIC_DATA.weeklyCatalogPages;
 const hash = "a".repeat(64);
 function page(week,coin,n,records) {

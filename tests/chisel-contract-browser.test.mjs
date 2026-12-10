@@ -5,7 +5,7 @@ import vm from "node:vm";
 
 const scope = vm.createContext({});
 scope.window = scope;
-vm.runInContext(await readFile(new URL("../chisel.evm.chisel.js", import.meta.url), "utf8"), scope);
+vm.runInContext(await readFile(new URL("../js/chisel.evm.chisel.js", import.meta.url), "utf8"), scope);
 const M = scope.CHISEL_EVM_CHISEL;
 const ZERO = "0x" + "00".repeat(20);
 const ALICE = "0x" + "12".repeat(20);

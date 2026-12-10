@@ -4,7 +4,7 @@ import {readFile} from "node:fs/promises";
 import test from "node:test";
 import vm from "node:vm";
 
-const sources = await Promise.all(["chisel.js", "chisel.thunderwords.js", "chisel.portal.static-data.js", "chisel.portal.payload.js", "chisel.evm.decode.js", "chisel.portal.queue.js", "chisel.portal.view.js", "chisel.portal.store.js", "chisel.portal.notes.js", "chisel.portal.note-function.js", "chisel.portal.record.js", "chisel.portal.js"].map(async file =>
+const sources = await Promise.all(["js/chisel.js", "js/chisel.thunderwords.js", "js/chisel.portal.static-data.js", "js/chisel.portal.payload.js", "js/chisel.evm.decode.js", "js/chisel.portal.queue.js", "js/chisel.portal.view.js", "js/chisel.portal.store.js", "js/chisel.portal.notes.js", "js/chisel.portal.note-function.js", "js/chisel.portal.record.js", "js/chisel.portal.js"].map(async file =>
   [file, await readFile(new URL("../" + file, import.meta.url), "utf8")]));
 const address = "LZMFvkRUiNVJoQvDHJ9C8tzCyBTD2PxLwk";
 const id = n => n.toString(16).padStart(64, "0");
@@ -184,7 +184,7 @@ test("retrying an older page first catches up with new pages before resuming the
 
 test("the configured two-minute timer runs the live refresh and can be disabled", async () => {
   const f = fixture(() => json({txs: [bc(1)]}));
-  const source = sources.find(([file]) => file === "chisel.portal.js")[1];
+  const source = sources.find(([file]) => file === "js/chisel.portal.js")[1];
   const start = source.indexOf("  function startLiveLedgerPolling()");
   const end = source.indexOf("  async function discoverLocalAssets", start);
   const polling = new Function("state", "configBool", "configValue", "window", "refreshLiveLedger",

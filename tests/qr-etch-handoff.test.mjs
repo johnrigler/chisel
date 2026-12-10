@@ -5,8 +5,8 @@ import vm from "node:vm";
 
 const [qrScanner, app, portal, index] = await Promise.all([
   readFile(new URL("../qrScan.html", import.meta.url), "utf8"),
-  readFile(new URL("../app.js", import.meta.url), "utf8"),
-  readFile(new URL("../chisel.portal.js", import.meta.url), "utf8"),
+  readFile(new URL("../js/app.js", import.meta.url), "utf8"),
+  readFile(new URL("../js/chisel.portal.js", import.meta.url), "utf8"),
   readFile(new URL("../index.html", import.meta.url), "utf8")
 ]);
 
@@ -56,7 +56,7 @@ test("Etch loads its local QR library before the app, regardless of cache revisi
   // Derive the deployed URL from the repository-relative source path.
   // The layout migration updates this path; a stale root URL must fail.
   const root = new URL("../", import.meta.url);
-  const appSource = new URL("../app.js", import.meta.url);
+  const appSource = new URL("../js/app.js", import.meta.url);
   const appPath = "/" + appSource.pathname.slice(root.pathname.length);
   const appScripts = scripts.filter(url => url.origin === base.origin && url.pathname === appPath);
   assert.equal(appScripts.length, 1, "load exactly one local application script");

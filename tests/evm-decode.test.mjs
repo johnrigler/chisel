@@ -7,7 +7,7 @@ import vm from "node:vm";
 
 const ethers = createRequire(import.meta.url)("../vendor/ethers-6.6.0.umd.min.js");
 const context = vm.createContext({TextDecoder, Uint8Array}, {codeGeneration: {strings: false, wasm: false}});
-vm.runInContext(await readFile(new URL("../chisel.evm.decode.js", import.meta.url), "utf8"), context);
+vm.runInContext(await readFile(new URL("../js/chisel.evm.decode.js", import.meta.url), "utf8"), context);
 const D = context.CHISEL_EVM_DECODE;
 const fixture = async name => JSON.parse(await readFile(new URL("fixtures/gomez-tell-" + name + ".json", import.meta.url), "utf8"));
 const tell = new ethers.Interface(["function tell(string,address,uint256,address,uint256,address,uint256,address,uint256)"]);

@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
-import { prepareEtch, broadcastEtch, formatXec, endpointUrl } from '../chisel.ecash.js';
+import { prepareEtch, broadcastEtch, formatXec, endpointUrl } from '../js/chisel.ecash.js';
 import { Ecc, Script, Tx, UnsignedTx, ALL_BIP143, sha256d, toHex } from '../vendor/ecash-sdk-4.14.4.js';
 
 // Public fixture key, never fund it. All coins and broadcasts below are mocks.

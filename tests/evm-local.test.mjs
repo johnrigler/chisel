@@ -6,7 +6,7 @@ import vm from "node:vm";
 const require=createRequire(import.meta.url);
 const ethers=require("../vendor/ethers-6.6.0.umd.min.js");
 const context={};
-for (const file of ["chisel.sign.js","chisel.evm.local.js"]) vm.runInNewContext(await readFile(new URL("../"+file,import.meta.url),"utf8"),context);
+for (const file of ["js/chisel.sign.js","js/chisel.evm.local.js"]) vm.runInNewContext(await readFile(new URL("../"+file,import.meta.url),"utf8"),context);
 const api=context.CHISEL_EVM_LOCAL;
 const pk="0x"+"0".repeat(63)+"1";
 function wif(prefix,compressed) {

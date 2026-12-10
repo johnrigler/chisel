@@ -36,9 +36,9 @@ The baseline inspected is
 [Chisel main at c660d4e](https://github.com/johnrigler/chisel/tree/c660d4eda321816a28de0a80602cd40ac4d615e9).
 
 - The inspected tree did not expose a dedicated BSV-named adapter.
-- No BSV or WhatsOnChain match was found in the fetched `chisel.js` or
+- No BSV or WhatsOnChain match was found in the fetched `js/chisel.js` or
   `chisel.portal.config.json`.
-- The BSV match in `chisel.portal.js` was a category-input placeholder
+- The BSV match in `js/chisel.portal.js` was a category-input placeholder
   (“dogecoin, bsv, old tool, needs repair”), not a provider implementation.
 - The inspected README and active development direction do not establish
   working BSV support.

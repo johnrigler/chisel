@@ -6,7 +6,7 @@ import vm from "node:vm";
 
 const context = vm.createContext({crypto: webcrypto, Uint8Array, TextEncoder, TextDecoder, URL, URLSearchParams, console});
 context.window = context;
-for (const file of ["chisel.js", "chisel.sign.js", "vendor/noble-secp256k1-3.2.0.browser.js", "chisel.secp256k1.js", "chisel.secp256k1.noble.js", "chisel.sign.backend.js", "chisel.identity.js", "chisel.portal.view.js", "chisel.interactions.js", "chisel.interactions.ui.js"]) {
+for (const file of ["js/chisel.js", "js/chisel.sign.js", "vendor/noble-secp256k1-3.2.0.browser.js", "js/chisel.secp256k1.js", "js/chisel.secp256k1.noble.js", "js/chisel.sign.backend.js", "js/chisel.identity.js", "js/chisel.portal.view.js", "js/chisel.interactions.js", "js/chisel.interactions.ui.js"]) {
   vm.runInContext(await readFile(new URL("../" + file, import.meta.url), "utf8"), context, {filename: file});
 }
 const A = context.CHISEL_INTERACTIONS, C = context.CHISEL;
@@ -307,7 +307,7 @@ test("the published synthetic signed-comment vector verifies with the production
   assert.equal((await A.verifyDocument(vector)).status, "verified");
 });
 
-const portalSource = await readFile(new URL("../chisel.portal.js", import.meta.url), "utf8");
+const portalSource = await readFile(new URL("../js/chisel.portal.js", import.meta.url), "utf8");
 const descriptorSource = portalSource.slice(portalSource.indexOf("  function describeInteractionRecord("), portalSource.indexOf("  function recordPortalInteraction("));
 function descriptor(annotation, read) {
   const scope = vm.createContext({canonicalCoinForRow: row => row.coin, safeArray: value => Array.isArray(value) ? value : [],

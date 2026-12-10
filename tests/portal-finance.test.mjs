@@ -5,11 +5,11 @@ import vm from 'node:vm';
 
 const payloadContext = vm.createContext({TextDecoder, Uint8Array});
 payloadContext.window = payloadContext;
-vm.runInContext(await readFile(new URL('../chisel.portal.payload.js', import.meta.url), 'utf8'), payloadContext);
+vm.runInContext(await readFile(new URL('../js/chisel.portal.payload.js', import.meta.url), 'utf8'), payloadContext);
 const payloadData = payloadContext.CHISEL_PORTAL_PAYLOAD;
 
 // Exercise the actual browser finance functions without a DOM or explorer API.
-const source = await readFile(new URL('../chisel.portal.js', import.meta.url), 'utf8');
+const source = await readFile(new URL('../js/chisel.portal.js', import.meta.url), 'utf8');
 const begin = source.indexOf('  function satoshiInteger(value)');
 const end = source.indexOf('  function extractOutputs(value)', begin);
 assert.ok(begin >= 0 && end > begin, 'portal satoshi helpers are present');
@@ -217,7 +217,7 @@ test('expanded Litecoin view keeps ledger flow ahead of supporting artifacts aft
 });
 
 test('Blockchair is a mainnet verification option without becoming a JSON API', async () => {
-  const thunderwords = await readFile(new URL('../chisel.thunderwords.js', import.meta.url), 'utf8');
+  const thunderwords = await readFile(new URL('../js/chisel.thunderwords.js', import.meta.url), 'utf8');
   assert.match(source, /blockchair\.com\/litecoin\/transaction\//);
   assert.match(thunderwords, /litecoinspace\.org\/testnet\/tx\//);
   assert.match(thunderwords, /blockchair\.com\/litecoin\/transaction\/\{txid\}/);

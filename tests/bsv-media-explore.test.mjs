@@ -4,7 +4,7 @@ import vm from 'node:vm';
 import test from 'node:test';
 
 const read = path => readFile(new URL('../' + path, import.meta.url), 'utf8');
-const sources = await Promise.all(['chisel.portal.store.js', 'chisel.bsv.media.js', 'chisel.portal.view.js', 'chisel.portal.explore.js'].map(async path => [path, await read(path)]));
+const sources = await Promise.all(['js/chisel.portal.store.js', 'js/chisel.bsv.media.js', 'js/chisel.portal.view.js', 'js/chisel.portal.explore.js'].map(async path => [path, await read(path)]));
 const manifest = JSON.parse(await read('data-bsv/manifest.json'));
 const catalog = JSON.parse(await read('data-bsv/' + manifest.defaultIndex)).transactions;
 const marker = Buffer.from('19HxigV4QyBv3tHpQVcUEQyq1pzZVdoAut');

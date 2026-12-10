@@ -5,7 +5,7 @@ import vm from "node:vm";
 
 // The scheduler has no DOM, fetch, storage or timers.
 const context = vm.createContext({}); context.window = context;
-vm.runInContext(await readFile(new URL("../chisel.portal.queue.js", import.meta.url), "utf8"), context);
+vm.runInContext(await readFile(new URL("../js/chisel.portal.queue.js", import.meta.url), "utf8"), context);
 const createQueue = context.CHISEL_PORTAL_QUEUE.createQueue;
 const flush = () => new Promise(resolve => setImmediate(resolve));
 function deferred() { let resolve, reject; const promise = new Promise((yes, no) => { resolve = yes; reject = no; }); return {promise, resolve, reject}; }

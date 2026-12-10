@@ -4,7 +4,7 @@ import { spawnSync } from 'node:child_process';
 import test from 'node:test';
 import vm from 'node:vm';
 
-const sources = await Promise.all(['chisel.bsv.media.js','chisel.portal.payload.js','chisel.transform.js']
+const sources = await Promise.all(['js/chisel.bsv.media.js','js/chisel.portal.payload.js','js/chisel.transform.js']
   .map(p=>readFile(new URL('../'+p,import.meta.url),'utf8')));
 const context = vm.createContext({window:{},TextDecoder,TextEncoder,URL});
 for(const source of sources) vm.runInContext(source,context);

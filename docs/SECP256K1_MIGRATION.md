@@ -5,19 +5,19 @@ Noble 3.2.0 is the default production signer in the normal browser pages, standa
 The static browser load order is:
 
 ```html
-<script src="chisel.js"></script>
-<script src="chisel.sign.js"></script>
+<script src="js/chisel.js"></script>
+<script src="js/chisel.sign.js"></script>
 <script src="vendor/noble-secp256k1-3.2.0.browser.js"></script>
-<script src="chisel.secp256k1.js"></script>
-<script src="chisel.secp256k1.noble.js"></script>
-<script src="chisel.sign.backend.js"></script>
-<script src="chisel.identity.js"></script>
-<script src="chisel.safety.js"></script>
+<script src="js/chisel.secp256k1.js"></script>
+<script src="js/chisel.secp256k1.noble.js"></script>
+<script src="js/chisel.sign.backend.js"></script>
+<script src="js/chisel.identity.js"></script>
+<script src="js/chisel.safety.js"></script>
 ```
 
 All scripts are local. A static checkout needs no package installation, CDN, import map or application build. Web Crypto must be available for hashing and asynchronous Noble signing.
 
-`chisel.secp256k1.js` defines the backend boundary and strict Bitcoin DER/compact conversion. `chisel.secp256k1.noble.js` supplies `getPublicKey`, `signDigest` and `verifyDigest`. For already-hashed Chisel digests it uses `prehash: false`, `lowS: true`, `format: 'compact'` and `signAsync()`. Valid transaction and artifact signature fixtures remain unchanged. The public `CHISEL.signDigest()` function is now asynchronous.
+`js/chisel.secp256k1.js` defines the backend boundary and strict Bitcoin DER/compact conversion. `js/chisel.secp256k1.noble.js` supplies `getPublicKey`, `signDigest` and `verifyDigest`. For already-hashed Chisel digests it uses `prehash: false`, `lowS: true`, `format: 'compact'` and `signAsync()`. Valid transaction and artifact signature fixtures remain unchanged. The public `CHISEL.signDigest()` function is now asynchronous.
 
 The readable vendor source is `vendor/noble-secp256k1-3.2.0.js`; the classic-script bundle is `vendor/noble-secp256k1-3.2.0.browser.js`. Both are exact-version records in `vendor/checksums.json`, with an MIT license under `THIRD_PARTY_LICENSES/`. The browser bundle was generated from that source with esbuild 0.25.10 (`bundle`, `format: 'iife'`, `globalName: 'ChiselNoble'`, `target: 'es2020'`, no minification). The dependency-free application remains ordinary JS source.
 

@@ -4,11 +4,11 @@ import {readFileSync} from "node:fs";
 import vm from "node:vm";
 
 const html = readFileSync(new URL("../evm.html", import.meta.url), "utf8");
-const portal = readFileSync(new URL("../chisel.portal.js", import.meta.url), "utf8");
+const portal = readFileSync(new URL("../js/chisel.portal.js", import.meta.url), "utf8");
 const index = readFileSync(new URL("../index.html", import.meta.url), "utf8");
 const sandbox = {};
 sandbox.window = sandbox;
-vm.runInNewContext(readFileSync(new URL("../chisel.portal.store.js", import.meta.url), "utf8"), sandbox);
+vm.runInNewContext(readFileSync(new URL("../js/chisel.portal.store.js", import.meta.url), "utf8"), sandbox);
 const store = sandbox.CHISEL_PORTAL_STORE;
 
 const ones = "0x1111111111111111111111111111111111111111";

@@ -6,7 +6,7 @@ import vm from "node:vm";
 // No DOM, fetch, browser storage or timers are supplied to the module.
 const context = vm.createContext({}, {codeGeneration: {strings: false, wasm: false}});
 context.window = context;
-vm.runInContext(await readFile(new URL("../chisel.portal.store.js", import.meta.url), "utf8"), context);
+vm.runInContext(await readFile(new URL("../js/chisel.portal.store.js", import.meta.url), "utf8"), context);
 const S = context.CHISEL_PORTAL_STORE;
 const fixture = JSON.parse(await readFile(new URL("fixtures/portal-store-v2818.json", import.meta.url), "utf8"));
 const clone = value => JSON.parse(JSON.stringify(value));
@@ -153,9 +153,9 @@ test("unavailable or malformed storage does not prevent reading records and fail
 test("the browser entry loads the store before Portal with relative script paths", async () => {
   const index = await readFile(new URL("../index.html", import.meta.url), "utf8");
   const scripts = [...index.matchAll(/<script\b[^>]*\bsrc="([^"?]+)[^"]*"/g)].map(match => match[1]);
-  const store = scripts.indexOf("chisel.portal.store.js"), portal = scripts.indexOf("chisel.portal.js");
+  const store = scripts.indexOf("js/chisel.portal.store.js"), portal = scripts.indexOf("js/chisel.portal.js");
   assert.ok(store >= 0 && portal > store);
-  assert.equal(scripts.filter(path => path === "chisel.portal.store.js").length, 1);
+  assert.equal(scripts.filter(path => path === "js/chisel.portal.store.js").length, 1);
 });
 
 test("generic Mogwai and Chisel titles cannot replace ledger text", () => {

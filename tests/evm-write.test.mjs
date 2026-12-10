@@ -5,7 +5,7 @@ import vm from "node:vm";
 
 const context = vm.createContext({TextEncoder, Date});
 context.window = context;
-for (const path of ["chisel.evm.contracts.js", "chisel.evm.write.js"]) {
+for (const path of ["js/chisel.evm.contracts.js", "js/chisel.evm.write.js"]) {
   vm.runInContext(await readFile(new URL("../" + path, import.meta.url), "utf8"), context, {filename:path});
 }
 const REG = context.CHISEL_EVM_CONTRACTS;
@@ -265,7 +265,7 @@ test("transaction receipt distinguishes pending, confirmed, and reverted executi
 
 test("EVM workbench includes the writer scripts and explicit review and send controls", async () => {
   const html=await readFile(new URL("../evm.html",import.meta.url),"utf8");
-  const scripts=["chisel.evm.contracts.js","chisel.evm.write.js","chisel.evm.write.ui.js"];
+  const scripts=["js/chisel.evm.contracts.js","js/chisel.evm.write.js","js/chisel.evm.write.ui.js"];
   for(const script of scripts) assert.match(html,new RegExp(script.replaceAll(".","\\.")+"\\?rev="));
   assert.ok(html.indexOf(scripts[0])<html.indexOf(scripts[1]));
   assert.ok(html.indexOf(scripts[1])<html.indexOf(scripts[2]));

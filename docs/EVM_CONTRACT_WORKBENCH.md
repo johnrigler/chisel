@@ -7,7 +7,7 @@ depend on FileProxy, Etherscan, or the Portal's caches.
 
 ## Model
 
-The registry in `chisel.evm.contracts.js` distinguishes:
+The registry in `js/chisel.evm.contracts.js` distinguishes:
 
 - **Interface:** An ABI, which multiple implementations may expose.
 - **Implementation:** Solidity source and/or creation/runtime bytecode, if
@@ -36,7 +36,7 @@ M64 now uses the same source/interface/implementation separation as Chisel. It i
 - `contracts/M64Dictionary.sol`: unchanged, canonical permissionless vocabulary and generic Packet log carrier, previously at `tools/m64Artifact/contracts/`.
 - `contracts/compiled/M64Dictionary.abi.json`: hand-auditable ABI.
 - `contracts/compiled/M64Dictionary.json`: captured 4,002-byte creation bytecode and full ABI, retaining compiler/build provenance. Creation SHA-256: `f55001c8e085674028643483943f42363d913d172b328f7d10dc175d3419e051`.
-- `chisel.evm.contracts.js`: `m64.dictionary.v1` interface and implementation records, **no deployment record**.
+- `js/chisel.evm.contracts.js`: `m64.dictionary.v1` interface and implementation records, **no deployment record**.
 
 `evm.html` now links to the canonical files, the existing EVM Contract Factory and the M64-specific deploy/dictionary consoles. Both deployment paths load the same canonical compiled artifact. Optional Hardhat and M64 codec tools remain under `tools/m64Artifact/`; its npm scripts stage a byte-for-byte, git-ignored copy of the shared contract for Hardhat 3 (which rejects sources outside the project root). CI checks captured creation/runtime bytecode consistency against pinned standalone solc and Hardhat builds.
 
@@ -238,9 +238,9 @@ The Etherscan API key is never used for signing.
 ```sh
 node --test tests/evm-write.test.mjs tests/evm-write-ui.test.mjs tests/evm-chisel-write.test.mjs
 node --test tests/*.test.mjs
-node --check chisel.evm.contracts.js
-node --check chisel.evm.write.js
-node --check chisel.evm.write.ui.js
+node --check js/chisel.evm.contracts.js
+node --check js/chisel.evm.write.js
+node --check js/chisel.evm.write.ui.js
 node tests/check-inline-scripts.mjs evm.html
 ```
 
@@ -375,7 +375,7 @@ The deployer provided the contract address
 [`0x683cfA103FE5DbD0a47402d78Fbf818D4160B1d3`](https://polygonscan.com/address/0x683cfA103FE5DbD0a47402d78Fbf818D4160B1d3)
 for Polygon mainnet (chain ID 137). Both the address and the transaction are
 now recorded in [`contracts/deployed.txt`](../contracts/deployed.txt) and
-the shared `chisel.evm.contracts.js` registry (`chisel.polygon.137`).
+the shared `js/chisel.evm.contracts.js` registry (`chisel.polygon.137`).
 This address is user-provided; independent receipt/bytecode verification has
 not been completed by the assistant.
 

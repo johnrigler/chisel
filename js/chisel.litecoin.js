@@ -212,10 +212,10 @@
   script.async = false;
   try {
     script.src = current && current.src
-      ? new URL("chisel.litecoin.receipt.js?2.7.16", current.src).toString()
-      : "chisel.litecoin.receipt.js?2.7.16";
+      ? new URL("js/chisel.litecoin.receipt.js?2.7.16", current.src).toString()
+      : "js/chisel.litecoin.receipt.js?2.7.16";
   } catch (error) {
-    script.src = "chisel.litecoin.receipt.js?2.7.16";
+    script.src = "js/chisel.litecoin.receipt.js?2.7.16";
   }
   document.head.appendChild(script);
 })();

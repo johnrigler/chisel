@@ -5,11 +5,11 @@ ownership without changing the row schema, cache format, loading order or UI.
 
 ## Boundary
 
-`chisel.portal.store.js` owns transaction identity, row insertion/deduplication,
+`js/chisel.portal.store.js` owns transaction identity, row insertion/deduplication,
 summary merging and bounded recent display snapshots. It has no DOM, network,
 timer or direct browser-storage calls.
 
-`chisel.portal.js` supplies timestamp extraction, media URL normalization and
+`js/chisel.portal.js` supplies timestamp extraction, media URL normalization and
 storage callbacks. It continues to own rendering, filtering, sorting, expansion,
 request scheduling, reset generations and the 200 ms snapshot timer. The caller
 passes already prioritized rows to `snapshotRecent`; the store does not decide
@@ -27,7 +27,7 @@ state and retains publication rows using its existing path.
 | --- | --- |
 | `raw` | Transaction returned by a provider or reconstructed from submitted bytes. |
 | `summary` | Decoded/display data, including text, media, dates and amounts. |
-| `publication` | Receipt tracked by `chisel.portal.publication.js`; its live byte check controls pending/seen state. |
+| `publication` | Receipt tracked by `js/chisel.portal.publication.js`; its live byte check controls pending/seen state. |
 | `discoverySource`, index/path fields | Where the row was discovered or can be loaded. |
 
 Local annotations remain in the Portal's separate annotation map. Incoming sparse

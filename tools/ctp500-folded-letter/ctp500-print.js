@@ -1,6 +1,6 @@
 /* Reusable browser-only CTP500 image printing. No backend or native app. */
-import { ctp500Encode } from './ctp500.js?v=20261020-receipt3';
-import { ctp500ConnectBLE } from './ctp500-ble.js?v=20261020-receipt3';
+import { ctp500Encode } from './js/ctp500.js?v=20261020-receipt3';
+import { ctp500ConnectBLE } from './js/ctp500-ble.js?v=20261020-receipt3';
 
 export const CTP500_PRINT_VERSION = '20261020-receipt3';
 

@@ -2,7 +2,7 @@ import assert from 'node:assert/strict';
 import {readFile} from 'node:fs/promises';
 import test from 'node:test';
 import vm from 'node:vm';
-const js = await readFile(new URL('../chisel.share-driver.js', import.meta.url), 'utf8');
+const js = await readFile(new URL('../js/chisel.share-driver.js', import.meta.url), 'utf8');
 const context = {URL, URLSearchParams, TextEncoder};
 vm.createContext(context); vm.runInContext(js, context);
 const share = context.CHISEL_SHARE_DRIVER;

@@ -4,7 +4,7 @@ import test from "node:test";
 import vm from "node:vm";
 
 const code = await Promise.all([
-  "chisel.evm.contracts.js", "chisel.evm.chisel.js", "chisel.evm.write.js", "chisel.evm.share.js", "chisel.evm.write.ui.js"
+  "js/chisel.evm.contracts.js", "js/chisel.evm.chisel.js", "js/chisel.evm.write.js", "js/chisel.evm.share.js", "js/chisel.evm.write.ui.js"
 ].map(name => readFile(new URL("../" + name, import.meta.url), "utf8")));
 const ZERO = "0x" + "0".repeat(40);
 const ACCOUNT = "0x" + "12".repeat(20);
