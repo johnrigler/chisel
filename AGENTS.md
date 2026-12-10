@@ -121,3 +121,14 @@ The central failure to avoid: **reverting to standard JSON/application abstracti
 - Use tools/workflow_actions.py to audit or update local related
   checkouts. Review differences before committing. No live upstream
   dependency is required to run a previously distributed policy.
+
+## Local-first testing and builds
+
+- Keep required tests and contract builds runnable through root-level
+  `test.sh` and `build.sh`. GitHub Actions invokes those scripts, rather
+  than defining an independent required build process.
+- Standalone Solidity compilation is the required path. Do not make Hardhat
+  a required runtime, development, or release dependency. Retain optional
+  execution/comparison tests as documented in TESTS.md.
+- Do not weaken or skip existing security and regression gates to obtain a
+  green check. Distinguish test infrastructure failures from product bugs.

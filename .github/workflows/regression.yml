@@ -21,74 +21,15 @@ jobs:
           package-manager-cache: false
 
       - name: Run protocol and crypto-boundary tests
-        run: node --test tests/*.test.mjs
+        run: bash test.sh core
 
       - name: Check browser JavaScript syntax
-        run: |
-          node tests/check-vendor.mjs
-          node tools/build-driver.mjs --check
-          node --check chisel.sign.js
-          node --check chisel.identity.js
-          node --check chisel.sign.backend.js
-          node --check chisel.safety.js
-          node --check chisel.ravencoin.js
-          node --check chisel.digibyte.js
-          node --check chisel.js
-          node --check chisel.litecoin.js
-          node --check chisel.networks.js
-          node --check chisel.networks.ui.js
-          node --check chisel.secp256k1.js
-          node --check chisel.secp256k1.noble.js
-          node --check tools/m64Artifact/m64.js
-          node --check tools/m64Artifact/m64.artifact.js
-          node --check tools/m64Artifact/m64.javascript.js
-          node --check tools/m64Artifact/m64.dictionary.js
-          node --check tools/m64Artifact/m64.dictionary.evm.js
-          node --check tools/m64Artifact/m64.v3.js
-          node --check chisel.portal.cache.js
-          node --check chisel.portal.static-data.js
-          node --check chisel.portal.discovery.js
-          node --check chisel.portal.coverage.js
-          node --check chisel.portal.payload.js
-          node --check chisel.portal.notes.js
-          node --check chisel.portal.note-function.js
-          node --check tools/noteRunner/runner.js
-          node --check chisel.portal.record.js
-          node --check chisel.activity-monitor.js
-          node --check chisel.portal.store.js
-          node --check chisel.portal.view.js
-          node --check chisel.interactions.js
-          node --check chisel.interactions.ui.js
-          node --check chisel.portal.queue.js
-          node --check chisel.thunderwords.js
-          node --check chisel.portal.js
-          node --check chisel.evm.contracts.js
-          node --check chisel.evm.write.js
-          node --check chisel.evm.write.ui.js
-          node --check tools/evmFactory/factory.js
-          node --check tools/evmFactory/app.js
-          node --check chisel.evm.chisel.js
-          node --check chisel.record-preview.js
-          node --check chisel.portal.publication.js
-          node --check tools/recast/core.js
-          node --check tools/recast/transcript.js
-          node --check tools/recast/timing.js
-          node --check tools/recast/storage.js
-          node --check tools/recast/recast.js
-          node --check tools/recast/render-source.js
-          node --check app.js
-          node --check chisel.stickers.js
-          node --input-type=module --check < ctp500.js
-          node --input-type=module --check < ctp500-ble.js
-          node --input-type=module --check < ctp500-print.js
-          node --input-type=module --check < tools/keyPrint/key-print.js
-          node tests/check-inline-scripts.mjs tools/recorder/index.html tools/qrField/index.html records.html
-          node tests/check-inline-scripts.mjs index.html evm.html qrScan.html tools/m64Artifact/deploy-dictionary-polygon.html tools/m64Artifact/dictionary-polygon.html tools/m64Artifact/packet-polygon.html
+        if: always()
+        run: bash test.sh syntax
 
       - name: Check fileProxy Python syntax
-        run: |
-          python3 -m py_compile tools/fileProxy/proxy.py tools/fileProxy/proxys.py tools/recast/render.py
-          python3 -m unittest discover -s tests -p 'test_recast_audio.py' -v
+        if: always()
+        run: bash test.sh python
 
   recast:
     runs-on: ubuntu-latest
@@ -100,16 +41,9 @@ jobs:
         with:
           node-version: '24'
           package-manager-cache: false
-      - name: Test Recast transcript parsing and provenance
-        run: node --test tests/recast-*.test.mjs
-      - name: Validate Recast scripts and renderer
-        run: |
-          node --check tools/recast/transcript.js
-          node --check tools/recast/core.js
-          node --check tools/recast/recast.js
-          node --check tools/recast/render-source.js
-          python3 -m py_compile tools/recast/render.py
-          python3 -m unittest discover -s tests -p 'test_recast_audio.py' -v
+      - name: Test Recast transcript parsing, provenance and renderer
+        run: bash test.sh recast
+
 
   secp256k1-migration:
     runs-on: ubuntu-latest
@@ -130,66 +64,34 @@ jobs:
         run: npm ci --ignore-scripts --no-audit --no-fund
 
       - name: Compare Noble with Chisel vendored elliptic
-        run: npm test
+        working-directory: .
+        run: bash test.sh parity
 
-  hardhat:
+  standalone-solc:
     runs-on: ubuntu-latest
-    defaults:
-      run:
-        working-directory: tools/m64Artifact
     steps:
       - name: Check out repository
         uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6
-
-      - name: Set up Node for Hardhat 3
+      - name: Set up Node for standalone solc-js
         uses: actions/setup-node@249970729cb0ef3589644e2896645e5dc5ba9c38 # v6
         with:
-          node-version: '22.13.0'
+          node-version: '24'
           package-manager-cache: false
-
-      - name: Install Hardhat workspace
-        run: npm install --no-audit --no-fund
-
-      - name: Compile with Hardhat
-        run: npm run compile
-
-      - name: Compile with standalone solc Standard JSON
-        run: npm run compile:standalone
-
-      - name: Compile reusable Chisel artifact with pinned standalone solc
-        run: SOLC=./node_modules/.bin/solcjs python3 ../../contracts/build-chisel.py
-
+      - name: Install pinned standalone compiler only
+        run: npm install --prefix "$RUNNER_TEMP/chisel-solc" --ignore-scripts --no-audit --no-fund --no-package-lock solc@0.8.30
+      - name: Compile and verify Chisel artifact
+        run: SOLC="$RUNNER_TEMP/chisel-solc/node_modules/.bin/solcjs" bash build.sh
       - name: Upload compiled Chisel ABI and creation bytecode
         uses: actions/upload-artifact@b7c566a772e6b6bfb58ed0dc250532a479d7789f # v6
         with:
           name: chisel-evm-deployment-artifact
           path: contracts/compiled/Chisel.json
 
-      - name: Run Hardhat contract tests
-        run: npm test
-
-      - name: Run presentation demo
-        run: npm run demo
-
-      - name: Upload compiler and dependency artifacts
-        if: always()
-        uses: actions/upload-artifact@b7c566a772e6b6bfb58ed0dc250532a479d7789f # v6
-        with:
-          name: m64-dictionary-hardhat
-          path: |
-            tools/m64Artifact/artifacts/**/M64Dictionary.json
-            tools/m64Artifact/.standalone-artifacts/M64Dictionary.json
-            tools/m64Artifact/package-lock.json
-
-      - name: Verify exact deployment bytecode across compiler paths
-        run: |
-          node scripts/verify-bytecode.mjs
-
   publish-chisel:
     # The write token is available only after trusted main-branch CI succeeds.
     # PR code never runs in a job with repository write permissions.
     if: github.event_name == 'push' && github.ref == 'refs/heads/main'
-    needs: [regression, hardhat, secp256k1-migration]
+    needs: [regression, standalone-solc, secp256k1-migration]
     runs-on: ubuntu-latest
     permissions:
       contents: write
@@ -204,18 +106,7 @@ jobs:
           path: contracts/compiled
 
       - name: Verify artifact hashes before publishing
-        run: |
-          python3 - <<'PY'
-          import hashlib, json
-          from pathlib import Path
-          source = Path("contracts/Chisel.sol").read_bytes()
-          artifact = json.loads(Path("contracts/compiled/Chisel.json").read_text())
-          assert artifact["sourceSha256"] == hashlib.sha256(source).hexdigest()
-          assert artifact["bytecodeSha256"] == hashlib.sha256(bytes.fromhex(artifact["bytecode"][2:])).hexdigest()
-          assert artifact["contractName"] == "Chisel"
-          assert isinstance(artifact["abi"], list) and artifact["abi"]
-          print("Verified compiled Chisel artifact matches source and creation hash")
-          PY
+        run: bash build.sh verify
 
       - name: Commit compiled Chisel artifact to main if changed
         run: |
