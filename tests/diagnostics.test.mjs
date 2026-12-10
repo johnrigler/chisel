@@ -6,6 +6,11 @@ import vm from "node:vm";
 const sources = await Promise.all(["chisel.js", "chisel.portal.static-data.js", "chisel.portal.payload.js", "chisel.portal.queue.js", "chisel.portal.view.js", "chisel.portal.store.js", "chisel.portal.notes.js", "chisel.portal.note-function.js", "chisel.portal.record.js", "chisel.portal.js", "chisel.debug.js"]
   .map(async file => [file, await readFile(new URL("../" + file, import.meta.url), "utf8")]));
 const index = await readFile(new URL("../index.html", import.meta.url), "utf8");
+const repoRoot = new URL("../", import.meta.url);
+const diagnosticAsset = new URL("../chisel.portal.store.js", import.meta.url);
+const diagnosticPath = "/" + diagnosticAsset.pathname.slice(repoRoot.pathname.length);
+const diagnosticName = diagnosticPath.split("/").pop();
+const diagnosticUrl = "https://chisel.example" + diagnosticPath + "?rev=example";
 const headerErrorStart = index.indexOf('    window.addEventListener("error", function (e) {');
 const headerErrorEnd = index.indexOf('    window.addEventListener("unhandledrejection"', headerErrorStart);
 assert.ok(headerErrorStart >= 0 && headerErrorEnd > headerErrorStart);
@@ -64,11 +69,11 @@ test("failed pictures retain their actual resource URL without reporting a JavaS
 
 test("a script resource failure names the asset and remains an error", () => {
   const f=fixture();
-  f.dispatchError({target:{tagName:"SCRIPT",src:"https://chisel.example/chisel.portal.store.js?rev=example"}});
+  f.dispatchError({target:{tagName:"SCRIPT",src:diagnosticUrl}});
   const event=f.debug.snapshot().events.at(-1);
   assert.equal(event.type,"javascript.load"); assert.equal(event.level,"error");
-  assert.equal(event.resourceTag,"SCRIPT"); assert.equal(event.endpoint.path,"/chisel.portal.store.js");
-  assert.deepEqual(f.activity[0],{source:"JavaScript",message:"chisel.portal.store.js failed to load",level:"error"});
+  assert.equal(event.resourceTag,"SCRIPT"); assert.equal(event.endpoint.path,diagnosticPath);
+  assert.deepEqual(f.activity[0],{source:"JavaScript",message:diagnosticName + " failed to load",level:"error"});
 });
 
 test("stylesheets remain errors while optional icons and media remain resource warnings", () => {
@@ -86,12 +91,12 @@ test("stylesheets remain errors while optional icons and media remain resource w
 
 test("real runtime errors retain their source, location and stack", () => {
   const f=fixture(), error=new TypeError("Synthetic record merge failure");
-  f.dispatchError({message:error.message,error,filename:"https://chisel.example/chisel.portal.store.js?rev=example",lineno:55,colno:8});
+  f.dispatchError({message:error.message,error,filename:diagnosticUrl,lineno:55,colno:8});
   const data=f.debug.snapshot(), event=data.events.at(-2);
   assert.equal(event.type,"javascript.error"); assert.equal(event.level,"error"); assert.equal(event.error.name,"TypeError");
-  assert.match(event.error.stack,/diagnostics.test.mjs/); assert.equal(event.endpoint.path,"/chisel.portal.store.js");
-  assert.equal(data.events.at(-1).detail,"chisel.portal.store.js:55:8");
-  assert.match(f.activity[0].message,/chisel\.portal\.store\.js:55:8 Synthetic record merge failure/);
+  assert.match(event.error.stack,/diagnostics.test.mjs/); assert.equal(event.endpoint.path,diagnosticPath);
+  assert.equal(data.events.at(-1).detail,diagnosticName + ":55:8");
+  assert.ok(f.activity[0].message.includes(diagnosticName + ":55:8 Synthetic record merge failure"));
   assert.equal(f.activity[0].level,"error");
 });
 
