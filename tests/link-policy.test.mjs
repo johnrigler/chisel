@@ -35,7 +35,7 @@ test('portal anchor writes use checked links or a locally generated download Blo
     'link.href = objectUrl; link.download = filename;',
     'a.href = objectUrl;',
     'const link=document.createElement("a");link.href=url;link.download="bsv-"+row.txid+"-"+file.output+"-encrypted.json";',
-    'const link=document.createElement("a");link.href=url;link.download=(full.name||("bsv-"+row.txid+"-"+file.output+(/ogg/.test(full.mime)?".ogg":/^text\\//.test(full.mime)?".txt":".bin"))).replace(/[^a-zA-Z0-9._-]/g,"_");',
+    'const link=document.createElement("a");link.href=url;link.download=(full.name||("bsv-"+row.txid+"-"+full.output+(/ogg/.test(full.mime)?".ogg":/^text\\//.test(full.mime)?".txt":".bin"))).replace(/[^a-zA-Z0-9._-]/g,"_");',
     'link.href = url;'
   ]);
   for (const line of assignments.filter(line => /href\s*=\s*(?:objectUrl|url)\b/.test(line))) {
