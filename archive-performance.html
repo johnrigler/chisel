@@ -47,7 +47,7 @@ async function read(path){
   const parseStart=performance.now(), doc=JSON.parse(text), parseMs=performance.now()-parseStart;
   const bytes=new TextEncoder().encode(text).byteLength;
   const entry=performance.getEntriesByName(url,"resource").slice(-1)[0];
-  return {doc,bytes,readMs,parseMs,wire:entry&&entry.transferSize>0?entry.transferSize:null};
+  return {doc,bytes,readMs,parseMs,text,wire:entry&&entry.transferSize>0?entry.transferSize:null};
 }
 function describe(name,r){
   const rows=Array.isArray(r.doc)?r.doc:r.doc.transactions;
@@ -68,7 +68,7 @@ el("manifest").onclick=()=>task(async()=>{
   manifest=r.doc;line(describe("Weekly manifest",r));line("Snapshot: "+format(manifest.records)+" records; full index at generation "+format(manifest.sourceBytes)+" bytes.");
   for(const [i,p] of manifest.pages.entries()){const o=document.createElement("option");o.value=String(i);o.textContent=p.week+" · "+p.coin+" · page "+p.page+" · "+p.records+" rows";pages.append(o);}
 });
-el("full").onclick=()=>task(async()=>{full=await read("index/portal.index.json");line(describe("Full annual index",full));if(manifest&&crypto.subtle){const raw=await fetch(new URL("index/portal.index.json",base()),{cache:"no-store",credentials:"omit",signal:AbortSignal.timeout(30000)});if(raw.ok){const digest=await crypto.subtle.digest("SHA-256",await raw.arrayBuffer());const hash=Array.from(new Uint8Array(digest),b=>b.toString(16).padStart(2,"0")).join("");line(hash===manifest.sourceSha256?"Weekly snapshot matches checked source.":"Weekly snapshot differs from checked source; regenerate after pulling new records.");}}});
+el("full").onclick=()=>task(async()=>{full=await read("index/portal.index.json");line(describe("Full annual index",full));if(manifest&&crypto.subtle){const digest=await crypto.subtle.digest("SHA-256",new TextEncoder().encode(full.text));const hash=Array.from(new Uint8Array(digest),b=>b.toString(16).padStart(2,"0")).join("");line(hash===manifest.sourceSha256?"Weekly snapshot matches checked source.":"Weekly snapshot differs from checked source; regenerate after pulling new records.");}});
 el("shard").onclick=()=>task(async()=>{const p=manifest.pages[Number(pages.value)];shard=await read(p.path);if(shard.bytes!==p.bytes||shard.doc.transactions?.length!==p.records)throw Error("Shard size or count differs from manifest");line(describe(p.week+" "+p.coin+" page "+p.page,shard));if(full)line("Selected page uses "+(100*shard.bytes/full.bytes).toFixed(2)+"% of the measured full index's decoded bytes.");});
 el("clear").onclick=()=>{el("report").textContent="";full=shard=null;el("status").textContent="";};
 controls();
