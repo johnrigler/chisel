@@ -39,6 +39,19 @@ def tracked(root):
     return [x for x in git(root, "ls-files", "-z", binary=True).decode().split("\0") if x]
 
 
+def checkout_blockers(root):
+    # Recording a terminal session in debug/ is allowed, even during tests.
+    # Preserve tracked and untracked logs, but never mix staged changes into
+    # the migration commit. Disabling rename detection exposes cross-folder moves.
+    staged = git(root, "diff", "--cached", "--name-only", "--no-renames")
+    outside = git(root, "status", "--porcelain", "--untracked-files=all",
+                  "--no-renames", "--", ".", ":(exclude)debug/**")
+    return "\n".join(part for part in (
+        "Staged changes:\n" + staged if staged else "",
+        outside,
+    ) if part)
+
+
 def selected(path):
     p = PurePosixPath(path)
     if path == SELF or path in LEGACY or p.parts[0] in SKIP:
@@ -250,8 +263,9 @@ def main():
         return
     if git(ROOT, "branch", "--show-current") != "js-layout":
         ap.error("Use the temporary js-layout branch; main must remain unchanged")
-    if git(ROOT, "status", "--porcelain", "--untracked-files=all"):
-        ap.error("Use a clean checkout; no local work will be overwritten")
+    blockers = checkout_blockers(ROOT)
+    if blockers:
+        ap.error("Local changes outside unstaged debug logs; no work will be overwritten:\n" + blockers)
     node_version = subprocess.check_output(["node", "--version"], text=True).strip()
     if int(node_version.lstrip("v").split(".")[0]) < 24:
         ap.error("Node.js 24 or newer required to match CI; found " + node_version)
@@ -281,8 +295,9 @@ def main():
             run(candidate, "git", "diff", "--cached", "--stat")
             patch = git(candidate, "diff", "--cached", "--binary", "HEAD", binary=True)
             if args.apply:
-                if git(ROOT, "rev-parse", "HEAD") != head or git(ROOT, "status", "--porcelain", "--untracked-files=all"):
-                    raise RuntimeError("Original checkout changed during validation")
+                blockers = checkout_blockers(ROOT)
+                if git(ROOT, "rev-parse", "HEAD") != head or blockers:
+                    raise RuntimeError("Original checkout changed during validation:\n" + blockers)
                 subprocess.run(["git", "apply", "--index", "--check", "-"], cwd=ROOT, input=patch, check=True)
                 subprocess.run(["git", "apply", "--index", "-"], cwd=ROOT, input=patch, check=True)
                 print("Candidate staged. Review, commit and push manually.")
