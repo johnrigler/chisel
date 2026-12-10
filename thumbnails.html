@@ -4,7 +4,7 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1">
 <title data-chisel-release-title="Image gallery">Chisel Image gallery</title>
-<script src="chisel.version.js?rev=20261210-metaid-reader-v2993"></script>
+<script src="chisel.version.js?rev=20261210-mvc-discovery-v2994"></script>
 <style>
 :root{color-scheme:light dark;font-family:system-ui,sans-serif}
 body{margin:1rem auto;max-width:1100px;padding:0 1rem}
@@ -17,8 +17,8 @@ button,select{font:inherit;padding:.35rem}
 </style>
 </head>
 <body>
-<header><h1>BSV image gallery</h1><a href="index.html">Transaction stream</a></header>
-<nav><label>Year <select id="year"></select></label><button id="refresh">Refresh</button></nav>
+<header><h1>Ledger image gallery</h1><a href="index.html">Transaction stream</a></header>
+<nav><label>Ledger <select id="coin"><option value="all">All</option><option value="mvc">MVC / SPACE</option><option value="bsv">BSV</option></select></label><label>Year <select id="year"></select></label><button id="refresh">Refresh</button></nav>
 <p id="status" role="status">Loading thumbnail inventories…</p>
 <nav><button id="prev">Previous</button><span id="page"></span><button id="next">Next</button></nav>
 <div id="gallery"></div>
@@ -43,25 +43,45 @@ function render(){
   for(const row of rows.slice(page*pageSize,(page+1)*pageSize)){
     const link=document.createElement("a"), img=document.createElement("img"), label=document.createElement("small");
     const target=new URL("index.html",location.href);
-    target.searchParams.set("mode","portal");target.searchParams.set("coin","bsv");target.searchParams.set("txid",row.id);
+    target.searchParams.set("mode","portal");target.searchParams.set("coin",row.coin);target.searchParams.set("txid",row.id);
     if(row.rawUrl)target.searchParams.set("data",row.rawUrl);
-    link.href=target.href;img.src=row.urls[0];img.loading="lazy";img.alt="BSV preview "+row.id.slice(0,12);
+    link.href=target.href;img.src=row.urls[0];img.loading="lazy";img.alt=row.coin.toUpperCase()+" preview "+row.id.slice(0,12);
     let fallback=1;img.onerror=()=>{if(fallback<row.urls.length)img.src=row.urls[fallback++];};
-    label.textContent=row.id;link.append(img,label);$("gallery").append(link);
+    label.textContent=row.coin.toUpperCase()+" · "+row.id;link.append(img,label);$("gallery").append(link);
   }
   $("page").textContent=count?"Page "+(page+1)+" of "+count:"No pages";
   $("prev").disabled=page===0;$("next").disabled=page+1>=count;
 }
+async function readMvc(manifest){
+  try {
+    const base=new URL(manifest,location.href);
+    const readJson=async url=>{const r=await fetch(url,{credentials:"omit",cache:"no-cache",signal:AbortSignal.timeout(15000)});if(!r.ok)throw Error("HTTP "+r.status);return r.json();};
+    const safe=path=>typeof path==="string"&&!path.includes("..")&&!/[\\?#%:]/.test(path);
+    const meta=await readJson(base);
+    if(!safe(meta.defaultIndex))throw Error("Invalid archive index");
+    const index=await readJson(new URL(meta.defaultIndex,base));
+    const records=Array.isArray(index)?index:index.transactions;
+    if(!Array.isArray(records))throw Error("Invalid archive catalog");
+    return records.flatMap(row=>{
+      const s=row.summary||{}, id=String(row.txid||"");
+      if(!/^[0-9a-f]{64}$/.test(id)||String(row.coin||s.coin).toLowerCase()!=="mvc"||
+         !safe(s.imageAssetPath)||!s.imageAssetPath.startsWith("assets/mvc/")||
+         !/\.(?:jpg|jpeg|png|gif|webp|avif|bmp)$/i.test(s.imageAssetPath))return [];
+      const rawUrl=safe(row.rawPath)&&row.rawPath.startsWith("transactions/mvc/")&&/\.json$/i.test(row.rawPath)?new URL(row.rawPath,base).href:"";
+      return [{id,coin:"mvc",urls:[new URL(s.imageAssetPath,base).href],rawUrl}];
+    });
+  }catch(_){return null;}
+}
 async function load(){
-  const token=++generation, year=$("year").value, manifest=config.archiveManifests[year];
+  const token=++generation, year=$("year").value, manifest=config.archiveManifests[year], coin=$("coin").value;
   $("status").textContent="Loading "+year+"…";
   const staticUrl=new URL("thumbnails/bsv/index.json",new URL(manifest,location.href)).href;
   const base=String(config.fileProxyUrl||"").replace(/\/$/,"");
-  const [published,live]=await Promise.all([read(staticUrl,year),base?read(base+"/v1/bsv-thumbnails?year="+year,year):null]);
+  const [published,live,mvc]=await Promise.all([coin!=="mvc"?read(staticUrl,year):null,coin!=="mvc"&&base?read(base+"/v1/bsv-thumbnails?year="+year,year):null,coin!=="bsv"?readMvc(manifest):null]);
   if(token!==generation)return;
   const map=new Map();
   function add(id,url,path){
-    if(!map.has(id))map.set(id,{id,urls:[],rawUrl:""});
+    if(!map.has(id))map.set(id,{id,coin:"bsv",urls:[],rawUrl:""});
     const row=map.get(id);
     row.urls.push(url);
     if(!row.rawUrl && typeof path==="string" && path.startsWith("transactions/bsv/") &&
@@ -71,18 +91,18 @@ async function load(){
   }
   if(published)published.ids.forEach(id=>add(id,new URL(id.slice(0,2)+"/"+id+".png",staticUrl).href,published.paths[id]));
   if(live)live.ids.forEach(id=>add(id,base+"/v1/bsv-thumbnail?year="+year+"&txid="+id,live.paths[id]));
-  rows=Array.from(map.values()).sort((a,b)=>a.id.localeCompare(b.id));page=0;
-  $("status").textContent=rows.length+" previews · "+(published===null?"static inventory unavailable":"static "+published.ids.length)+" · "+(live===null?"FileProxy unavailable":"FileProxy "+live.ids.length);
+  rows=Array.from(map.values()).concat(mvc||[]).sort((a,b)=>a.coin.localeCompare(b.coin)||a.id.localeCompare(b.id));page=0;
+  $("status").textContent=rows.length+" previews · "+(coin==="mvc"?"": "BSV "+map.size+" · ")+(coin==="bsv"?"":mvc===null?"MVC catalog unavailable":"MVC "+mvc.length);
   render();
 }
 $("prev").onclick=()=>{page--;render();};$("next").onclick=()=>{page++;render();};
-$("year").onchange=load;$("refresh").onclick=load;
+$("year").onchange=load;$("coin").onchange=load;$("refresh").onclick=load;
 fetch("chisel.portal.config.json",{cache:"no-cache"}).then(r=>{if(!r.ok)throw Error("Configuration unavailable");return r.json();}).then(doc=>{
   config=doc;const years=Object.keys(doc.archiveManifests||{}).filter(y=>/^\d{4}$/.test(y)).sort();
   for(const year of years){const opt=document.createElement("option");opt.value=year;opt.textContent=year;$("year").append(opt);}
   if(!years.length)throw Error("No configured annual archives");
   const requested=new URLSearchParams(location.search).get("year");
-  $("year").value=years.includes(requested)?requested:years.includes("2019")?"2019":years[0];return load();
+  $("year").value=years.includes(requested)?requested:years.includes("2026")?"2026":years[years.length-1];return load();
 }).catch(error=>{$("status").textContent=error.message;});
 })();
 </script>

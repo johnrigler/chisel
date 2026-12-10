@@ -72,6 +72,7 @@
     portalFilterLitecoin: true,
     portalFilterBitcoin: true,
     portalFilterBsv: true,
+    portalFilterMvc: true,
     portalFilterDogecoin: true,
     portalFilterEcash: true,
     portalFilterEvmGomez: true,
@@ -3753,7 +3754,7 @@
     // configured feed so an available general mirror never hides BSV history.
     const discovery = normalizePathList(configValue("staticDiscoveryManifestPaths", null), []);
     for (const manifest of discovery) {
-      try { reports.push(await loadStaticManifest(manifest, {label: "BSV public history", badge: "scan", silent: true, refresh: !!(opts && opts.refresh)})); }
+      try { reports.push(await loadStaticManifest(manifest, {label: manifest.includes("chisel_2026/") ? "Chisel 2026 archive" : "BSV public history", badge: "scan", silent: true, refresh: !!(opts && opts.refresh)})); }
       catch (error) { reports.push({source: manifest, error: error.message || String(error)}); }
     }
     reports.push.apply(reports, http.reports);
@@ -4189,7 +4190,7 @@
   }
 
   const PORTAL_FILTER_IDS = [
-    "digibyte", "ravencoin", "litecoin", "bitcoin", "bsv", "dogecoin", "ecash", "evmGomez", "evmJethro", "evmChisel", "evmPolygonThunderword", "other"
+    "digibyte", "ravencoin", "litecoin", "bitcoin", "bsv", "mvc", "dogecoin", "ecash", "evmGomez", "evmJethro", "evmChisel", "evmPolygonThunderword", "other"
   ];
 
   function portalFilterConfigKey(id) {
@@ -10628,6 +10629,8 @@ function getPortalFirstCharacter() {
     if (focusJethro) focusJethro.onclick = function () { focusPortalSources(["evmJethro"]); };
     const focusBsv = $("#portalFocusBsvButton");
     if (focusBsv) focusBsv.onclick = function () { focusPortalSources(["bsv"]); };
+    const focusMvc = $("#portalFocusMvcButton");
+    if (focusMvc) focusMvc.onclick = function () { focusPortalSources(["mvc"]); };
     const showAll = $("#portalShowAllSourcesButton");
     if (showAll) showAll.onclick = function () { focusPortalSources(PORTAL_FILTER_IDS.slice()); };
 
