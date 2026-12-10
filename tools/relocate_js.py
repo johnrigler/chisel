@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 """Stage a root-JavaScript relocation only after local regression checks.
 
-No pushes. No branches. A detached temporary worktree protects the real
+No pushes. Run on js-layout only. A detached temporary worktree protects the real
 checkout until the candidate passes. Run from any directory.
 """
 import argparse
@@ -208,7 +208,7 @@ test('root JavaScript modules stay under js; service worker retains root scope',
 
 def main():
     ap = argparse.ArgumentParser(description=__doc__)
-    ap.add_argument("--apply", action="store_true", help="Stage candidate in current main only after checks pass")
+    ap.add_argument("--apply", action="store_true", help="Stage candidate in js-layout only after checks pass")
     ap.add_argument("--plan", action="store_true", help="List candidate moves without changing files or running tests")
     args = ap.parse_args()
     if args.plan:
@@ -218,8 +218,8 @@ def main():
         print("Root exception:", ", ".join(sorted(KEEP)))
         print("Total moves:", len(names))
         return
-    if git(ROOT, "branch", "--show-current") != "main":
-        ap.error("Use main")
+    if git(ROOT, "branch", "--show-current") != "js-layout":
+        ap.error("Use the temporary js-layout branch; main must remain unchanged")
     if git(ROOT, "status", "--porcelain", "--untracked-files=all"):
         ap.error("Use a clean checkout; no local work will be overwritten")
     head = git(ROOT, "rev-parse", "HEAD")
