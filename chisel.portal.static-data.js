@@ -203,6 +203,34 @@
     return paths;
   }
 
+  // The weekly catalog is an optional immutable snapshot. Never confuse its
+  // record count with the live archive, and never follow arbitrary page URLs.
+  function weeklyCatalogPages(manifest, year) {
+    if (!manifest || manifest.schema !== "chisel-weekly-index-v1" ||
+        String(manifest.year) !== String(year) || !Array.isArray(manifest.pages) ||
+        !Number.isSafeInteger(manifest.records) || manifest.records < 0)
+      throw new Error("Invalid weekly catalog manifest");
+    const seen = new Set();
+    const pages = manifest.pages.map(page => {
+      if (!page || typeof page.week !== "string" || !/^\d{4}-W(?:0[1-9]|[1-4]\d|5[0-3])$/.test(page.week) ||
+          typeof page.coin !== "string" || !/^[a-z0-9_-]+$/.test(page.coin) ||
+          !Number.isSafeInteger(page.page) || page.page < 1 ||
+          !Number.isSafeInteger(page.records) || page.records < 1 || page.records > 250 ||
+          !Number.isSafeInteger(page.bytes) || page.bytes < 1 ||
+          typeof page.sha256 !== "string" || !/^[a-f0-9]{64}$/.test(page.sha256) ||
+          page.path !== "index/weekly/" + page.week + "/" + page.coin + "-" +
+            String(page.page).padStart(4, "0") + "-" + page.sha256.slice(0,16) + ".json" ||
+          seen.has(page.path)) throw new Error("Invalid weekly catalog page");
+      seen.add(page.path);
+      return page;
+    });
+    const all = pages.filter(p => p.coin === "all").sort((a,b) => b.week.localeCompare(a.week) || a.page-b.page);
+    if (all.reduce((n,p) => n+p.records,0) !== manifest.records ||
+        (all.length ? all[0].path !== manifest.defaultIndex : manifest.defaultIndex !== "index/weekly/empty.json"))
+      throw new Error("Weekly catalog coverage differs from manifest");
+    return all.concat(pages.filter(p => p.coin !== "all").sort((a,b) => b.week.localeCompare(a.week) || a.coin.localeCompare(b.coin) || a.page-b.page));
+  }
+
   function createTransport(options) {
     const deps = options || {};
     const fetchFn = deps.fetch;
@@ -499,6 +527,7 @@
       fetchJsonNoStore: fetchJsonNoStore,
       fetchTransactionJson: fetchTransactionJson,
       resetPendingReads: function () { readGeneration += 1; pendingReads.clear(); failedReads.clear(); },
+      fetchCatalogJson: fetchCatalogJson,
       loadManifest: loadManifest,
       loadCatalog: loadCatalog,
       fetchStaticRawFromRow: fetchStaticRawFromRow,
@@ -692,6 +721,7 @@
     normalizePathList: normalizePathList,
     rawPathsForRow: rawPathsForRow,
     createNormalizer: createNormalizer,
+    weeklyCatalogPages: weeklyCatalogPages,
     createTransport: createTransport,
     installLiveLedgerRefresh: installLiveLedgerRefresh
   };
