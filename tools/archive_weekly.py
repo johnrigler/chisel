@@ -15,6 +15,8 @@ import tempfile
 from collections import defaultdict
 
 UTC = dt.timezone.utc
+MAX_ROWS = 250
+MAX_BYTES = 256 * 1024
 
 def encode(doc):
     return (json.dumps(doc, ensure_ascii=False, separators=(",", ":")) + "\n").encode("utf-8")
@@ -51,12 +53,35 @@ def prepare(root):
     files = {}
     pages = []
     for (week, coin), records in sorted(groups.items(), reverse=True):
-        payload = encode({"transactions": records})
-        digest = hashlib.sha256(payload).hexdigest()
-        rel = f"index/weekly/{week}/{coin}-{digest[:16]}.json"
-        files[rel] = payload
-        pages.append({"week": week, "coin": coin, "path": rel,
-                      "records": len(records), "bytes": len(payload), "sha256": digest})
+        def order(row):
+            summary = row.get("summary") or {}
+            return (summary.get("blockTime") or row.get("blockTime"),
+                    summary.get("blockHeight") or row.get("blockHeight") or 0,
+                    str(row.get("txid") or ""))
+        records.sort(key=order, reverse=True)
+        batch = []
+        size = len(encode({"transactions": []}))
+        number = 0
+        def flush():
+            nonlocal batch, size, number
+            if not batch:
+                return
+            number += 1
+            payload = encode({"transactions": batch})
+            digest = hashlib.sha256(payload).hexdigest()
+            rel = f"index/weekly/{week}/{coin}-{number:04d}-{digest[:16]}.json"
+            files[rel] = payload
+            pages.append({"week": week, "coin": coin, "page": number, "path": rel,
+                          "records": len(batch), "bytes": len(payload), "sha256": digest})
+            batch = []
+            size = len(encode({"transactions": []}))
+        for row in records:
+            row_size = len(encode(row)) - 1
+            if batch and (len(batch) >= MAX_ROWS or size + row_size + 1 > MAX_BYTES):
+                flush()
+            size += row_size + (1 if batch else 0)
+            batch.append(row)
+        flush()
     if not rows:
         payload = encode({"transactions": []})
         files["index/weekly/empty.json"] = payload
@@ -80,6 +105,7 @@ def write(root, rel, payload):
         tmp = Path(f.name)
         f.write(payload)
     try:
+        tmp.chmod(0o644)
         tmp.replace(dest)
     finally:
         tmp.unlink(missing_ok=True)
@@ -96,7 +122,7 @@ def main():
     source, raw, files, manifest = prepare(root)
     print(f"Source: {manifest['records']:,} records, {len(raw):,} bytes")
     for p in manifest["pages"]:
-        print(f"{p['week']} {p['coin']:12s} {p['records']:7,d} rows {p['bytes']:10,d} bytes")
+        print(f"{p['week']} {p['coin']:12s} page {p['page']:4d} {p['records']:7,d} rows {p['bytes']:10,d} bytes")
     print(f"{len(files)-1} catalog shards; original index preserved.")
     if args.apply:
         changed = 0
