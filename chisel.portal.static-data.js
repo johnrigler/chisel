@@ -293,6 +293,7 @@
         if (cachedValue !== undefined && age >= 0 && age < staleMs && !settings.refresh && failed &&
             now() - failed.at < 30000 && transient(failed.error)) return reuse(true);
         try {
+          const readStarted = now();
           const text = await request(url, {cache: "no-cache"}, async function (response) {
             if (!response.ok) {
               const error = new Error(url + " failed with HTTP " + response.status + ".");
@@ -300,8 +301,15 @@
             }
             return response.text ? response.text() : JSON.stringify(await response.json());
           }, settings.timeoutMs || deps.timeoutMs || 8000);
+          const readMs = Math.max(0, now() - readStarted);
           let value;
+          const parseStarted = now();
           try { value = parse(text); } catch (error) { error.invalidData = true; throw error; }
+          const parseMs = Math.max(0, now() - parseStarted);
+          try {
+            const bytes = typeof root.TextEncoder === "function" ? new root.TextEncoder().encode(text).byteLength : new Blob([text]).size;
+            root.CHISEL_DIAGNOSTICS?.metric?.("portal.data", {catalog: group === "catalog" ? 1 : 0, bytes, readMs, parseMs});
+          } catch (_) {}
           if (generation === readGeneration) failedReads.delete(pendingKey);
           if (cache) {
             cache.downloaded(text);

@@ -43,6 +43,7 @@
   const metricFields = Object.freeze({
     "portal.render":["page","pages","size","loaded","filtered","shown","firstBlock","lastBlock","durationMs"],
     "portal.request":["status","durationMs","failed"],
+    "portal.data":["catalog","bytes","readMs","parseMs"],
     "portal.cache":["offline"],
     "portal.thumbnail":["hit","generated","unavailable","failed"]
   });
@@ -60,7 +61,12 @@
       const rows = events.filter(e => Object.prototype.hasOwnProperty.call(metricFields,e.type));
       const errors = events.filter(e => e.level === "error").length;
       const warnings = events.filter(e => e.level === "warn").length;
+      const data = rows.filter(e => e.type === "portal.data").map(e => e.metrics || {});
+      const sum = (items, key) => items.reduce((n, item) => n + (item[key] || 0), 0);
+      const catalogs = data.filter(e => e.catalog === 1), records = data.filter(e => e.catalog === 0);
       panel.querySelector("pre").textContent = events.length + " events · " + errors + " errors · " + warnings + " warnings\n" +
+        "Downloaded decoded JSON (trace window): catalogs " + sum(catalogs,"bytes").toLocaleString() + " B / " + catalogs.length + " reads; transactions " + sum(records,"bytes").toLocaleString() + " B / " + records.length + " reads\n" +
+        "JSON read time (sum, may overlap): " + sum(data,"readMs") + " ms; parse " + sum(data,"parseMs") + " ms\n" +
         rows.slice(-30).map(e => e.at.slice(11,19) + " " + e.type + " " + e.detail).join("\n");
     }, 250);
   }
