@@ -45,7 +45,7 @@ No command deploys a contract or sends a transaction.
 | python | FileProxy/Recast Python validation | Yes |
 | parity | Cryptographic migration comparison | Yes |
 | standalone-solc | Compile with pinned Solidity and verify hashes | Yes |
-| recast | Focused transcript and rendering checks (also covered by core/Python) | No separate gate |
+| recast | Focused local transcript and rendering checks (covered by core/syntax/Python in CI) | No separate job |
 | M64 compression / Hardhat | Dormant research, historical fixtures | Not run |
 
 The active core suite remains required, including existing failing tests.
