@@ -6798,6 +6798,21 @@
       const heading = document.createElement("h5");
       heading.textContent = payload.label + " · output " + payload.output;
       section.appendChild(heading);
+      let metaidView = null;
+      if (isJson && canonicalCoinForRow(row) === "mvc" && window.CHISEL_METAID) {
+        const info = row.summary || {};
+        const file = (info.files || []).find(f => f && f.protocol === "MetaID" && Number(f.output) === Number(payload.output));
+        const model = file && window.CHISEL_METAID.simpleBuzz(payload.value, file.name);
+        if (model) {
+          const pinUrl = rowMetaIdUrl(row);
+          metaidView = window.CHISEL_METAID.render(document, model, {
+            operation: file.operation, pin: pinUrl ? pinUrl.split("/").pop() : "",
+            metaId: info.metaId || info.metaID || info.MetaID,
+            recordHref: txid => relatedRecordUrl("mvc", txid)
+          });
+          if (metaidView) section.appendChild(metaidView);
+        }
+      }
       const meta = document.createElement("p");
       meta.className = "muted";
       meta.textContent = (isJson ? Array.isArray(payload.value) ? "JSON array" : "JSON object" : payload.kind.toUpperCase()) + " · " + payload.bytes.toLocaleString() + " bytes";
@@ -6850,7 +6865,13 @@
       actions.appendChild(status);
       }
       section.appendChild(actions);
-      if (isJson && window.CHISEL_PORTAL_JSON) section.appendChild(window.CHISEL_PORTAL_JSON.render(document, payload.value));
+      if (isJson && window.CHISEL_PORTAL_JSON) {
+        const tree = window.CHISEL_PORTAL_JSON.render(document, payload.value);
+        if (metaidView) {
+          const drawer = document.createElement("details"), label = document.createElement("summary");
+          label.textContent = "Inspect JSON fields"; drawer.appendChild(label); drawer.appendChild(tree); section.appendChild(drawer);
+        } else section.appendChild(tree);
+      }
       const view = document.createElement("details");
       const summary = document.createElement("summary");
       summary.textContent = isJson ? "View formatted JSON source" : "View presentation source";
