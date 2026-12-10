@@ -43,7 +43,13 @@ def selected(path):
         return False
     if "fixtures" in p.parts or "compiled" in p.parts or "node_modules" in p.parts:
         return False
-    return p.suffix in TEXT or p.name == "AGENTS.md"
+    # JSON transaction fixtures and preserved documents are not source code.
+    # Only explicit package/config files can contain source path references.
+    if p.suffix == ".json":
+        return p.name in {"package.json", "tsconfig.json", "chisel.portal.config.json"}
+    if p.suffix in {".md", ".yaml", ".yml"} and p.parts[0] not in {".github", "docs", "tools"}:
+        return path in {"README.md", "AGENTS.md", "ARCHITECTURE.md", "REFACTOR-MAP.md", "TESTS.md"}
+    return p.suffix in TEXT
 
 
 def normalized(path):
@@ -203,7 +209,15 @@ test('root JavaScript modules stay under js; service worker retains root scope',
 def main():
     ap = argparse.ArgumentParser(description=__doc__)
     ap.add_argument("--apply", action="store_true", help="Stage candidate in current main only after checks pass")
+    ap.add_argument("--plan", action="store_true", help="List candidate moves without changing files or running tests")
     args = ap.parse_args()
+    if args.plan:
+        names = sorted(p for p in tracked(ROOT) if "/" not in p and p.endswith(".js") and p not in KEEP)
+        for name in names:
+            print(name, "-> js/" + name)
+        print("Root exception:", ", ".join(sorted(KEEP)))
+        print("Total moves:", len(names))
+        return
     if git(ROOT, "branch", "--show-current") != "main":
         ap.error("Use main")
     if git(ROOT, "status", "--porcelain", "--untracked-files=all"):
@@ -222,6 +236,12 @@ def main():
             run(candidate, "bash", "test.sh", "parity")
             run(candidate, "bash", "build.sh", "verify")
             run(candidate, "git", "add", "-A")
+            changed = git(candidate, "diff", "--cached", "--name-only", "--no-renames", "HEAD").splitlines()
+            permitted_generated = {"dist/chisel-driver.js", "dist/chisel-driver.manifest.json", "dist/chisel-driver.sha256"}
+            for name in changed:
+                if name in permitted_generated or name in LEGACY or name.startswith("js/") or selected(name):
+                    continue
+                raise RuntimeError("Unexpected generated or preserved file change: " + name)
             run(candidate, "git", "diff", "--cached", "--stat")
             patch = git(candidate, "diff", "--cached", "--binary", "HEAD", binary=True)
             if args.apply:
