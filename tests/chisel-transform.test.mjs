@@ -77,3 +77,21 @@ test('partial UTF-8 text keeps its valid prefix and does not affect the next fil
   const encrypted=tx('006a'+['metaid','create','/protocols/test','1','1.0','text/plain','secret'].map(s=>push(str(s))).join(''));
   assert.equal(api.classifyRecord(encrypted,'mvc').text,'');
 });
+
+test('MVC MetaID 1.0.0 recognizes JSON and JPEG without accepting unknown or encrypted versions',()=>{
+  function envelope(version,encryption,mime,payload,path){
+    return tx('006a'+['metaid','create',path,encryption,version,mime].map(s=>push(str(s))).join('')+push(payload));
+  }
+  const json='{"content":"5"}';
+  for(const version of ['1.0','1.0.0']){
+    const post=envelope(version,'0','application/json',str(json),'/protocols/simplebuzz');
+    const parsed=api.classifyRecord(post,'mvc');
+    assert.equal(parsed.kind,'json');
+    assert.equal(parsed.text,json);
+    const jpeg=envelope(version,'0','image/jpeg;binary','ffd8ff010203','/file');
+    assert.equal(api.classifyRecord(jpeg,'mvc').kind,'image');
+    assert.equal(api.thumbnailFile(jpeg,'mvc').data.length,6);
+  }
+  assert.equal(api.classifyRecord(envelope('2.0','0','application/json',str(json),'/protocols/simplebuzz'),'mvc').kind,'unknown');
+  assert.equal(api.classifyRecord(envelope('1.0.0','1','application/json',str(json),'/protocols/simplebuzz'),'mvc').kind,'unknown');
+});

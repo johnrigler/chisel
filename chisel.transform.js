@@ -29,7 +29,7 @@
       let fields;
       try { fields = parts.slice(0,6).map(p=>utf8.decode(p.data)); } catch (_) { return []; }
       const [marker,operation,metaPath,encryption,version,declared] = fields;
-      if (marker.toLowerCase() !== "metaid" || !/^(create|modify|revoke)$/.test(operation) || encryption !== "0" || version !== "1.0") return [];
+      if (marker.toLowerCase() !== "metaid" || !/^(create|modify|revoke)$/.test(operation) || encryption !== "0" || !["1.0", "1.0.0"].includes(version)) return [];
       const mime = declared.split(";")[0].toLowerCase();
       const body = parts[6];
       if (body.bytes > MAX_IMAGE_BYTES || !body.complete) return [];
