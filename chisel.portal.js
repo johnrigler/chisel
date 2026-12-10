@@ -3726,7 +3726,15 @@
     const localPaths = normalizePathList(configValue("staticManifestPaths", null), [DEFAULT_STATIC_MANIFEST_PATH, DEFAULT_BUNDLED_MANIFEST_PATH]);
     for (let i = 0; i < localPaths.length; i += 1) {
       try {
-        reports.push(await loadStaticManifest(localPaths[i], { label: localPaths[i], badge: localPaths[i].indexOf("data-bundled") >= 0 ? "bundled" : "static", silent: true, refresh: !!(opts && opts.refresh) }));
+        const archiveYear = String(configValue("weeklyArchiveYear",""));
+        const path = localPaths[i];
+        const options = {label:path,badge:path.indexOf("data-bundled") >= 0 ? "bundled" : "static",silent:true,refresh:!!(opts && opts.refresh)};
+        if (archiveYear && /(?:^|\/)manifest\.json$/.test(path) && path.indexOf("data-bundled") < 0) {
+          const report = await loadWeeklyArchive(path, archiveYear, options);
+          if (report) reports.push(report);
+          if (report && report.weekly) installWeeklyCatalogPicker(path, archiveYear);
+          else removeWeeklyCatalogPicker();
+        } else reports.push(await loadStaticManifest(path, options));
       } catch (error) {
         reports.push({ source: localPaths[i], error: error.message || String(error) });
       }
@@ -4268,6 +4276,180 @@
     requestPortalRender();
   }
   const portalArchiveLoads = new Map();
+  const weeklyFullPreference = new Set();
+  const weeklyCatalogContexts = new Map();
+
+  function removeWeeklyCatalogPicker() {
+    $("#portalWeeklyCatalog")?.remove();
+  }
+
+  function weeklyArchiveConfigured(year) {
+    return safeArray(configValue("weeklyArchiveYears", [])).map(String).includes(String(year));
+  }
+
+  function fullArchiveRequested(url) {
+    const query = new URL(window.location.href).searchParams;
+    return weeklyFullPreference.has(url) || query.get("catalog") === "full" ||
+      !!window.location.hash || query.has("txid") || !!getPortalSearchText();
+  }
+
+  async function loadWeeklyArchive(url, year, opts) {
+    const generation = state.portalLoadGeneration;
+    const settings = {refresh: !!(opts && opts.refresh), timeoutMs: 10000};
+    const weeklyUrl = new URL("weekly.manifest.json", new URL(url, window.location.href)).href;
+    const label = "Chisel " + year;
+    const fallback = async () => {
+      if (generation !== state.portalLoadGeneration) return null;
+      return loadStaticManifest(url, Object.assign({}, opts, {label, badge:"archive", generation}));
+    };
+    if (!weeklyArchiveConfigured(year) || fullArchiveRequested(url)) return fallback();
+    const key = generation + ":" + url;
+    const previous = weeklyCatalogContexts.get(key);
+    if (previous && !(opts && opts.refresh)) return previous.promise;
+    for (const k of weeklyCatalogContexts.keys()) if (!k.startsWith(generation + ":")) weeklyCatalogContexts.delete(k);
+    const entry = {};
+    weeklyCatalogContexts.set(key, entry);
+    entry.promise = (async () => {
+      try {
+        // The ordinary manifest is small; compare counts without retrieving
+        // the full live index. Matching counts do not prove byte equality.
+        const currentManifest = staticTransport.fetchCatalogJson(url, settings).catch(() => null);
+        const manifest = await staticTransport.fetchCatalogJson(weeklyUrl, settings);
+        const pages = staticData.weeklyCatalogPages(manifest, year);
+        const loaded = await staticTransport.loadManifest(weeklyUrl, settings, Object.assign({}, manifest, {baseUrl: undefined, remoteBaseUrls: []}));
+        const first = pages[0];
+        const count = Array.isArray(loaded.index.transactions) ? loaded.index.transactions.length : -1;
+        if (count !== (first ? first.records : 0)) throw new Error("Weekly first page count mismatch");
+        if (generation !== state.portalLoadGeneration) return null;
+        const rows = normalizeStaticDatasetRows(loaded.index, {baseUrl:loaded.baseUrl, sourceLabel:label, sourceBadge:"archive"});
+        const report = mergeStaticRows(rows, {silent:true});
+        const context = {year:String(year), url, weeklyUrl, manifest, pages, generation,
+          imported:new Set(first ? [first.path] : []), liveCount:null, fullLoaded:false};
+        entry.context = context;
+        report.weekly = true;
+        report.snapshotRecords = manifest.records;
+        state.staticDatasetReports.push(Object.assign({source:label+" weekly snapshot",manifest:weeklyUrl,records:rows.length}, report));
+        requestPortalRender();
+        currentManifest.then(live => {
+          if (live && Number.isSafeInteger(live.records) && live.records >= 0) context.liveCount = live.records;
+          if (context.updateNote) context.updateNote();
+        });
+        return report;
+      } catch (error) {
+        recordPortalError("archive.weekly", error, {endpoint:weeklyUrl});
+        if (weeklyCatalogContexts.get(key) === entry) weeklyCatalogContexts.delete(key);
+        return fallback();
+      }
+    })();
+    return entry.promise;
+  }
+
+  function installWeeklyCatalogPicker(url, year) {
+    const entry = weeklyCatalogContexts.get(state.portalLoadGeneration + ":" + url);
+    const context = entry && entry.context;
+    const anchor = $("#portalTransactionList");
+    if (!context || !anchor) { removeWeeklyCatalogPicker(); return; }
+    const prior = $("#portalWeeklyCatalog");
+    if (prior && prior.dataset.catalogKey === context.generation + ":" + url && prior._weeklyContext === context) return;
+    removeWeeklyCatalogPicker();
+    const panel = document.createElement("div");
+    panel.id = "portalWeeklyCatalog";
+    panel.dataset.catalogKey = context.generation + ":" + url;
+    panel._weeklyContext = context;
+    panel.className = "portalPageControls";
+    const title = document.createElement("div");
+    title.textContent = "Chisel " + year + " · weekly catalog";
+    const select = document.createElement("select");
+    select.setAttribute("aria-label", "Archive week, currency and catalog page");
+    const controls = document.createElement("div");
+    controls.className = "portalPaginationButtons";
+    const button = (name) => {
+      const node = document.createElement("button");
+      node.type = "button";
+      node.className = "secondaryButton portalPageButton";
+      node.textContent = name;
+      return node;
+    };
+    const load = button("Load selected catalog page");
+    const next = button("Load next catalog page");
+    const full = button("Load full current index");
+    const note = document.createElement("div");
+    note.className = "help";
+    note.setAttribute("role","status");
+    let busy = false, error = "";
+    function current() {
+      return context.generation === state.portalLoadGeneration && panel.isConnected &&
+        (String(configValue("weeklyArchiveYear","")) === String(year) || portalArchiveYear === String(year));
+    }
+    function nextPage() { return context.pages.find(p => p.coin === "all" && !context.imported.has(p.path)); }
+    function selectedPage() { return context.pages.find(p => p.path === select.value); }
+    for (const page of context.pages) {
+      const option = document.createElement("option");
+      option.value = page.path;
+      option.textContent = page.week + " · " + (page.coin === "all" ? "all currencies" : page.coin.toUpperCase()) +
+        " · page " + page.page + " · " + page.records + " records";
+      select.append(option);
+    }
+    if (nextPage()) select.value = nextPage().path;
+    function update() {
+      if (!current()) return;
+      const selected = selectedPage();
+      select.disabled = busy || context.fullLoaded || !context.pages.length;
+      load.disabled = busy || context.fullLoaded || !selected || context.imported.has(selected.path);
+      next.disabled = busy || context.fullLoaded || !nextPage();
+      full.disabled = busy;
+      for (const option of select.options) option.disabled = context.imported.has(option.value);
+      const imported = context.pages.filter(p => p.coin === "all" && context.imported.has(p.path));
+      const n = imported.reduce((sum,p) => sum+p.records,0);
+      const live = context.liveCount === null ? "Current archive count not checked." :
+        "Current manifest reports " + context.liveCount + " records." +
+        (context.liveCount !== context.manifest.records ? " Snapshot count differs; load full current index for newer data." : " Counts match, not a content verification.");
+      note.textContent = (busy ? "Loading catalog… " : "") + (error ? error + " " : "") +
+        (context.fullLoaded ? "Full current index loaded. " : "Weekly snapshot: " + n + " / " + context.manifest.records +
+          " records in loaded all-currency pages; " + context.imported.size + " catalog pages imported. ") +
+        live + " Search and filters cover loaded records only.";
+    }
+    context.updateNote = update;
+    async function importPage(page) {
+      if (!current() || busy || !page || context.imported.has(page.path)) return;
+      busy = true; error = ""; update();
+      try {
+        const shard = await staticTransport.loadManifest(context.weeklyUrl, {timeoutMs:30000},
+          {defaultIndex:page.path});
+        if (!current()) return;
+        if (!Array.isArray(shard.index.transactions) || shard.index.transactions.length !== page.records)
+          throw new Error("Catalog page count mismatch");
+        const rows = normalizeStaticDatasetRows(shard.index, {baseUrl:shard.baseUrl,sourceLabel:"Chisel "+year,sourceBadge:"archive"});
+        mergeStaticRows(rows,{silent:true});
+        context.imported.add(page.path);
+        if (nextPage()) select.value = nextPage().path;
+        requestPortalRender();
+      } catch (e) { error = "Catalog page unavailable: " + (e.message || String(e)); }
+      finally { busy = false; update(); }
+    }
+    select.onchange = update;
+    load.onclick = () => importPage(selectedPage());
+    next.onclick = () => importPage(nextPage());
+    full.onclick = async () => {
+      if (!current() || busy) return;
+      busy = true; error = ""; update();
+      try {
+        const report = await loadStaticManifest(url, {label:"Chisel "+year,badge:"archive",generation:context.generation,refresh:true,timeoutMs:30000});
+        if (!current() || !report) return;
+        context.fullLoaded = true;
+        context.liveCount = report.total;
+        weeklyFullPreference.add(url);
+        requestPortalRender();
+      } catch (e) { error = "Full index unavailable: " + (e.message || String(e)); }
+      finally { busy = false; update(); }
+    };
+    controls.append(load,next,full);
+    panel.append(title,select,controls,note);
+    anchor.before(panel);
+    update();
+  }
+
+
 
   function archiveManifestForYear(year) {
     const registry = configValue("archiveManifests", {}) || {};
@@ -4287,7 +4469,7 @@
     if (!entry || (opts && opts.refresh && !entry.pending)) {
       entry = {pending: true};
       const current = entry;
-      entry.promise = loadStaticManifest(url, {
+      entry.promise = loadWeeklyArchive(url, year, {
         label: "Chisel " + year, badge: "archive", generation: generation,
         refresh: !!(opts && opts.refresh), timeoutMs: 30000
       }).catch(error => {
@@ -4308,7 +4490,9 @@
     try {
       const report = await loadPortalArchiveYear(year, opts);
       if (report && current()) {
-        if (!(opts && opts.quiet)) setStatus("Chisel " + year + ": " + report.total + " archive records loaded.", false);
+        if (report.weekly) installWeeklyCatalogPicker(archiveManifestForYear(year), year);
+        else removeWeeklyCatalogPicker();
+        if (!(opts && opts.quiet)) setStatus("Chisel " + year + ": " + report.total + (report.weekly ? " initial weekly catalog records loaded; load more above." : " archive records loaded."), false);
         requestPortalRender();
       }
       return report;
@@ -4369,6 +4553,7 @@
     select.onchange = async function () {
       const year = select.value;
       portalArchiveYear = year;
+      removeWeeklyCatalogPicker();
       state.portalPage = 1;
       requestPortalRender();
       await loadSelectedPortalArchive();
@@ -4710,6 +4895,7 @@
     snapshotRecentPortalSummaries(false);
     const publications = state.portalRows.filter(function (row) { return !!row.publication || !!row.recentPolygon; });
     state.portalLoadGeneration += 1;
+    removeWeeklyCatalogPicker();
     staticTransport.resetPendingReads();
     loadingQueue.reset();
     state.liveLedgerHistories = Object.create(null);

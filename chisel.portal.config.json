@@ -79,5 +79,8 @@
     "2025": "https://raw.githubusercontent.com/johnrigler/chisel_2025/main/data/manifest.json",
     "2026": "https://raw.githubusercontent.com/johnrigler/chisel_2026/main/data/manifest.json",
     "2027": "https://raw.githubusercontent.com/johnrigler/chisel_2027/main/data/manifest.json"
-  }
+  },
+  "weeklyArchiveYears": [
+    "2026"
+  ]
 }
