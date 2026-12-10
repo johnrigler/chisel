@@ -1,6 +1,16 @@
 # Chisel: Next Development Sequence
 
-## Current priority: December 2, 2026
+## Current archive ingestion priority: December 9, 2026
+
+Follow the [shared transaction-first Skulker contract](FEDERATED_ARCHIVES.md#shared-transaction-first-skulker-contract-2026-12-09).
+Generalize the MVC pilot without adopting its complete-block commit
+requirement as the common design. Use a sparse DigiByte fixture as a
+second adapter acceptance case; selected transactions are independent
+custody units and gaps are normal. Implement binary/JSON coexistence
+and recoverable directory browsing without requiring a complete
+catalog. Keep the existing SQLite and BSI decisions below.
+
+## Earlier priority: December 2, 2026
 
 Follow [federated annual archives and ledger recovery](FEDERATED_ARCHIVES.md).
 Shared BSV thumbnail preservation and a static image gallery are

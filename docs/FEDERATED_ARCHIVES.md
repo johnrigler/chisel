@@ -53,6 +53,62 @@ or missing heights in provider metadata must not be silently collapsed.
 An ordinal selection requires actual consensus transaction ordering,
 not the order of filenames, row IDs, or an explorer's search results.
 
+## Shared transaction-first Skulker contract (2026-12-09)
+
+All supported ledgers use the same selective archival lifecycle. A block
+is a discovery window and a coordinate for retrieving transactions, not
+a required stored object or an atomic archival unit. A block with only
+coinbase or no selected transactions is a valid result. Blocks can be
+examined in either direction, out of order, repeatedly, or in disjoint
+ranges. Gaps in coverage are expected and never imply absence on-ledger.
+
+Separate chain adapters (enumeration, native serialization, TXID and
+inclusion verification, UTC block time) from shared selection, custody,
+provenance, deduplication, budgets, retries and index generation. Keep
+network identity explicit, including EVM chain ID. Start selection with
+native transaction byte length, not provider JSON size; allow explicit
+per-network thresholds and smaller data-bearing or protocol-bearing
+exceptions. Unknown size or unavailable data is not a negative match.
+Use size hints to avoid expensive raw retrieval where trustworthy,
+but verify the actual bytes of retained transactions when possible.
+
+Preserve independently useful selected transactions as soon as verified.
+A block-level failure or expired budget must not discard unrelated
+verified records. Keep separate observations for enumeration completeness,
+selected identities, verified/custodied records, unavailable records,
+and deferred work. Checkpoints are scheduling hints, not claims of
+continuous coverage. Advance to other blocks when a block is deferred;
+keep retry coordinates and reasons. Never relabel a partial block scan
+as complete. Preserve consensus ordinals when known; never synthesize
+them from archive ordering. Selection policy changes are additive and
+do not delete prior selections.
+
+Use the existing annual network/block/TXID-prefix layout, with
+chain-specific paths where already defined. Introduce native binary
+transaction files alongside legacy JSON, retaining provenance and
+explicit verification status. Binary readers and writers must agree
+on chain-specific serialization and identity; do not assume an EVM
+provider JSON object or an MVC transaction has Bitcoin's TXID algorithm.
+Do not remove existing JSON during the compatibility phase. Large
+individual transactions may need independently verifiable segments;
+a block-wide byte cap is a scheduling limit, not a storage format.
+
+Directory trees, per-block pages, portal catalogs and SQLite are
+derived access paths, not prerequisites for accessing preserved bytes.
+Missing or malformed records and stale indexes should be reported and
+isolated; healthy records and physical directory browsing must remain
+available. Strict integrity checks still apply to claims of verification
+and new writes. The shared archive audit is diagnostic rather than
+a condition for accessing unrelated transactions. Rebuildable working
+SQLite databases remain outside Git under the existing policy.
+
+Implementation sequence: extract a small shared worker from the existing
+Skulker code; validate with both MVC and a sparse Bitcoin-family adapter
+(e.g. DigiByte), including no-selection blocks, gaps, large transactions,
+interrupted scans, duplicate discovery and missing indexes. Then add
+backward-compatible binary custody and retrieval. Do not implement or
+publish the deferred on-chain BSI format as part of this change.
+
 ## Measured SQLite baseline
 
 FileProxy's annual transaction database is external to Git:
