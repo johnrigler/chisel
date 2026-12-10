@@ -123,6 +123,23 @@ def rewrite(source, path, names, files):
     return result
 
 
+def rebase_module_imports(source, path, names, files):
+    """Rebase module-relative dependencies, not document-relative fetch URLs."""
+    if path not in names:
+        return source
+    pattern = re.compile(r"""(?P<lead>\bfrom\s*|\bimport\s*(?:\(\s*)?)(?P<quote>['"])(?P<specifier>\./[^'"\r\n]+)(?P=quote)""")
+    def replace(m):
+        specifier = m["specifier"]
+        target = re.split(r"[?#]", specifier, maxsplit=1)[0]
+        target = normalized(target)
+        if target in names:
+            return m[0]  # Both modules move together.
+        if target not in files:
+            raise RuntimeError("Missing module dependency in " + path + ": " + specifier)
+        return m["lead"] + m["quote"] + "../" + specifier[2:] + m["quote"]
+    return pattern.sub(replace, source)
+
+
 def refresh_csp(original, revised, path):
     """Rehash changed inline scripts only if their previous bytes were authorized."""
     policy_pattern = re.compile(r'(<meta\b[^>]*http-equiv="Content-Security-Policy"[^>]*content=")([^"]+)(")', re.I)
@@ -195,6 +212,8 @@ def migrate(root):
         except UnicodeDecodeError:
             continue
         new = rewrite(old, path, names, files)
+        if path in names:
+            new = rebase_module_imports(new, path, names, files)
         if p.suffix == ".html":
             new = refresh_csp(old, new, path)
         if new != old:
