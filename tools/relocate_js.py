@@ -5,6 +5,8 @@ No pushes. Run on js-layout only. A detached temporary worktree protects the rea
 checkout until the candidate passes. Run from any directory.
 """
 import argparse
+import base64
+import hashlib
 import os
 from pathlib import Path, PurePosixPath
 import re
@@ -18,7 +20,7 @@ TEXT = {".js", ".mjs", ".cjs", ".html", ".py", ".sh", ".md", ".yml",
         ".yaml", ".json", ".css", ".ts", ".webmanifest"}
 SKIP = {"data", "data-bundled", "data-bsv", "data-bsv-anchors", "vendor",
         "dist", "logs", "fixtures", "chisel-artifacts", "11932", "6797",
-        "THIRD_PARTY_LICENSES"}
+        "THIRD_PARTY_LICENSES", "debug"}
 # Historical archive fixture uses the pre-move reader intentionally.
 LEGACY = {"tools/archive_core.py", "tests/test_archive_core.py"}
 
@@ -108,6 +110,32 @@ def rewrite(source, path, names, files):
     return result
 
 
+def refresh_csp(original, revised, path):
+    """Rehash changed inline scripts only if their previous bytes were authorized."""
+    policy_pattern = re.compile(r'(<meta\b[^>]*http-equiv="Content-Security-Policy"[^>]*content=")([^"]+)(")', re.I)
+    policy = policy_pattern.search(original)
+    if not policy:
+        return revised
+    scripts = re.compile(r"<script\b([^>]*)>([\s\S]*?)</script\s*>", re.I)
+    def inline(text):
+        return [m[2] for m in scripts.finditer(text)
+                if not re.search(r"\bsrc\s*=", m[1], re.I)]
+    def digest(body):
+        return "'sha256-" + base64.b64encode(hashlib.sha256(body.encode("utf-8")).digest()).decode("ascii") + "'"
+    before, after = inline(original), inline(revised)
+    if len(before) != len(after):
+        raise RuntimeError("Inline script count changed: " + path)
+    new_policy = policy[2]
+    for a, b in zip(before, after):
+        if a == b:
+            continue
+        old_hash = digest(a)
+        if old_hash not in policy[2]:
+            raise RuntimeError("Previously unauthorized inline script changed: " + path)
+        new_policy = new_policy.replace(old_hash, digest(b))
+    return policy_pattern.sub(lambda m: m[1] + new_policy + m[3], revised, count=1)
+
+
 def update_archive_distributor(root):
     """Keep old snapshots verifiable; refuse to repin an unadapted builder."""
     p = root / "tools/archive_core.py"
@@ -154,6 +182,8 @@ def migrate(root):
         except UnicodeDecodeError:
             continue
         new = rewrite(old, path, names, files)
+        if p.suffix == ".html":
+            new = refresh_csp(old, new, path)
         if new != old:
             p.write_bytes(new.encode("utf-8"))
     (root / "js").mkdir()
@@ -222,6 +252,9 @@ def main():
         ap.error("Use the temporary js-layout branch; main must remain unchanged")
     if git(ROOT, "status", "--porcelain", "--untracked-files=all"):
         ap.error("Use a clean checkout; no local work will be overwritten")
+    node_version = subprocess.check_output(["node", "--version"], text=True).strip()
+    if int(node_version.lstrip("v").split(".")[0]) < 24:
+        ap.error("Node.js 24 or newer required to match CI; found " + node_version)
     head = git(ROOT, "rev-parse", "HEAD")
     with tempfile.TemporaryDirectory(prefix="chisel-layout-") as temp:
         candidate = Path(temp) / "candidate"
