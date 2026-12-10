@@ -36,8 +36,9 @@ class Element {
   append(...children) { children.forEach(child => this.appendChild(child)); }
   get options() { return this.children.filter(child => child.tagName === 'option'); }
   querySelector(selector) {
-    assert.ok(/^\.[\w-]+$/.test(selector), 'unsupported fixture selector: ' + selector);
-    return descendants(this).slice(1).find(child => child.classList.contains(selector.slice(1))) || null;
+    const selectors = selector.split(",").map(part => part.trim());
+    assert.ok(selectors.every(part => /^(?:\.[\w-]+|[a-z][\w-]*)$/.test(part)), 'unsupported fixture selector: ' + selector);
+    return descendants(this).slice(1).find(child => selectors.some(part => part.startsWith(".") ? child.classList.contains(part.slice(1)) : child.tagName.toLowerCase() === part)) || null;
   }
   addEventListener(name, fn) { this['on' + name] = fn; }
   focus() { this.ownerDocument.activeElement = this; }

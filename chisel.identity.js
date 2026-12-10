@@ -123,8 +123,10 @@
     }
 
     try {
-      const r = BigInt("0x" + signatureHex.slice(0, 64)), scalarS = BigInt("0x" + signatureHex.slice(64));
-      if (r <= 0n || r >= ORDER || scalarS <= 0n || scalarS > ORDER / 2n) return false;
+      // The shared boundary rejects zero and out-of-range scalars. The
+      // installed secp256k1 verifier independently enforces low-S.
+      CHISEL.keys.validate(signatureHex.slice(0, 64));
+      CHISEL.keys.validate(signatureHex.slice(64));
       return CHISEL.secp256k1.verifyDigest(CHISEL.hexToUint8Array(digest), CHISEL.hexToUint8Array(signatureHex), CHISEL.hexToUint8Array(publicKeyHex));
     } catch (error) {
       return false;

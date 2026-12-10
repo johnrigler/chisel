@@ -21,14 +21,14 @@ const getInputAddress = input => getOutputAddress(input?.prevout || input?.prevO
   input?.address || input?.addresses?.[0] || '';
 const testHarness = new Function('firstValue', 'txObject', 'getInputAddress',
   'getOutputAddress', 'getOutputType', 'canonicalCoinForRow', 'normalizePersonalAccount',
-  'state', 'makeInlinePre', 'pretty', 'document', 'payloadData',
+  'state', 'makeInlinePre', 'pretty', 'document', 'payloadData', 'window',
   source.slice(begin, end) +
   '\nreturn {portalFinanceForRow,portalOutputSatoshis,portalLedgerTarget};');
 const state = { personalAccount: { coin: 'litecoin', address: 'LTEST' } };
 const finance = testHarness(firstValue, value => value?.tx || value, getInputAddress,
   getOutputAddress, () => 'p2pkh', row => row.coin || 'litecoin',
   account => account?.address ? account : null, state, () => null, JSON.stringify, {},
-  payloadData);
+  payloadData, payloadContext.window);
 const esplo = (address, value) => ({ scriptpubkey_address: address, value });
 
 test('a date lookup completing after reset cannot clear the new load pending flag', async () => {
@@ -184,9 +184,9 @@ test('transaction-flow output targets label zero-value scripts', () => {
   const helperStart = source.indexOf('  function portalLedgerTarget(raw, parsed, direction)');
   const helperEnd = source.indexOf('  function appendPortalFinanceDetails(container, row)', helperStart);
   assert.ok(helperStart >= 0 && helperEnd > helperStart);
-  const target = new Function('payloadData',
+  const target = new Function('payloadData', 'window',
     source.slice(helperStart, helperEnd) + '\nreturn portalLedgerTarget;')(
-      payloadData
+      payloadData, payloadContext.window
     );
   assert.equal(target({ script: '6a00' }, { valueSat: 0 }, 'output').label, 'OP_RETURN');
   assert.equal(target({ output_index: -1 }, { valueSat: null }, 'input').label, 'Coinbase');
