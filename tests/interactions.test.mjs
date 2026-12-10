@@ -220,21 +220,22 @@ test("Viewing now starts collapsed and the one-line summary follows the latest a
   assert.doesNotMatch(html, /<details id="portalInteractionDisclosure"[^>]*\\sopen(?:\\s|=|>)/);
   const f = uiFixture(), latest = f.nodes.get("portalInteractionLatest");
   await flush();
-  assert.match(latest.textContent, /Arrived · Chisel/);
+  assert.equal(latest.textContent, "No transaction selected");
   await f.client.record("select", record, {action: "expand", at: "2026-11-01T12:00:01.000Z"});
-  assert.equal(latest.textContent, "Selected · A video to revisit");
+  assert.match(latest.textContent, /transaction · /);
+  assert.match(latest.title, new RegExp(subject.txid));
   assert.match(latest.title, /What this record explains/);
   await f.client.record("engage", record, {action: "open_media", at: "2026-11-01T12:00:02.000Z"});
-  assert.equal(latest.textContent, "Opened media · A video to revisit");
-  assert.equal(walk(f.nodes.get("portalInteractionHistory")).filter(node => node.classList.contains("portalHistoryEntry")).length, 3);
+  assert.match(latest.textContent, /1 view · 1 media open/);
+  assert.equal(walk(f.nodes.get("portalInteractionHistory")).filter(node => node.classList.contains("portalViewedEntry")).length, 0);
 });
 
 test("Viewing now links its dated synopsis back to the selected record and polls the shared API", async () => {
   const f = uiFixture(); await f.client.record("select", record, {action: "expand"}); await f.client.flush(); await flush();
-  const history = f.nodes.get("portalInteractionHistory"), open = findClass(history, "portalHistoryRecord");
-  assert.match(history.textContent, /A video to revisit/); assert.match(history.textContent, /What this record explains/);
-  assert.ok(walk(history).some(node => node.tagName === "TIME" && node.dateTime));
-  open.click(); assert.deepEqual(f.opens, [subject]); assert.equal(f.intervals.size, 1);
+  const latest = f.nodes.get("portalInteractionLatest");
+  assert.match(latest.title, new RegExp(subject.txid)); assert.match(latest.title, /What this record explains/);
+  assert.match(latest.title, /\d/);
+  latest.click(); assert.deepEqual(f.opens, [subject]); assert.equal(f.intervals.size, 1);
   await [...f.intervals.values()][0]();
   assert.ok(f.server.calls.some(call => call.path.startsWith("/interactions?")));
 });

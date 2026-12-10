@@ -78,13 +78,14 @@ test('invalid scalar, checksum errors and wrong-network addresses fail before re
 test('same testnet address queries separate BTC and BSV providers and includes pending spending', async () => {
   const f = fixture(url => url.includes('mempool.space')
     ? json({address:testAddress,chain_stats:{funded_txo_sum:900,spent_txo_sum:200},mempool_stats:{funded_txo_sum:50,spent_txo_sum:100}})
-    : json({confirmed:40,unconfirmed:20}));
+    : json(url.includes('/confirmed/') ? {address:testAddress,confirmed:40} : {address:testAddress,unconfirmed:20}));
   const btc = await f.C.getCoin('bitcoinTestnet4').getAddressBalance(null,{rpcUrl:'https://wrong-chain.invalid'},testAddress);
   const bsv = await f.C.getCoin('bsvTestnet').getAddressBalance(null,{},testAddress);
   assert.equal(btc.totalSats,650); assert.equal(btc.unconfirmedSats,-50);
   assert.equal(bsv.totalSats,60);
   assert.match(f.calls[0].url,/mempool\.space\/testnet4\/api\/address\//);
-  assert.match(f.calls[1].url,/whatsonchain\.com\/v1\/bsv\/test\/address\/.*\/balance$/);
+  assert.match(f.calls[1].url,/whatsonchain\.com\/v1\/bsv\/test\/address\/.*\/confirmed\/balance$/);
+  assert.match(f.calls[2].url,/whatsonchain\.com\/v1\/bsv\/test\/address\/.*\/unconfirmed\/balance$/);
   for (const call of f.calls) {
     assert.equal(call.options.credentials,'omit');
     assert.equal(call.options.body,undefined);
@@ -93,11 +94,21 @@ test('same testnet address queries separate BTC and BSV providers and includes p
 });
 
 test('provider failure or malformed balance is never reported as a zero balance', async () => {
-  for (const response of [json({},503),json({confirmed:'0',unconfirmed:0}),json({confirmed:0}),json({confirmed:1,unconfirmed:-2}),json({confirmed:Number.MAX_SAFE_INTEGER,unconfirmed:1})]) {
-    const f=fixture(() => response);
+  for (const confirmed of ['0', undefined, -1, Number.MAX_SAFE_INTEGER]) {
+    const f=fixture(url=>json(url.includes('/confirmed/') ? {address:testAddress,confirmed} : {address:testAddress,unconfirmed:1}));
     await assert.rejects(f.C.getCoin('bsvTestnet').getAddressBalance(null,{},testAddress));
   }
-  const f=fixture(() => json({confirmed:0,unconfirmed:0}));
+  for (const response of [json({},503),json({address:'wrong',confirmed:0}),json({address:testAddress,error:'unavailable'})]) {
+    const f=fixture(()=>response.clone());
+    await assert.rejects(f.C.getCoin('bsvTestnet').getAddressBalance(null,{},testAddress));
+  }
+  const invalid=fixture(url=>json(url.includes('/confirmed/')?{address:testAddress,confirmed:1}:{address:testAddress,unconfirmed:-2}));
+  await assert.rejects(invalid.C.getCoin('bsvTestnet').getAddressBalance(null,{},testAddress));
+  const partial=fixture(url=>url.includes('/confirmed/')?json({address:testAddress,confirmed:12}):json({},503));
+  const balance=await partial.C.getCoin('bsvTestnet').getAddressBalance(null,{},testAddress);
+  assert.equal(balance.confirmedSats,12); assert.equal(balance.unconfirmedSats,null); assert.equal(balance.totalSats,null);
+  assert.match(balance.warning,/HTTP 503/);
+  const f=fixture(url=>json(url.includes('/confirmed/')?{address:testAddress,confirmed:0}:{address:testAddress,unconfirmed:0}));
   assert.equal((await f.C.getCoin('bsvTestnet').getAddressBalance(null,{},testAddress)).totalSats,0);
 });
 

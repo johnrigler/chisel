@@ -8,7 +8,7 @@ const app = readFileSync(new URL("../app.js", import.meta.url), "utf8");
 test("the bare Chisel URL boots straight into Portal without adding a mode query", () => {
   assert.match(html, /<body data-mode="portal">/);
   assert.match(app, /let initialMode = "portal";/);
-  assert.match(app, /searchParams\.get\("mode"\) \|\| "portal"/);
+  assert.match(app, /searchParams\.get\("mode"\) \|\| \(shared \? "send" : "portal"\)/);
   assert.match(app, /normalizedMode === "portal" && !url\.searchParams\.has\("mode"\)/);
 });
 

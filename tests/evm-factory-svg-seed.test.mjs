@@ -30,6 +30,6 @@ test("EVM factory exposes the SVG preset and after-deployment warning", () => {
   const app = readFileSync(new URL("../tools/evmFactory/app.js", import.meta.url), "utf8");
   assert.match(html, /id="loadSvgSeed"/);
   assert.match(html, /seeds\/svg-icons-v1\.js/);
-  assert.match(app, /addRawBatch\(bytes\[\]\)/);
+  assert.match(app, /independently reviewed, compressed addSecondaryBatch writes/);
   assert.match(app, /svg\.primaryHex\.map/);
 });

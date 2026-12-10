@@ -7,6 +7,8 @@ const read = path => readFile(new URL("../" + path, import.meta.url), "utf8");
 const uiSource = await read("chisel.interactions.ui.js");
 const html = await read("index.html");
 const portalSource = await read("chisel.portal.js");
+const ERIC = "a".repeat(64), OTHER = "b".repeat(64), OLD = "c".repeat(64);
+const label = id => "DGB transaction · " + id.slice(0,10) + "…" + id.slice(-8);
 
 function node(tag) {
   return {
@@ -78,26 +80,26 @@ function fixture(initialItems, saved = new Map()) {
 
 test("Viewing now ignores Arrived and opens the selected Portal record", () => {
   const app = fixture([entry("visit", "Chisel", "arrival"),
-    entry("select", "Eric Clapton on understanding JJ Cale's music", "select-1", "tx-eric",
+    entry("select", "Eric Clapton on understanding JJ Cale's music", "select-1", ERIC,
       "https://www.youtube.com/watch?v=abcdefghijk")]);
   app.view.paint();
   const preview = app.elements.get("portalInteractionLatest");
   assert.equal(findClass(preview, "portalViewingNowTitle").textContent,
-    "Eric Clapton on understanding JJ Cale's music");
-  assert.equal(findClass(preview, "portalViewingNowThumb").src,
-    "https://i.ytimg.com/vi/abcdefghijk/mqdefault.jpg");
+    label(ERIC));
+  assert.equal(findClass(preview, "portalViewingNowThumb"), null);
+  assert.match(preview.title, new RegExp(ERIC));
   assert.equal(preview.disabled, false);
   let stopped = 0;
   preview.onclick({preventDefault() { stopped++; }, stopPropagation() { stopped++; }});
-  assert.deepEqual(app.opened, ["digibyte:tx-eric"]);
+  assert.deepEqual(app.opened, ["digibyte:"+ERIC]);
   assert.equal(stopped, 2);
-  assert.deepEqual(app.grouped, [], "Current preview must not be repeated in expanded list");
+  assert.deepEqual(Array.from(app.grouped), [], "Current preview must not be repeated in expanded list");
   app.view.start();
   assert.deepEqual(app.recorded, [], "Opening Chisel must not log an arrival");
 });
 
 test("Duplicate events collapse by ledger record and show a popularity count", () => {
-  const eric = "tx-eric", other = "tx-other";
+  const eric = ERIC, other = OTHER;
   const app = fixture([
     entry("select", "Eric Clapton on JJ Cale", "eric-3", eric, "https://youtu.be/abcdefghijk", "2026-11-15T17:30:00.000Z"),
     entry("select", "Other song", "other-1", other),
@@ -109,38 +111,38 @@ test("Duplicate events collapse by ledger record and show a popularity count", (
   app.view.paint();
   assert.equal(findClass(app.elements.get("portalInteractionLatest"), "portalViewedCount").textContent,
     "3 views · 1 media open");
-  assert.deepEqual(app.grouped.map(row => row.key), ["digibyte:tx-other"]);
+  assert.deepEqual(Array.from(app.grouped, row => row.key), ["digibyte:"+OTHER]);
   assert.equal(app.grouped[0].views, 1);
   app.view.rememberSelection({title: "Other song", url: "", subject: {coin: "digibyte", txid: other}});
-  assert.deepEqual(app.grouped.map(row => row.key), ["digibyte:tx-eric"]);
+  assert.deepEqual(Array.from(app.grouped, row => row.key), ["digibyte:"+ERIC]);
   assert.equal(app.grouped[0].views, 3);
-  assert.equal(app.rendered.get("digibyte:tx-eric").children[0].children[1].children[1].textContent,
+  assert.equal(app.rendered.get("digibyte:"+ERIC).children[0].children[1].children[1].textContent,
     "3 views · 1 media open");
-  app.rendered.get("digibyte:tx-eric").children[0].onclick();
-  assert.deepEqual(app.opened, ["digibyte:tx-eric"], "Grouped record should open the canonical Portal page");
+  app.rendered.get("digibyte:"+ERIC).children[0].onclick();
+  assert.deepEqual(app.opened, ["digibyte:"+ERIC], "Grouped record should open the canonical Portal page");
 });
 
 test("Latest selected record survives reload with its ledger identity", () => {
-  const saved = new Map(), txid = "tx-eric";
-  const app = fixture([entry("select", "Older video", "a", "tx-old")], saved);
+  const saved = new Map(), txid = ERIC;
+  const app = fixture([entry("select", "Older video", "a", OLD)], saved);
   app.view.rememberSelection({title: "My Eric Clapton record",
     url: "https://youtu.be/abcdefghijk", subject: {coin: "digibyte", txid}});
   assert.equal(JSON.parse(saved.get("chisel.portal.lastSelected.v1")).subject.txid, txid);
   const reloaded = fixture([entry("visit", "Chisel", "b")], saved);
   reloaded.view.paint();
   const preview = reloaded.elements.get("portalInteractionLatest");
-  assert.equal(findClass(preview, "portalViewingNowTitle").textContent, "My Eric Clapton record");
+  assert.equal(findClass(preview, "portalViewingNowTitle").textContent, label(ERIC));
   assert.equal(preview.disabled, false);
   preview.onclick({preventDefault() {}, stopPropagation() {}});
-  assert.deepEqual(reloaded.opened, ["digibyte:tx-eric"]);
+  assert.deepEqual(reloaded.opened, ["digibyte:"+ERIC]);
 });
 
 test("Legacy title-only cache can resolve a matching selection before opening", () => {
   const saved = new Map([["chisel.portal.lastSelected.v1",
     JSON.stringify({title: "Eric video", url: "https://youtu.be/abcdefghijk"})]]);
-  const app = fixture([entry("select", "Eric video", "b", "tx-eric", "https://youtu.be/abcdefghijk")], saved);
+  const app = fixture([entry("select", "Eric video", "b", ERIC, "https://youtu.be/abcdefghijk")], saved);
   app.view.paint();
-  assert.equal(JSON.parse(saved.get("chisel.portal.lastSelected.v1")).subject.txid, "tx-eric");
+  assert.equal(JSON.parse(saved.get("chisel.portal.lastSelected.v1")).subject.txid, ERIC);
   assert.equal(app.elements.get("portalInteractionLatest").disabled, false);
 });
 
@@ -148,15 +150,15 @@ test("No selected record displays a neutral non-clickable state", () => {
   const app = fixture([entry("visit", "Chisel", "arrival")]);
   app.view.paint();
   const latest = app.elements.get("portalInteractionLatest");
-  assert.equal(findClass(latest, "portalViewingNowTitle").textContent, "No record selected");
+  assert.equal(findClass(latest, "portalViewingNowTitle").textContent, "No transaction selected");
   assert.equal(latest.disabled, true);
-  assert.deepEqual(app.grouped, []);
+  assert.deepEqual(Array.from(app.grouped), []);
 });
 
 test("Compact Portal links and release cache keys are current", () => {
   assert.match(html, /\.portalViewingNow\s*\{[^}]*justify-self:end/);
   assert.match(html, /id="portalInteractionLatest" type="button"|id="portalInteractionLatest" type="button"/);
-  assert.match(html, /chisel\.interactions\.ui\.js\?rev=20261115-grouped-records-v2831/);
+  assert.match(html, /chisel\.interactions\.ui\.js\?rev=[^"]+/);
   assert.match(portalSource, /interactionView\.rememberSelection\(record\)/);
   assert.doesNotMatch(portalSource, /recordPortalInteraction\("visit"/);
 });

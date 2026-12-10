@@ -20,7 +20,7 @@ test("main Send navigation retains the Polygon workbench", async () => {
   assert.match(main, /<option value="polygon">Polygon<\/option>/);
   assert.match(main, /data-mode-panel="polygon"/);
   assert.match(main, /<iframe class="polygonWorkbenchFrame" src="evm\.html\?rev=[^"]+"/);
-  assert.match(app, /setGuiMode\("polygon"\)/);
+  assert.match(app, /document\.body\.dataset\.sendNetwork = "polygon";\s*setGuiMode\("send"\)/);
 });
 
 test("an explicit Gomez Portal record opens Portal while a bare EVM link opens the workbench", async () => {
@@ -30,12 +30,14 @@ test("an explicit Gomez Portal record opens Portal while a bare EVM link opens t
   const bind = app.slice(start, end);
   for (const [query, expected] of [
     ['?mode=portal&coin=evm&txid=' + 'a'.repeat(64) + '&chain=137', 'portal'],
-    ['?coin=evm', 'polygon'], ['?mode=polygon&coin=evm', 'polygon'], ['', 'portal']
+    ['?coin=evm', 'polygon'], ['?mode=polygon&coin=evm', 'polygon'], ['?mode=send&coin=evm', 'send'], ['', 'portal']
   ]) {
     let selected;
-    vm.runInNewContext(bind + '\nbindGuiModeShell();', {URL,
+    const body = {dataset:{}};
+    vm.runInNewContext(bind + '\nbindGuiModeShell();', {URL, URLSearchParams, normalizeMode: value => value,
       window: {location: {href: 'https://chisel.example/' + query}},
-      document: {querySelectorAll() { return []; }}, setGuiMode(value) { selected = value; }});
+      document: {body, querySelectorAll() { return []; }}, setGuiMode(value) { selected = value; }});
     assert.equal(selected, expected);
+    if (expected === 'send') assert.equal(body.dataset.sendNetwork, 'polygon');
   }
 });
