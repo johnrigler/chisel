@@ -4284,7 +4284,8 @@
   }
 
   function weeklyArchiveConfigured(year) {
-    return safeArray(configValue("weeklyArchiveYears", [])).map(String).includes(String(year));
+    const years = configValue("weeklyArchiveYears", []);
+    return Array.isArray(years) && years.map(String).includes(String(year));
   }
 
   function fullArchiveRequested(url) {
@@ -4296,13 +4297,13 @@
   async function loadWeeklyArchive(url, year, opts) {
     const generation = state.portalLoadGeneration;
     const settings = {refresh: !!(opts && opts.refresh), timeoutMs: 10000};
-    const weeklyUrl = new URL("weekly.manifest.json", new URL(url, window.location.href)).href;
     const label = "Chisel " + year;
     const fallback = async () => {
       if (generation !== state.portalLoadGeneration) return null;
       return loadStaticManifest(url, Object.assign({}, opts, {label, badge:"archive", generation}));
     };
     if (!weeklyArchiveConfigured(year) || fullArchiveRequested(url)) return fallback();
+    const weeklyUrl = new URL("weekly.manifest.json", new URL(url, window.location.href)).href;
     const key = generation + ":" + url;
     const previous = weeklyCatalogContexts.get(key);
     if (previous && !(opts && opts.refresh)) return previous.promise;
@@ -4402,7 +4403,7 @@
       const imported = context.pages.filter(p => p.coin === "all" && context.imported.has(p.path));
       const n = imported.reduce((sum,p) => sum+p.records,0);
       const live = context.liveCount === null ? "Current archive count not checked." :
-        "Current manifest reports " + context.liveCount + " records." +
+        "Last fetched ordinary manifest reports " + context.liveCount + " records." +
         (context.liveCount !== context.manifest.records ? " Snapshot count differs; load full current index for newer data." : " Counts match, not a content verification.");
       note.textContent = (busy ? "Loading catalog… " : "") + (error ? error + " " : "") +
         (context.fullLoaded ? "Full current index loaded. " : "Weekly snapshot: " + n + " / " + context.manifest.records +
