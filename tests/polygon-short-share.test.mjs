@@ -12,7 +12,9 @@ test("short Polygon share contains exact UTF-8 bytes and only public text", asyn
   const api = (await load("chisel.evm.share.js")).CHISEL_EVM_SHARE;
   assert.equal(api.encodeText("é").hex,"0xc3a9");
   assert.equal(api.encodeText("x".repeat(80)).byteLength,80);
-  assert.throws(()=>api.encodeText("é".repeat(41)),/80/);
+  assert.equal(api.encodeText("é".repeat(41)).byteLength,82);
+  assert.equal(api.encodeText("é".repeat(41)).hex,"0x"+"c3a9".repeat(41));
+  assert.throws(()=>api.encodeText("   "),/public text/);
   const value="https://youtu.be/abcdefghijk";
   const url=new URL(api.workbenchUrl("https://example.org/chisel/?mode=send",value));
   assert.equal(url.pathname,"/chisel/evm.html");
@@ -50,5 +52,7 @@ test("MetaMask route retains only public draft and wallet preference", async () 
   assert.equal(api.sharedText(nested.hash), value);
   assert.equal(nested.search, "");
   assert.equal(api.sharedText(new URL(api.metamaskUrl(base, "", false, false)).hash), null);
-  assert.throws(() => api.metamaskUrl(base, "x".repeat(81), false, false), /80/);
+  const longer = new URL(api.metamaskUrl(base, "x".repeat(81), false, false));
+  assert.equal(api.sharedText(longer.hash), "x".repeat(81));
+  assert.equal(longer.search, "");
 });

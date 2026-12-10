@@ -20,7 +20,7 @@ test("main Send navigation retains the Polygon workbench", async () => {
   assert.match(main, /<option value="polygon">Polygon<\/option>/);
   assert.match(main, /data-mode-panel="polygon"/);
   assert.match(main, /<iframe class="polygonWorkbenchFrame" src="evm\.html\?rev=[^"]+"/);
-  assert.match(app, /document\.body\.dataset\.sendNetwork = "polygon";\s*setGuiMode\("send"\)/);
+  assert.match(app, /function openPolygonSend\(options\)\s*\{\s*document\.body\.dataset\.sendNetwork = "polygon";\s*stopReceiveMonitor\(\);\s*setGuiMode\("send"\)/);
 });
 
 test("an explicit Gomez Portal record opens Portal while a bare EVM link opens the workbench", async () => {

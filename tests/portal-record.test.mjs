@@ -155,7 +155,8 @@ test("open and Back preserve the existing list nodes, page, filter, expansion an
   await f.portal.openRecord(row.key);
   assert.equal(f.nodes.get("portalListView").hidden, true); assert.equal(f.nodes.get("portalRecordPage").hidden, false);
   assert.match(f.nodes.get("portalRecordContent").textContent, /Testing/);
-  assert.equal(f.record.parseRoute(f.context.location.href).txid, txid);
+  assert.equal(f.record.parseRoute(f.context.location.href), null, 'ordinary record opening preserves the list URL');
+  assert.ok(f.context.history.state.chiselTransientRecord);
   f.nodes.get("portalRecordCopyLink").onclick(); await flush();
   assert.equal(f.record.parseRoute(f.clipboard[0]).dataUrl, "");
   assert.equal(f.record.parseRoute(f.clipboard[0]).coin, "");

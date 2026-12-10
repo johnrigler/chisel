@@ -126,8 +126,8 @@ test('the document bottom also works below the results, but not inside an unfini
   assert.equal(desktop.renders, 0);
 });
 
-test('fractional scroll positions are accepted at the boundary and top swipes stay on the current page', () => {
+test('fractional scroll positions are accepted at the boundary and downward top swipes return one page', () => {
   const f = fixture(); f.list.scrollTop = 1098.5; f.begin(); f.move(); f.finish(); assert.equal(f.state.portalPage, 2);
   const top = fixture({page: 2}); top.list.scrollTop = 0; top.begin(); top.move(100, 500); top.finish(100, 500);
-  assert.equal(top.state.portalPage, 2);
+  assert.equal(top.state.portalPage, 1); assert.equal(top.renders, 1);
 });

@@ -105,9 +105,10 @@ test('provider failure or malformed balance is never reported as a zero balance'
   const invalid=fixture(url=>json(url.includes('/confirmed/')?{address:testAddress,confirmed:1}:{address:testAddress,unconfirmed:-2}));
   await assert.rejects(invalid.C.getCoin('bsvTestnet').getAddressBalance(null,{},testAddress));
   const partial=fixture(url=>url.includes('/confirmed/')?json({address:testAddress,confirmed:12}):json({},503));
-  const balance=await partial.C.getCoin('bsvTestnet').getAddressBalance(null,{},testAddress);
+  const balance=await partial.C.readBsvAddressBalance(testAddress,'testnet');
   assert.equal(balance.confirmedSats,12); assert.equal(balance.unconfirmedSats,null); assert.equal(balance.totalSats,null);
   assert.match(balance.warning,/HTTP 503/);
+  await assert.rejects(partial.C.getCoin('bsvTestnet').getAddressBalance(null,{},testAddress),/HTTP 503/);
   const f=fixture(url=>json(url.includes('/confirmed/')?{address:testAddress,confirmed:0}:{address:testAddress,unconfirmed:0}));
   assert.equal((await f.C.getCoin('bsvTestnet').getAddressBalance(null,{},testAddress)).totalSats,0);
 });

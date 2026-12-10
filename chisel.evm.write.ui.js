@@ -378,7 +378,7 @@
         const encoded = bridge.encodeText(shortText.value);
         shortText.setCustomValidity("");
         hexField.value = encoded.hex;
-        shortStatus.textContent = encoded.byteLength + " / 80 UTF-8 bytes; review the exact calldata before signing.";
+        shortStatus.textContent = encoded.byteLength + " UTF-8 bytes; review the exact calldata before signing.";
       } catch (error) {
         shortText.setCustomValidity(error.message);
         hexField.value = "0x";

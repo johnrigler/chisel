@@ -262,8 +262,17 @@ test("Polygon short-text handoff preloads only public bytes; wallet review remai
   f.get("chiselShortText").value="é".repeat(41);
   await f.get("chiselShortText").fire("input");
   assert.equal(f.get("chiselSendBtn").disabled,true);
+  assert.equal(f.get("chiselLogData").value,"0x"+"c3a9".repeat(41));
+  assert.match(f.get("chiselShortTextStatus").textContent,/82 UTF-8 bytes/);
+  assert.equal(f.calls.filter(x=>x.method==="eth_sendTransaction").length,0);
+  await f.get("chiselReviewBtn").fire("click");
+  assert.equal(f.get("chiselSendBtn").disabled,false);
+  assert.equal(f.calls.filter(x=>x.method==="eth_sendTransaction").length,0);
+  f.get("chiselShortText").value="   ";
+  await f.get("chiselShortText").fire("input");
+  assert.equal(f.get("chiselSendBtn").disabled,true);
   assert.equal(f.get("chiselLogData").value,"0x");
   await f.get("chiselReviewBtn").fire("click");
   assert.equal(f.get("chiselSendBtn").disabled,true);
-  assert.match(f.get("chiselWriteStatus").textContent,/80/);
+  assert.match(f.get("chiselWriteStatus").textContent,/public text/);
 });

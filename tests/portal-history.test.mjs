@@ -270,6 +270,7 @@ test("a hung Python API times out once, then catalog and transaction reads use s
     if (url === root + "transactions/litecoin/" + txid + ".json") return json(raw);
     return json({}, 404);
   });
+  f.portal.state.config.staticDataSources = [root];
   const loading = f.portal.listLocalTransactions();
   await new Promise(resolve => setImmediate(resolve));
   const timeout = [...f.timers.values()].find(timer => timer.ms === 2000);

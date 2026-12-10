@@ -210,16 +210,16 @@ test('coinbase and OP_RETURN rows remain visible with sensible labels', () => {
 });
 
 test('expanded Litecoin view keeps ledger flow ahead of supporting artifacts after the leading media preview', () => {
-  assert.match(source, /if \(ledgerFirst\) appendPortalFinanceDetails\(container, row\)/);
+  assert.match(source, /const transactionFlowActions = ledgerFirst \? appendPortalFinanceDetails\(container, row\) : null/);
   assert.match(source, /Chisel artifacts, annotations and raw JSON/);
-  assert.ok(source.indexOf('if (ledgerFirst) appendPortalFinanceDetails(container, row)') <
+  assert.ok(source.indexOf('const transactionFlowActions = ledgerFirst ? appendPortalFinanceDetails(container, row) : null') <
     source.indexOf('appendPortalInterpretedRecord(supportTarget, row)'));
 });
 
 test('Blockchair is a mainnet verification option without becoming a JSON API', async () => {
   const thunderwords = await readFile(new URL('../chisel.thunderwords.js', import.meta.url), 'utf8');
   assert.match(source, /blockchair\.com\/litecoin\/transaction\//);
-  assert.match(source, /litecoinspace\.org\/tx\//);
+  assert.match(thunderwords, /litecoinspace\.org\/testnet\/tx\//);
   assert.match(thunderwords, /blockchair\.com\/litecoin\/transaction\/\{txid\}/);
   assert.match(thunderwords, /electrsBaseUrl: "https:\/\/litecoinspace\.org\/api"/);
 });
