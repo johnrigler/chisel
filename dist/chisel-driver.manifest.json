@@ -45,8 +45,8 @@
     },
     {
       "path": "chisel.identity.js",
-      "sha256": "e8d02cd867b129f735649002769bca0bc302ee9c98cc48b85346eda755a35d86",
-      "bytes": 7909
+      "sha256": "99230e885ee4d4f96c49dd9ff8375acdb30709baffeaa63596c788bd871ff3f5",
+      "bytes": 7961
     },
     {
       "path": "chisel.ravencoin.js",
@@ -93,7 +93,7 @@
     "public-provider": "Driver uses one or more public provider APIs for UTXOs, transaction lookup, and broadcast."
   },
   "keyPrintTool": "tools/keyPrint/index.html",
-  "sha256": "0b734759965c0537ff3c13ed123d4c59e5f54d6b7dbbd6db3368aeeb8370df63",
-  "bytes": 324138,
+  "sha256": "a42695e177080543e06d52325e45c86750f9cc8728695801a2e9efe91182119e",
+  "bytes": 324190,
   "externalRuntimeDependencies": []
 }
