@@ -47,4 +47,38 @@ Fast-forward
  render_blocks.cjs                |  4 [32m++[m[31m--[m
  4 files changed, 39 insertions(+), 12 deletions(-)
 Preparing worktree (detached HEAD 8370fad)
-HEAD i
+HEAD is now at 8370fad Package relocated JS and allow dry-run archive core candidates
+[32m✔ contract registry separates shared ABI, implementation and deployed Polygon address [90m(3.445207ms)[39m[39m
+[32m✔ Jethro calldata retains exact Unicode and never signs or sends in the build stage [90m(1.91839ms)[39m[39m
+[32m✔ Gomez registry encodes four address/uint256 pairs with exact, decimal-string amounts [90m(3.402959ms)[39m[39m
+[32m✔ Gomez rejects malformed input before wallet interaction [90m(1.224524ms)[39m[39m
+[32m✔ wallet connect, simulation and gas review never send a transaction [90m(5.488928ms)[39m[39m
+[32m✔ Gomez wallet review simulates tell, checks code, and sends only approved calldata [90m(3.733769ms)[39m[39m
+[32m✔ Gomez owner-only revert, wrong chain, missing code and stale review prevent sends [90m(3.996514ms)[39m[39m
+[32m✔ wrong chain, no bytecode, and simulation failure all stop before send [90m(1.600284ms)[39m[39m
+[32m✔ only exact previously reviewed calldata can be sent; a send cannot be replayed [90m(1.918941ms)[39m[39m
+[32m✔ account changes, chain changes, code changes, and invalidation block stale submission [90m(3.179787ms)[39m[39m
+[32m✔ an input or wallet change during asynchronous review cannot reactivate a stale send [90m(28.008379ms)[39m[39m
+[32m✔ transaction receipt distinguishes pending, confirmed, and reverted execution [90m(4.138602ms)[39m[39m
+[32m✔ EVM workbench includes the writer scripts and explicit review and send controls [90m(10.327866ms)[39m[39m
+[32m✔ identical Polygon intent cannot be resent through a fresh writer and review [90m(2.629328ms)[39m[39m
+[32m✔ ambiguous wallet outcome stays blocked on new review [90m(2.151245ms)[39m[39m
+[32m✔ one canonical release value is shared by Chisel pages [90m(16.821695ms)[39m[39m
+[34mℹ tests 16[39m
+[34mℹ suites 0[39m
+[34mℹ pass 16[39m
+[34mℹ fail 0[39m
+[34mℹ cancelled 0[39m
+[34mℹ skipped 0[39m
+[34mℹ todo 0[39m
+[34mℹ duration_ms 575.479093[39m
+MVC archive audit: 61 receipts, 1516 selected records
+Static archive assembled: /tmp/chisel_2026-publish-hf4ynz59/site
+Static blocks: 303; repaired portal paths: 0; unknown: 0; invalid: 0
+Directory navigation: 52,451 directories; 24,796 byte pages
+Generated files: 52774 Pages shell bytes: 5140090
+Dry run: no publication files installed. Repeat with --apply.
+[?2004hjohn@rigler:~/mnt/chisel$ [?2004l
+exit
+
+Script done on 2026-12-11 04:06:20+00:00 [COMMAND_EXIT_CODE="0"]
