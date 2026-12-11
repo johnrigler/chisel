@@ -1,5 +1,9 @@
 # Chisel: Next Development Sequence
 
+## Deferred: MetaApp / Open Agent Internet interoperability
+
+The [tools/metaapp proposal](../tools/metaapp/README.md) preserves the example PIN, portable reader and upstream pull request strategy. This is not an active development task; resume only on John's explicit instruction. The archive priorities below remain unchanged.
+
 ## Current archive ingestion priority: December 9, 2026
 
 Follow the [shared transaction-first Skulker contract](FEDERATED_ARCHIVES.md#shared-transaction-first-skulker-contract-2026-12-09).

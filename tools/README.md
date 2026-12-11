@@ -225,3 +225,7 @@ Everything else can orbit it.
 ## Recast video
 
 [Recast](recast/) is the static Mogwai composition tool: one playing video, switchable layouts, timed text/image panels, and FFmpeg export with unchanged source audio. [Usage and source](recast/README.md). The distribution record is `recast/SOURCE.json`.
+
+## Deferred interoperability tools
+
+- [MetaApp / Open Agent Internet](metaapp/README.md): future portable Chisel reader integration and upstream pull requests. **Design saved; implementation deferred.**
