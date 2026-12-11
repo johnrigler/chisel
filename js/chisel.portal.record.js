@@ -2,7 +2,7 @@
   "use strict";
 
   const TXID = /^[0-9a-f]{64}$/;
-  const COINS = ["litecoin", "litecoinTestnet", "digibyte", "ravencoin", "bitcoin", "bsv", "bsvTestnet", "dogecoin", "ecash", "evm"];
+  const COINS = ["litecoin", "litecoinTestnet", "digibyte", "ravencoin", "bitcoin", "bsv", "bsvTestnet", "mvc", "dogecoin", "ecash", "evm"];
 
   // Share only public, credential-free file URLs. Local API configuration and
   // unrelated URL parameters must never be copied into a record link.
@@ -378,12 +378,12 @@
       if (copy) copy.onclick = function () {
         if (!current) return;
         if (!current.row) return;
-        deps.copy(compactRecordUrl(current.row, root.location.href), copy).catch(function (error) { deps.status(error.message, true); });
+        deps.copy(root.CHISEL_PORTAL_STORE.canonicalCoinForRow(current.row) === "mvc" ? recordUrl(current.row,root.location.href,deps.sourceUrl(current.row)) : compactRecordUrl(current.row, root.location.href), copy).catch(function (error) { deps.status(error.message, true); });
       };
       const qualifiedCopy = get("portalRecordCopyQualifiedLink");
       if (qualifiedCopy) qualifiedCopy.onclick = function () {
         if (!current || !current.row) return;
-        deps.copy(compactRecordUrl(current.row, root.location.href, true), qualifiedCopy).catch(function (error) { deps.status(error.message, true); });
+        deps.copy(root.CHISEL_PORTAL_STORE.canonicalCoinForRow(current.row) === "mvc" ? recordUrl(current.row,root.location.href,deps.sourceUrl(current.row)) : compactRecordUrl(current.row, root.location.href, true), qualifiedCopy).catch(function (error) { deps.status(error.message, true); });
       };
       if (facebook) facebook.onclick = function () {
         if (!current) return;

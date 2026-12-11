@@ -37,3 +37,9 @@ test('qualified MVC Buzz and files retain short protocol headings and decoded te
  assert.equal(api.presentation({files:[{protocol:'MetaID',name:'/protocols/simpleanswer'}],opReturnText:JSON.stringify({content:'第一行\\n第二行'.replace('\\n','\n')})}).text,'第一行\n第二行');
  assert.equal(api.presentation({files:[{protocol:'B',name:'/protocols/simplebuzz'}]}),null);
 });
+
+test('Buzz image references are derived from the public envelope without a fetch',()=>{
+ const summary={files:[{protocol:'MetaID',name:'/protocols/simplebuzz'}],opReturnText:JSON.stringify({content:'3',attachments:['metafile://'+pin+'.jpg','https://example.com/image.jpg','metafile://'+pin+'.svg']})};
+ const refs=api.imageReferences(summary);
+ assert.equal(refs.length,1);assert.equal(refs[0].pin,pin);
+});

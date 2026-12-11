@@ -795,3 +795,11 @@ test("shared media renderer omits empty thumbnails and removes failed images wit
   assert.match(target.textContent, /Real description/);
   assert.ok(!target.textContent.includes(card.title));
 });
+
+test("MVC records support qualified links with exact public raw archive paths",()=>{
+ const f=fixture(), source="https://raw.githubusercontent.com/johnrigler/chisel_2026/main/data/transactions/mvc/202173/ab/"+txid+".json";
+ const url=f.record.recordUrl({coin:"mvc",txid},f.context.location.href,source);
+ const route=f.record.parseRoute(url);
+ assert.equal(route.coin,"mvc");assert.equal(route.txid,txid);assert.equal(route.dataUrl,source);
+ assert.equal(f.record.parseRoute(f.record.compactRecordUrl({coin:"mvc",txid},url,true)).coin,"mvc");
+});

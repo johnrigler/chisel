@@ -2788,7 +2788,37 @@
     }, 0);
   }
 
+  function archivedMetaFile(ref) {
+    if (!ref || !ref.image) return null;
+    const txid = ref.pin.slice(0,64);
+    const row = state.portalRowKeys[rowKey({coin:"mvc",txid})];
+    if (!row || rowMetaIdUrl(row).split("/").pop() !== ref.pin) return null;
+    const meta = metaIdPresentation(row);
+    const asset = imageAssetFromSummary(row.summary);
+    return meta && meta.path === "/file" && asset && /^image\/(?:jpeg|png|gif|webp|avif|bmp)$/i.test(asset.mime) &&
+      /^assets\/mvc\/[a-z0-9/._-]+$/i.test(asset.path) && !asset.path.split("/").includes("..") ? {row,asset} : null;
+  }
+
+  function buzzArchivedImages(row) {
+    if (canonicalCoinForRow(row) !== "mvc" || !window.CHISEL_METAID) return [];
+    return window.CHISEL_METAID.imageReferences(row.summary).map(archivedMetaFile).filter(Boolean);
+  }
+
   function appendRowThumbnail(cell, row) {
+    const buzz = buzzArchivedImages(row)[0];
+    if (buzz) {
+      const img = document.createElement("img");
+      img.className = "portalStreamThumbImage portalStreamThumbRemote";
+      img.alt = "SimpleBuzz attachment";
+      img.title = "Archived MetaFile attachment";
+      img.loading = "lazy";
+      img.referrerPolicy = "no-referrer";
+      img.style.objectFit = "contain";
+      if (setPortalAssetImage(img,buzz.asset.path,buzz.row)) {
+        cell.appendChild(img);
+        return "";
+      }
+    }
     const bsvThumbnail = bsvThumbnailForRow(row);
     if (bsvThumbnail) {
       const img = document.createElement("img");
@@ -6503,7 +6533,7 @@
       row.rawSourceUrl, row.blockTime, row.confirmed, row.ledgerObserved, row.loadError, row.dateLookupError,
       getPortalAnnotation(row), row.notepadStatus, state.personalAccount, !!state.pendingHydration[row.key],
       !!state.pendingDateLookup[row.key], !!state.attemptedFinanceLookup[row.key],
-      rowExplorerUrl(row), portalRecordUrl(row),
+      rowExplorerUrl(row), portalRecordUrl(row), buzzArchivedImages(row).map(({row,asset})=>[asset.path,row.staticBaseUrl,row.staticRemoteBaseUrls]),
       collectEvmMediaCards(row).map(function (card) { return readPageMetadata(card.url); }),
       getStaticDataSources(), getFileProxyUrl(), state.fileProxyAvailable,
       configValue("inlineImageThumbScale", 2), configValue("inlineImageScale", 12), configValue("inlineImageExpandedScale", 12)]);
@@ -6700,6 +6730,18 @@
     actions.className = "actions portalInlineActions";
 
     const recordLink = window.CHISEL_PORTAL_RECORD ? portalRecordUrl(row) : "";
+    if (recordLink && !row.draftRecord) {
+      const copy = document.createElement("button");
+      copy.type = "button"; copy.className = "secondaryButton";
+      copy.textContent = "COPY RECORD LINK";
+      copy.onclick = event => {
+        event.preventDefault(); event.stopPropagation();
+        const api = window.CHISEL_PORTAL_RECORD;
+        const url = canonicalCoinForRow(row) === "mvc" ? api.recordUrl(row,window.location.href,recordDataUrl(row)) : api.compactRecordUrl(row,window.location.href,true);
+        copyPortalText(url,copy).catch(error=>setStatus(error.message || String(error),true));
+      };
+      actions.appendChild(copy);
+    }
     if (!(options && options.recordPage) && recordLink) {
       const open = document.createElement("a");
       open.className = "secondaryButton";
@@ -6845,7 +6887,8 @@
           metaidView = window.CHISEL_METAID.render(document, model, {
             operation: file.operation, pin: pinUrl ? pinUrl.split("/").pop() : "",
             metaId: info.metaId || info.metaID || info.MetaID,
-            recordHref: txid => relatedRecordUrl("mvc", txid)
+            recordHref: txid => relatedRecordUrl("mvc", txid),
+            loadImage: (img,ref) => { const found = archivedMetaFile(ref); if (!found) return false; return !!setPortalAssetImage(img,found.asset.path,found.row); }
           });
           if (metaidView) section.appendChild(metaidView);
         }
@@ -7930,7 +7973,8 @@
   }
 
   function portalRecordUrl(row) {
-    return window.CHISEL_PORTAL_RECORD.compactRecordUrl(row, window.location.href);
+    const api = window.CHISEL_PORTAL_RECORD;
+    return canonicalCoinForRow(row) === "mvc" ? api.recordUrl(row,window.location.href,recordDataUrl(row)) : api.compactRecordUrl(row, window.location.href);
   }
 
   // Exact-ID search is independent of the scanner's inventory freshness.
@@ -8202,7 +8246,12 @@
   }
 
   function relatedRecordUrl(coin,txid) {
-    return window.CHISEL_PORTAL_RECORD.compactRecordUrl({coin,txid},window.location.href,true);
+    const api = window.CHISEL_PORTAL_RECORD;
+    if (coin === "mvc") {
+      const row = state.portalRowKeys[rowKey({coin,txid})];
+      return row ? api.recordUrl(row,window.location.href,recordDataUrl(row)) : api.compactRecordUrl({coin,txid},window.location.href);
+    }
+    return api.compactRecordUrl({coin,txid},window.location.href,true);
   }
   function openRelatedRecord(coin,txid) {
     if(!/^(?:bsv|bsvTestnet)$/.test(coin)||!TXID_RE.test(txid))return Promise.resolve(null);

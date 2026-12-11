@@ -35,6 +35,14 @@
     }
     return {title, path, text, file};
   }
+  function imageReferences(summary) {
+    const model = presentation(summary);
+    if (!model || model.path !== "/protocols/simplebuzz") return [];
+    try {
+      const buzz = simpleBuzz(JSON.parse(summary.opReturnText), model.path);
+      return buzz ? buzz.attachments.map(value => reference(value,"metafile")).filter(ref => ref && ref.image) : [];
+    } catch (_) { return []; }
+  }
   function simpleBuzz(value, path) {
     if (protocolPath(path) !== "/protocols/simplebuzz" || !value || typeof value !== "object" ||
         Array.isArray(value) || typeof value.content !== "string") return null;
@@ -94,9 +102,10 @@
           button.addEventListener("click",event=>{
             event.stopPropagation(); button.disabled=true;
             const img=doc.createElement("img"); img.alt="MetaID attachment"; img.referrerPolicy="no-referrer";
-            Object.assign(img.style,{display:"block",maxWidth:"100%",maxHeight:"75vh",objectFit:"contain"});
+            Object.assign(img.style,{display:"block",width:"auto",height:"auto",aspectRatio:"auto",maxWidth:"100%",maxHeight:"75vh",objectFit:"contain",background:"transparent"});
             img.addEventListener("error",()=>{img.remove();button.disabled=false;button.textContent="Retry image";});
-            item.appendChild(img); img.src=ref.stream;
+            item.appendChild(img);
+            if (typeof options.loadImage !== "function" || !options.loadImage(img,ref)) img.src=ref.stream;
           });
           item.appendChild(button);
         }
@@ -128,5 +137,5 @@
     section.appendChild(metadata);
     return section;
   }
-  root.CHISEL_METAID=Object.freeze({reference,protocolPath,presentation,simpleBuzz,appendText,render});
+  root.CHISEL_METAID=Object.freeze({reference,protocolPath,presentation,imageReferences,simpleBuzz,appendText,render});
 })(typeof window!=="undefined"?window:globalThis);
