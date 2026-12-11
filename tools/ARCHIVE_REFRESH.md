@@ -1,6 +1,7 @@
 # Annual archive refresh
 
-The same generator builds a static annual archive from a full local checkout or a blobless GitHub Actions clone. It does not commit, push, or mutate archive custody.
+The same generator builds a static annual archive from a full local checkout or a blobless
+ GitHub Actions clone. It does not commit, push, or mutate archive custody.
 
 From a directory containing the Chisel and annual checkouts:
 
@@ -9,7 +10,8 @@ From a directory containing the Chisel and annual checkouts:
 
 For a standalone local/IPFS distribution including committed raw files:
 
-    python3 chisel/tools/archive_browse.py chisel_2026 chisel_2026-portable johnrigler/chisel_2026 --portable
+    python3 chisel/tools/archive_browse.py \
+    chisel_2026 chisel_2026-portable johnrigler/chisel_2026 --portable
 
 Use a fresh output directory each time. Local mode reads exact sizes from local Git objects. GitHub Actions explicitly uses --remote-metadata, which reads sizes via GitHub without downloading raw blobs. No GitHub API is required for local generation. Portable mode copies clean committed data files; remote mode links to immutable GitHub revisions.
 
