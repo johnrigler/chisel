@@ -20,7 +20,8 @@
     const resolved = metaAppReference(record.pinId || record.id || record.pin_id || expectedPin);
     if (!resolved || resolved.pin !== expectedPin) return null;
     const chain = String(record.chainName || record.chain || "").toLowerCase();
-    const coin = ({mvc:"mvc",space:"mvc",microvisionchain:"mvc",btc:"bitcoin",bitcoin:"bitcoin",bsv:"bsv",bitcoinsv:"bsv"})[chain] || "";
+    const chains = {mvc:"mvc",space:"mvc",microvisionchain:"mvc",btc:"bitcoin",bitcoin:"bitcoin",bsv:"bsv",bitcoinsv:"bsv"};
+    const coin = Object.prototype.hasOwnProperty.call(chains, chain) ? chains[chain] : "";
     return {record,coin};
   }
   function reference(value, kind) {

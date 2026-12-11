@@ -19,6 +19,7 @@ test('MetaApp metadata validates path and PIN and does not guess a chain',()=>{
   const record = {id:pin,path:'/protocols/metaapp',chainName:'mvc',contentSummary:'<script>alert(1)</script>'};
   assert.equal(api.metaAppRecord({data:{pin:record}},pin).coin,'mvc');
   assert.equal(api.metaAppRecord({data:{...record,chainName:''}},pin).coin,'');
+  assert.equal(api.metaAppRecord({data:{...record,chainName:'constructor'}},pin).coin,'');
   assert.equal(api.metaAppRecord({data:{...record,path:'/protocols/simplebuzz'}},pin),null);
   assert.equal(api.metaAppRecord({data:{...record,id:'a'.repeat(64)+'i0'}},pin),null);
 });
