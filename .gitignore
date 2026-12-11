@@ -17,5 +17,3 @@ tools/secp256k1Migration/node_modules/
 # Temporary Hardhat compile input mirrored from canonical root Solidity
 /tools/m64Artifact/contracts/M64Dictionary.sol
 
-# Local terminal session recordings and debug output
-/debug/
