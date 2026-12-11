@@ -15,6 +15,7 @@ function node(tag) {
   };
 }
 const api = vm.runInNewContext(helpers + "\n({portalPayloadForRow,appendReadablePortalText})", {
+  metaIdPresentation:()=>null, // This fixture exercises non-MVC literal text.
   document:{createElement:node},
   appendLinkedTransactionText:(n,v)=>{n.textContent=v;},
   rawDecodedForRow:row=>row.raw?.decoded || {},
