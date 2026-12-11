@@ -199,6 +199,12 @@
           (isGenericTitle(incoming.title) && !isGenericTitle(previous.title)))) {
         merged.title = previous.title;
       }
+      const oldMeta = safeArray(previous.files).find(file => file && file.protocol === "MetaID" && /(?:^|:)\/(?:protocols\/[a-z0-9_-]+|file)$/i.test(file.name || file.path || ""));
+      if (oldMeta && !safeArray(incoming.files).some(file => file && file.protocol === "MetaID" && /(?:^|:)\/(?:protocols\/[a-z0-9_-]+|file)$/i.test(file.name || file.path || ""))) {
+        merged.files = previous.files;
+        if (previous.title) merged.title = previous.title;
+        if (previous.recordType) merged.recordType = previous.recordType;
+      }
       const previousTime = normalizeUnixTime(previous.blockTime || previous.block_time || previous.time || previous.timestamp);
       const incomingTime = normalizeUnixTime(incoming.blockTime || incoming.block_time || incoming.time || incoming.timestamp);
       const previousIsExact = previousTime && !previous.blockTimeEstimated;

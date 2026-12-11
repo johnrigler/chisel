@@ -11,8 +11,32 @@
     return {pin, label:value, href:MAN+"/pin/"+pin,
       stream:MAN+"/stream/"+pin, image:/^(jpg|jpeg|png|gif|webp|avif|bmp)$/.test(extension)};
   }
+  // Qualified paths preserve the owner in source metadata, not in the short heading.
+  function protocolPath(value) {
+    const match = /(?:^|:)\/(protocols\/[a-z0-9][a-z0-9_-]*|file)$/i.exec(String(value || ""));
+    return match ? "/" + match[1].toLowerCase() : "";
+  }
+  function presentation(summary) {
+    summary = summary || {};
+    const file = (Array.isArray(summary.files) ? summary.files : []).find(f => f && f.protocol === "MetaID" && protocolPath(f.name || f.path));
+    if (!file) return null;
+    const path = protocolPath(file.name || file.path);
+    const name = path.split("/").pop();
+    const labels = {simplebuzz:"SimpleBuzz", simpleanswer:"SimpleAnswer", paylike:"PayLike", paycomment:"PayComment", metaapp:"MetaApp"};
+    const mime = String(file.mime || "");
+    const title = name === "file" ? (/^image\//i.test(mime) ? "MetaFile · " + mime.split("/")[1].toUpperCase() : "MetaFile" + (mime ? " · " + mime : "")) : (labels[name] || name);
+    let text = "";
+    const saved = typeof summary.opReturnText === "string" ? summary.opReturnText : "";
+    if (name === "simplebuzz" || name === "simpleanswer") {
+      try {
+        const value = JSON.parse(saved);
+        if (value && typeof value.content === "string" && (!value.contentType || /^text\/plain(?:\s*;|$)/i.test(value.contentType))) text = value.content;
+      } catch (_) {}
+    }
+    return {title, path, text, file};
+  }
   function simpleBuzz(value, path) {
-    if (path !== "/protocols/simplebuzz" || !value || typeof value !== "object" ||
+    if (protocolPath(path) !== "/protocols/simplebuzz" || !value || typeof value !== "object" ||
         Array.isArray(value) || typeof value.content !== "string") return null;
     const mime = typeof value.contentType === "string" ? value.contentType : "";
     if (mime && !/^text\/plain(?:\s*;|$)/i.test(mime)) return null;
@@ -104,5 +128,5 @@
     section.appendChild(metadata);
     return section;
   }
-  root.CHISEL_METAID=Object.freeze({reference,simpleBuzz,appendText,render});
+  root.CHISEL_METAID=Object.freeze({reference,protocolPath,presentation,simpleBuzz,appendText,render});
 })(typeof window!=="undefined"?window:globalThis);

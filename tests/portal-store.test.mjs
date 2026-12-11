@@ -165,3 +165,12 @@ test("generic Mogwai and Chisel titles cannot replace ledger text", () => {
     assert.equal(merged.title,"test"); assert.equal(merged.cleanText,"test");
   }
 });
+
+test("MVC hydration cannot discard indexed MetaID protocol metadata", () => {
+  const store = createStore();
+  const rich = {title:"MetaID · /protocols/simplebuzz",files:[{protocol:"MetaID",name:"/protocols/simplebuzz",mime:"application/json"}],opReturnText:'{"content":"5"}'};
+  const merged = store.mergeSummary(rich,{title:"MetaID",files:[{protocol:"MetaID",name:""}],opReturnText:"00ff"});
+  assert.equal(merged.title,rich.title);
+  assert.equal(merged.files[0].name,rich.files[0].name);
+  assert.equal(merged.opReturnText,rich.opReturnText);
+});

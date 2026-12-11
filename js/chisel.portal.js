@@ -573,10 +573,17 @@
     return "";
   }
 
+  function metaIdPresentation(row) {
+    return row && canonicalCoinForRow(row) === "mvc" && window.CHISEL_METAID
+      ? window.CHISEL_METAID.presentation(row.summary) : null;
+  }
+
   function displayTitleForRow(row) {
     prepareEvmRow(row);
     const notedTitle = getPortalAnnotation(row).metadata.title;
     if (typeof notedTitle === "string" && notedTitle.trim()) return truncateText(notedTitle, 96);
+    const meta = metaIdPresentation(row);
+    if (meta) return meta.title;
     const interpreted=window.CHISEL_PORTAL_EXPLORE && /^(?:bsv|bsvTestnet)$/.test(canonicalCoinForRow(row)) ? window.CHISEL_PORTAL_EXPLORE.facts(row).name : "";
     if(interpreted)return truncateText(interpreted,96);
     const target = recordTargetUrlForRow(row);
@@ -2055,7 +2062,7 @@
     if (normalizeCoinName(value.coin || (indexEntry && indexEntry.coin)) === "mvc" && window.CHISEL_TRANSFORM) {
       const interpreted = window.CHISEL_TRANSFORM.classifyRecord(value,"mvc");
       Object.assign(summary,{coin:"mvc",ticker:"SPACE",files:interpreted.files,recordKind:interpreted.kind,
-        title:interpreted.title || "MVC transaction",opReturnText:interpreted.text});
+        title:interpreted.title || "MVC transaction",opReturnText:interpreted.text,recordType:interpreted.recordType});
     }
     if (/^(?:bsv|bsvTestnet)$/.test(normalizeCoinName(indexEntry && (indexEntry.coin || indexEntry.ticker))) && window.CHISEL_BSV_MEDIA) {
       Object.assign(summary, window.CHISEL_TRANSFORM ? window.CHISEL_TRANSFORM.summarizeBsv(value) : window.CHISEL_BSV_MEDIA.summarize(value));
@@ -4281,6 +4288,8 @@
       s.hash, s.title, s.cleanText, s.primaryUrl, s.functionName, s.methodId, s.contractName, s.contractAddress, s.coin,
       d.kind, d.message, d.text, d.artifact, d.body
     ];
+    safeArray(s.files).forEach(function (file) { if (file && file.protocol === "MetaID") parts.push(file.name, file.path, file.mime); });
+    const meta = metaIdPresentation(row); if (meta) parts.push(meta.title, meta.text);
     safeArray(s.evmReceivers).forEach(function (x) { parts.push(x); });
     safeArray(d.receivers).forEach(function (x) { parts.push(x); });
     portalRowAddresses(row).forEach(function (x) { parts.push(x); });
@@ -5465,6 +5474,15 @@
   }
 
   function portalPayloadForRow(row) {
+    // A MetaID envelope is not free-form OP_RETURN text. Prefer its decoded
+    // payload and never replace a recognized file with script hex on hydration.
+    const meta = metaIdPresentation(row);
+    if (meta) {
+      const saved = String((row.summary || {}).opReturnText || "");
+      const binary = meta.path === "/file" && !/^text\//i.test(meta.file.mime || "");
+      const text = meta.text || (binary ? "" : saved && !/^(?:[0-9a-f]{32,})$/i.test(saved.trim()) && !saved.includes("\ufffd") ? portalPayloadPreview(saved) : "");
+      return {text, yaml:false, preformatted:/[\r\n]/.test(text)};
+    }
     const yaml = yamlTextForRow(row);
     if (yaml) return {text: yaml, yaml: true, preformatted: true};
     const summary = row && row.summary || {};
@@ -6664,7 +6682,7 @@
     if(post)title.textContent=options&&options.recordPage?"Transaction details":interpreted.twetchTitle(post);
     else if(interpreted && !getPortalAnnotation(row).metadata.title)title.textContent=interpreted.facts(row).name||title.textContent;
     if (inlineImage) title.textContent = "Embedded " + inlineImage.mime.slice(6).toUpperCase() + " image";
-    if (portalPayloadForRow(row).preformatted) title.textContent = "Transaction details";
+    if (portalPayloadForRow(row).preformatted && !metaIdPresentation(row)) title.textContent = "Transaction details";
 
     const tx = document.createElement("code");
     tx.textContent = row.txid || "";
@@ -7433,6 +7451,8 @@
     // Titles and payloads are not external link wrappers.
     if (yamlText) {
       titleWrap.title = "";
+      const meta = metaIdPresentation(row);
+      if (meta) { const label = document.createElement("span"); label.className = "portalStreamHeading"; label.textContent = titleText; titleWrap.appendChild(label); }
       if (!expanded) appendReadablePortalText(titleWrap, payload.text, payload.yaml);
       item.classList.add("hasOpReturnText");
     } else {

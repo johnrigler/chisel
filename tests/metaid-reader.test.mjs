@@ -25,3 +25,15 @@ test('ledger text stays text; native references become anchors without fetching'
  const item=view.children[3].children[0];assert.equal(item.children[1].textContent,'Load image');
  assert.equal(item.children.some(x=>x.tag==='img'),false);
 });
+
+test('qualified MVC Buzz and files retain short protocol headings and decoded text',()=>{
+ const prefix='bc1p20k3x2c4mglfxr5wa5sgtgechwstpld80kru2cg4gmm4urvuaqqsvapxu0:';
+ const value={content:'5',contentType:'text/plain;utf-8',attachments:['metafile://'+pin+'.jpg'],quotePin:pin};
+ const summary={title:'MetaID · '+prefix+'/protocols/simplebuzz',files:[{protocol:'MetaID',name:prefix+'/protocols/simplebuzz',mime:'application/json'}],opReturnText:JSON.stringify(value)};
+ assert.equal(api.presentation(summary).title,'SimpleBuzz');
+ assert.equal(api.presentation(summary).text,'5');
+ assert.equal(api.simpleBuzz(value,summary.files[0].name).quote.pin,pin);
+ assert.equal(api.presentation({files:[{protocol:'MetaID',name:prefix+'/file',mime:'image/jpeg'}]}).title,'MetaFile · JPEG');
+ assert.equal(api.presentation({files:[{protocol:'MetaID',name:'/protocols/simpleanswer'}],opReturnText:JSON.stringify({content:'第一行\\n第二行'.replace('\\n','\n')})}).text,'第一行\n第二行');
+ assert.equal(api.presentation({files:[{protocol:'B',name:'/protocols/simplebuzz'}]}),null);
+});
