@@ -4142,11 +4142,29 @@
     return "https://man.metaid.io/pin/" + txid + "i" + owner;
   }
 
+  // Agent Browser uses the same MAN PIN, with protocol-aware rendering for Buzz and MetaApps.
+  function rowAgentBrowserUrl(row) {
+    const manUrl = rowMetaIdUrl(row);
+    if (!manUrl) return "";
+    const pin = manUrl.split("/").pop();
+    if (!/^[0-9a-f]{64}i[0-9]+$/.test(pin)) return "";
+    const files = (row.summary || {}).files;
+    const protocols = new Set((Array.isArray(files) ? files : [])
+      .filter(file => file && file.protocol === "MetaID")
+      .map(file => String(file.path || file.name || "").match(/(?:^|:)\/protocols\/([a-z0-9][a-z0-9-]*)$/i)?.[1]?.toLowerCase())
+      .filter(Boolean));
+    const base = "https://openagentinternet.org/browser/";
+    if (protocols.size === 1 && protocols.has("simplebuzz")) return base + "map/simplebuzz/pin/" + pin;
+    if (protocols.size === 1 && protocols.has("metaapp")) return base + "metaapp/" + pin;
+    return base + "pin/" + pin;
+  }
+
   function mvcExplorerControls(row) {
     if (canonicalCoinForRow(row) !== "mvc") return null;
     const links = [
       {label:"MVCScan", url:rowExplorerUrl(row), title:"Verify transaction on MVCScan"},
-      {label:"MetaID", url:rowMetaIdUrl(row), title:"Open MetaID PIN in MAN Explorer"}
+      {label:"MetaID", url:rowMetaIdUrl(row), title:"Open MetaID PIN in MAN Explorer"},
+      {label:"Agent Browser", url:rowAgentBrowserUrl(row), title:"Open this record in Open Agent Internet"}
     ].filter(link => link.url);
     if (!links.length) return null;
     const group = document.createElement("span");

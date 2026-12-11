@@ -38,3 +38,22 @@ test('MAN links use the owner output rather than the data output', () => {
   assert.equal(resolvePin({txid,summary:{...summary,coin:'bsv'}}),'');
   assert.equal(resolvePin({txid,summary,draftRecord:true}),'');
 });
+
+test('Agent Browser opens Buzz using the protocol route and preserves the MAN PIN', () => {
+  const pinSource = portal.match(/  function rowMetaIdUrl\(row\) \{[\s\S]*?\n  \}/)[0];
+  const agentSource = portal.match(/  function rowAgentBrowserUrl\(row\) \{[\s\S]*?\n  \}/)[0];
+  const resolveAgent = vm.runInNewContext(pinSource + '\n' + agentSource + '\nrowAgentBrowserUrl', {
+    canonicalCoinForRow: window.CHISEL_PORTAL_STORE.canonicalCoinForRow,
+    getOutputAddress: output => output.scriptPubKey?.address || ''
+  });
+  const txid = '1e81704c03fbf5c8c60ecb9da43af46caabe950c3cc8bca05d08115c0e2076e7';
+  const base = 'https://openagentinternet.org/browser/';
+  const row = name => ({txid, summary:{coin:'mvc',pinId:txid+'i3',files:[{protocol:'MetaID',name}]}});
+  assert.equal(resolveAgent(row('bc1p20k3x2c4mglfxr5wa5sgtgechwstpld80kru2cg4gmm4urvuaqqsvapxu0:/protocols/simplebuzz')), base+'map/simplebuzz/pin/'+txid+'i3');
+  assert.equal(resolveAgent(row('/protocols/metaapp')), base+'metaapp/'+txid+'i3');
+  assert.equal(resolveAgent(row('/protocols/paylike')), base+'pin/'+txid+'i3');
+  assert.equal(resolveAgent({...row('/protocols/simplebuzz'),draftRecord:true}), '');
+  assert.equal(resolveAgent({txid,summary:{coin:'mvc'}}), '');
+  assert.equal(resolveAgent({txid,summary:{coin:'bsv',files:[{protocol:'MetaID',name:'/protocols/simplebuzz'}]}}), '');
+  assert.match(portal, /label:"Agent Browser", url:rowAgentBrowserUrl\(row\)/);
+});
