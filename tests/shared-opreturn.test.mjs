@@ -3,7 +3,7 @@ import {readFile} from "node:fs/promises";
 import test from "node:test";
 import vm from "node:vm";
 
-const source = await readFile(new URL("../app.js", import.meta.url), "utf8");
+const source = await readFile(new URL("../js/app.js", import.meta.url), "utf8");
 function handler(name) {
   const found = new RegExp("^  (?:async )?function " + name + "\\(", "m").exec(source);
   assert.ok(found, "missing production handler: " + name);

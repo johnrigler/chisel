@@ -2,7 +2,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import {readFile} from 'node:fs/promises';
 import vm from 'node:vm';
-const window={}; vm.runInNewContext(await readFile(new URL('../chisel.metaid.js',import.meta.url),'utf8'),{window,URL});
+const window={}; vm.runInNewContext(await readFile(new URL('../js/chisel.metaid.js',import.meta.url),'utf8'),{window,URL});
 const api=window.CHISEL_METAID, pin='fbf823cc99698ebda03f039b28187b5971c5840eed846907f16969d0bc62393di0';
 test('SimpleBuzz retains original content and resolves native references',()=>{
  const raw={content:'5\r\n  pin://'+pin,contentType:'text/plain;utf-8',attachments:['metafile://'+pin+'.jpg'],quotePin:pin};

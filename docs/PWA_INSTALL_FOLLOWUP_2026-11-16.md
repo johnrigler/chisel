@@ -8,7 +8,7 @@ Status: **PWA installation and Android share target remain unverified.** These n
 - User saw **Chisel 2.8.43** at the GitHub Pages URL.
 - Chisel activity messages reported **"PWA, update available, reload when ready"** and after refresh **"PWA offline shell registered"**. This confirms registration was reported, not that all routes and assets work offline.
 - `manifest.webmanifest` exists with `display: standalone`, relative `start_url` and `scope`, SVG icon, and a GET `share_target` whose fields are `share_title`, `share_text`, and `opreturn`.
-- `service-worker.js` and `chisel.pwa.js` were committed to main and linked from `index.html`, release `2.8.43`. Worker uses network-first caching for same-origin app shell and static assets, with offline fallback. No full dependency/offline test was completed.
+- `service-worker.js` and `js/chisel.pwa.js` were committed to main and linked from `index.html`, release `2.8.43`. Worker uses network-first caching for same-origin app shell and static assets, with offline fallback. No full dependency/offline test was completed.
 
 ## Observed browser installation problem
 
@@ -25,6 +25,6 @@ Status: **PWA installation and Android share target remain unverified.** These n
 4. Verify the Android/Chrome **share target** entry actually opens Chisel and that the query parameters are consumed correctly; the manifest declaration alone is not sufficient. Avoid automatically broadcasting shared data.
 5. Test true offline launch after installation/cache warm-up, including missing dependencies, and test that new main releases invalidate caches safely without losing drafts, local keys, or active transactions. Do not cache RPC responses or sensitive data.
 6. Confirm both desktop Chrome and Android Chrome behavior, including whether it is installed, running as a shortcut, or not offered as installable.
-7. Make needed changes **directly on main** with the canonical `chisel.version.js` increment and required `?rev=` cache-key updates. Run relevant tests before declaring complete. Verify GitHub Pages release separately from GitHub commit.
+7. Make needed changes **directly on main** with the canonical `js/chisel.version.js` increment and required `?rev=` cache-key updates. Run relevant tests before declaring complete. Verify GitHub Pages release separately from GitHub commit.
 
 User requested that these notes be saved to the project and will continue implementation via ChatGPT Work mode.

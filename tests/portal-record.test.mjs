@@ -4,8 +4,8 @@ import {readFile} from "node:fs/promises";
 import test from "node:test";
 import vm from "node:vm";
 
-const files = ["chisel.js", "chisel.thunderwords.js", "chisel.portal.static-data.js", "chisel.portal.payload.js", "chisel.portal.json.js",
-  "chisel.portal.queue.js", "chisel.portal.view.js", "chisel.portal.store.js", "chisel.portal.notes.js", "chisel.portal.note-function.js", "chisel.portal.record.js", "chisel.portal.js"];
+const files = ["js/chisel.js", "js/chisel.thunderwords.js", "js/chisel.portal.static-data.js", "js/chisel.portal.payload.js", "js/chisel.portal.json.js",
+  "js/chisel.portal.queue.js", "js/chisel.portal.view.js", "js/chisel.portal.store.js", "js/chisel.portal.notes.js", "js/chisel.portal.note-function.js", "js/chisel.portal.record.js", "js/chisel.portal.js"];
 const sources = await Promise.all(files.map(async file => [file, await readFile(new URL("../" + file, import.meta.url), "utf8")]));
 const txid = "ab".repeat(32), dataUrl = "https://records.example/chisel-data/transactions/litecoin/" + txid + ".json";
 const raw = {txid, vin: [], vout: [{value: 0, scriptpubkey: "6a0754657374696e67"}]};
@@ -753,7 +753,7 @@ test("raw BSV JSON downloads locally without FileProxy or any network request", 
 
 test("shared media renderer omits empty thumbnails and removes failed images without losing URLs", () => {
   const f = fixture(), doc = f.context.document;
-  const source = sources.find(([file]) => file === "chisel.portal.js")[1];
+  const source = sources.find(([file]) => file === "js/chisel.portal.js")[1];
   const code = source.slice(source.indexOf("  function appendPortalEvmMediaCards("), source.indexOf("  function appendPortalEvmDecodedBlock("));
   const url = "https://example.org/reference";
   const card = {kind: "link", url, title: "Reference"};

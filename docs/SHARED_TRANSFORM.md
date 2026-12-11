@@ -4,9 +4,9 @@ The browser is the primary execution environment. The canonical
 JavaScript parser is also callable by Node.js without npm packages,
 a build step, imports in browser scripts or a backend dependency.
 
-    chisel.bsv.media.js
-    chisel.portal.payload.js
-    chisel.transform.js
+    js/chisel.bsv.media.js
+    js/chisel.portal.payload.js
+    js/chisel.transform.js
     tools/chisel-transform-runner.cjs
 
 The transform reuses the existing BSV protocol and OP_RETURN decoders.

@@ -3,11 +3,11 @@
 This file defines the low-risk refactor order for the next Chisel passes. Automated fixtures and regression tests now run from `tests/` and GitHub Actions. Changes should remain small, reversible, and easy to inspect in a browser.
 
 In v2.8.19, Portal record identity, merge rules and recent display snapshots moved
-to `chisel.portal.store.js` with fixtures captured from v2.8.18. See
+to `js/chisel.portal.store.js` with fixtures captured from v2.8.18. See
 [`PORTAL_STORE.md`](PORTAL_STORE.md).
 
 In v2.8.26, transaction/note read coordination moved to
-`chisel.portal.queue.js`. Date and amount readers share transaction hydration,
+`js/chisel.portal.queue.js`. Date and amount readers share transaction hydration,
 and reset cancels obsolete queued jobs. See [`PORTAL_QUEUE.md`](PORTAL_QUEUE.md).
 In v2.8.27, visible rows are reconciled by identity and record details update in
 separate sections. Note editors and unchanged function runtimes remain mounted.

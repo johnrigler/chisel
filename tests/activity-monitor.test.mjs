@@ -3,7 +3,7 @@ import {readFile} from "node:fs/promises";
 import test from "node:test";
 import vm from "node:vm";
 
-const [source, index] = await Promise.all(["chisel.activity-monitor.js", "index.html"]
+const [source, index] = await Promise.all(["js/chisel.activity-monitor.js", "index.html"]
   .map(file => readFile(new URL("../" + file, import.meta.url), "utf8")));
 const start = index.indexOf("    const observer = new MutationObserver(function () {");
 const end = index.indexOf('    const sendStatus = document.getElementById("status");', start);

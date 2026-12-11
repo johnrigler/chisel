@@ -3,7 +3,7 @@ import assert from 'node:assert/strict';
 import {readFile} from 'node:fs/promises';
 import vm from 'node:vm';
 const window={};
-vm.runInNewContext(await readFile(new URL('../chisel.bsv.media.js',import.meta.url),'utf8'),{window,TextDecoder});
+vm.runInNewContext(await readFile(new URL('../js/chisel.bsv.media.js',import.meta.url),'utf8'),{window,TextDecoder});
 const api=window.CHISEL_BSV_MEDIA;
 const marker='19HxigV4QyBv3tHpQVcUEQyq1pzZVdoAut';
 const push=s=>Buffer.from([Buffer.byteLength(s)]).toString('hex')+Buffer.from(s).toString('hex');

@@ -7,7 +7,7 @@
   const TEXT_LIMIT = 8192;
 
   function media() {
-    if (!root.CHISEL_BSV_MEDIA) throw Error("Load chisel.bsv.media.js first");
+    if (!root.CHISEL_BSV_MEDIA) throw Error("Load js/chisel.bsv.media.js first");
     return root.CHISEL_BSV_MEDIA;
   }
 

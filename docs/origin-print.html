@@ -84,11 +84,11 @@ pre { white-space: pre-wrap; font-size: 9pt; line-height: 1.25; background: #f2f
 <div class="note">Use MacDougall in new writing. Older source files may contain MacDougal. Do not make the spelling drift worse.</div>
 <table>
 <thead><tr><th>White paper concept</th><th>Chisel term</th><th>Current implementation / location</th><th>Interpretation</th></tr></thead><tbody>
-<tr><td>Browser-local signing feasibility</td><td>elliptic signing path</td><td>vendor/elliptic-6-6-1.min.js, chisel.sign.js</td><td>The browser can hold the signing act locally instead of sending secrets to a hosted service.</td></tr>
-<tr><td>Static browser interface</td><td>Vanilla JS application shell</td><td>index.html, app.js, chisel.js</td><td>No bundler or Node build step is required for the main reader/authoring path.</td></tr>
+<tr><td>Browser-local signing feasibility</td><td>elliptic signing path</td><td>vendor/elliptic-6-6-1.min.js, js/chisel.sign.js</td><td>The browser can hold the signing act locally instead of sending secrets to a hosted service.</td></tr>
+<tr><td>Static browser interface</td><td>Vanilla JS application shell</td><td>index.html, js/app.js, js/chisel.js</td><td>No bundler or Node build step is required for the main reader/authoring path.</td></tr>
 <tr><td>Physical usability layer</td><td>QR labels and stickers</td><td>tools/qrField, tools/keyPrint, scan pages</td><td>Keys, txids, addresses, and route labels can be moved through ordinary printed objects.</td></tr>
 <tr><td>Base58-Hash currency family</td><td>Multi-chain UTXO target</td><td>DigiByte, Ravencoin, Litecoin, Dogecoin modules</td><td>The common substrate is UTXO transaction construction, not a single chain brand.</td></tr>
-<tr><td>Obviously unspendable address</td><td>MacDougall address line</td><td>chisel.unspendable.js, unspendable.py lineage</td><td>Readable output address that should be treated as burned / non-spendable.</td></tr>
+<tr><td>Obviously unspendable address</td><td>MacDougall address line</td><td>js/chisel.unspendable.js, unspendable.py lineage</td><td>Readable output address that should be treated as burned / non-spendable.</td></tr>
 <tr><td>Address namespace</td><td>DAx / DBx / DCx / DDx / DEx</td><td>MacDougall conventions</td><td>DAx person, DBx transport/source, DCx subject, DDx/DEx split pointer.</td></tr>
 <tr><td>Advanced satoshi code</td><td>ASC / Shoctal / amount tag</td><td>Daisy scripts, chord output, amount fields</td><td>Small value-level metadata used as a tag, checksum, or logical binder.</td></tr>
 <tr><td>OP_RETURN</td><td>Payload channel</td><td>Chain send modules and decode logic</td><td>Useful but optional. Chisel should not depend on OP_RETURN as the only semantic layer.</td></tr>
@@ -173,11 +173,11 @@ pre { white-space: pre-wrap; font-size: 9pt; line-height: 1.25; background: #f2f
   glossary.md
 
 core files:
-  chisel.js
-  chisel.sign.js
-  chisel.unspendable.js
+  js/chisel.js
+  js/chisel.sign.js
+  js/chisel.unspendable.js
   chisel.&lt;coin&gt;.js
-  chisel.thunderwords.js
+  js/chisel.thunderwords.js
 
 data:
   data/transactions/&lt;coin&gt;/&lt;txid&gt;.json

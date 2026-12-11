@@ -38,7 +38,7 @@ const context = vm.createContext({URL, URLSearchParams, TextEncoder, TextDecoder
 });
 context.window = context;
 installPortalBrowserDependencies(context);
-for (const file of ["chisel.js", "chisel.portal.static-data.js", "chisel.portal.payload.js", "chisel.evm.decode.js", "chisel.portal.queue.js", "chisel.portal.view.js", "chisel.portal.store.js", "chisel.portal.notes.js", "chisel.portal.note-function.js", "chisel.portal.record.js", "chisel.portal.js", "chisel.record-preview.js"]) {
+for (const file of ["js/chisel.js", "js/chisel.portal.static-data.js", "js/chisel.portal.payload.js", "js/chisel.evm.decode.js", "js/chisel.portal.queue.js", "js/chisel.portal.view.js", "js/chisel.portal.store.js", "js/chisel.portal.notes.js", "js/chisel.portal.note-function.js", "js/chisel.portal.record.js", "js/chisel.portal.js", "js/chisel.record-preview.js"]) {
   vm.runInContext(await readFile(new URL("../" + file, import.meta.url), "utf8"), context);
 }
 const P = context.CHISEL_RECORD_PREVIEW, portal = context.CHISEL_PORTAL;

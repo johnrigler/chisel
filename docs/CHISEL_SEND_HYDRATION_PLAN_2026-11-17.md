@@ -21,7 +21,7 @@ Status: design decisions recorded on 2026-11-17. The initial share-driver and Yo
 
 ## Implementation sequence
 
-1. Add a small reusable boundary around the existing `app.js` standard send pipeline; keep safety review and broadcast behavior byte-for-byte equivalent. **Do not refactor the cryptographic core.**
+1. Add a small reusable boundary around the existing `js/app.js` standard send pipeline; keep safety review and broadcast behavior byte-for-byte equivalent. **Do not refactor the cryptographic core.**
 2. Extract presentation/intent selection for the YouTube case, keeping generic send unchanged.
 3. Add mobile preview with Cancel/Go, readiness checks, existing-video handling, and the existing confirmation modal.
 4. Update Mogwai Android share success/failure dismissal separately in the Mogwai project.
@@ -31,7 +31,7 @@ No transaction is to be broadcast, contract deployed, or dictionary modified as 
 
 ## Implemented November 17, 2026
 
-- Chisel 2.8.47: `chisel.share-driver.js` defines a small vanilla-JS base `ChiselShareDriver` and `YouTubeDriver` subclass. The shared `sendToChisel()` builds draft handoff URLs from public content and optional preview metadata, without involving signing keys.
-- `chisel.youtube.ui.js` displays a Mogwai-inspired, phone-friendly YouTube panel with red Cancel, green Go, selected public address and a Transaction settings control. Go invokes the existing Chisel Send button; the verified fee/input/output review and explicit approval remain in `app.js`. Cancel discards the shared OP_RETURN draft without signing.
+- Chisel 2.8.47: `js/chisel.share-driver.js` defines a small vanilla-JS base `ChiselShareDriver` and `YouTubeDriver` subclass. The shared `sendToChisel()` builds draft handoff URLs from public content and optional preview metadata, without involving signing keys.
+- `js/chisel.youtube.ui.js` displays a Mogwai-inspired, phone-friendly YouTube panel with red Cancel, green Go, selected public address and a Transaction settings control. Go invokes the existing Chisel Send button; the verified fee/input/output review and explicit approval remain in `js/app.js`. Cancel discards the shared OP_RETURN draft without signing.
 - Mogwai 0.4.25 can use the small script from Chisel GitHub Pages and falls back to its existing local handoff if offline or not yet loaded. The full signing bundle is not loaded by Mogwai.
 - Source-level syntax was checked, but this release has not undergone a live on-chain send test. Existing video deduplication and Portal routing still execute in Chisel before any send.

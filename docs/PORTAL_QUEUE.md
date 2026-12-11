@@ -1,7 +1,7 @@
 # Portal read queue
 
-`chisel.portal.queue.js` is a plain browser script loaded before
-`chisel.portal.js`. It has no DOM, network, storage, timers or package
+`js/chisel.portal.queue.js` is a plain browser script loaded before
+`js/chisel.portal.js`. It has no DOM, network, storage, timers or package
 dependencies. It coordinates reads without changing their source adapters.
 
 The Portal uses six active slots. Ordinary work uses at most five, retaining

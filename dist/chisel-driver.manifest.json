@@ -4,17 +4,17 @@
   "description": "Static Chisel driver with local Noble signing, strict transaction parsing, verified input amounts, and bounded fees.",
   "sourceFiles": [
     {
-      "path": "chisel.js",
-      "sha256": "3e1aac8c74c45f243980e701c4ae66f89589ab4d88adec4c85b74b8f093f2715",
-      "bytes": 190791
+      "path": "js/chisel.js",
+      "sha256": "4e4de61ca140906d66ed6e895362a87112a06a90d5cf6e91d998389be39d5c9e",
+      "bytes": 190797
     },
     {
-      "path": "chisel.unspendable.js",
+      "path": "js/chisel.unspendable.js",
       "sha256": "c5359a3552addfafae21b23bacab6b0cd86b941c2627eb16fd755b750652969f",
       "bytes": 21749
     },
     {
-      "path": "chisel.sign.js",
+      "path": "js/chisel.sign.js",
       "sha256": "2ce457692c1183e27edc3846f9048533c89dfced26b8a3fc38b70f91f359d8a0",
       "bytes": 17571
     },
@@ -24,47 +24,47 @@
       "bytes": 29346
     },
     {
-      "path": "chisel.secp256k1.js",
+      "path": "js/chisel.secp256k1.js",
       "sha256": "d81db7ff0e17df5ffbbc6284e0e54326d7bdcbc502bc7c403285c7d51bb58d7d",
       "bytes": 5790
     },
     {
-      "path": "chisel.secp256k1.noble.js",
-      "sha256": "bb02404bb70ff8027514c760cb45f539568210f617ec38955421f8014a4b8704",
-      "bytes": 1942
+      "path": "js/chisel.secp256k1.noble.js",
+      "sha256": "d8365a19fa4448dc7b7680e7a184ca4527121f424a71b0026fbe376df9f246e4",
+      "bytes": 1945
     },
     {
-      "path": "chisel.sign.backend.js",
-      "sha256": "530eeddd546aaead662965d29a6e68d3582dd8999b18d46fc9f046fa3771cd8b",
-      "bytes": 6410
+      "path": "js/chisel.sign.backend.js",
+      "sha256": "acaa8b1018f76aa43843cbac43f1994485651b84675758540d6c2f8277222d58",
+      "bytes": 6416
     },
     {
-      "path": "chisel.safety.js",
+      "path": "js/chisel.safety.js",
       "sha256": "39d14289aa659858b0779e67e6158fd0007c810106b5ea4b26bfe69e403d5b31",
       "bytes": 6511
     },
     {
-      "path": "chisel.identity.js",
+      "path": "js/chisel.identity.js",
       "sha256": "99230e885ee4d4f96c49dd9ff8375acdb30709baffeaa63596c788bd871ff3f5",
       "bytes": 7961
     },
     {
-      "path": "chisel.ravencoin.js",
+      "path": "js/chisel.ravencoin.js",
       "sha256": "d06627341765ff648a3073c5861568dd52129627b54f112981125aa7063a411f",
       "bytes": 7666
     },
     {
-      "path": "chisel.digibyte.js",
+      "path": "js/chisel.digibyte.js",
       "sha256": "667ab95ce3fb40b63890521883edb1b3d25131423a92d990cb2e42b4549d7d9b",
       "bytes": 9118
     },
     {
-      "path": "chisel.litecoin.js",
-      "sha256": "5b11f491cc0352172353ea6366ba41784d51de42844d56af6c607ce08f392557",
-      "bytes": 8204
+      "path": "js/chisel.litecoin.js",
+      "sha256": "5dd22f74677ed0aee61336d1027bf5c6fecb67fef0dfa16b90ab9fc5014924df",
+      "bytes": 8210
     },
     {
-      "path": "chisel.networks.js",
+      "path": "js/chisel.networks.js",
       "sha256": "2f557c27a19236bd5eac9fd473e29c9f71d6df7bff26dc347682ca1fd448934d",
       "bytes": 9571
     }
@@ -93,7 +93,7 @@
     "public-provider": "Driver uses one or more public provider APIs for UTXOs, transaction lookup, and broadcast."
   },
   "keyPrintTool": "tools/keyPrint/index.html",
-  "sha256": "a42695e177080543e06d52325e45c86750f9cc8728695801a2e9efe91182119e",
-  "bytes": 324190,
+  "sha256": "2f6b28170f796977bb838195887016288f44e5494e3116f6993e50800b7b993e",
+  "bytes": 324277,
   "externalRuntimeDependencies": []
 }

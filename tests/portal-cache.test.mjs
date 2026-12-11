@@ -3,7 +3,7 @@ import {readFile} from 'node:fs/promises';
 import test from 'node:test';
 import vm from 'node:vm';
 
-const sources = await Promise.all(['chisel.portal.cache.js', 'chisel.portal.static-data.js']
+const sources = await Promise.all(['js/chisel.portal.cache.js', 'js/chisel.portal.static-data.js']
   .map(async name => [name, await readFile(new URL('../' + name, import.meta.url), 'utf8')]));
 const root = 'https://records.example/data/';
 const id = 'ab'.repeat(32), other = 'cd'.repeat(32);

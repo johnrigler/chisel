@@ -3,7 +3,7 @@ import assert from 'node:assert/strict';
 import {readFile} from 'node:fs/promises';
 import vm from 'node:vm';
 const window={CHISEL_PORTAL_STORE:{canonicalCoinForRow:r=>r.coin}};
-for(const path of ['chisel.bsv.media.js','chisel.portal.explore.js'])vm.runInNewContext(await readFile(new URL('../'+path,import.meta.url),'utf8'),{window,TextDecoder});
+for(const path of ['js/chisel.bsv.media.js','js/chisel.portal.explore.js'])vm.runInNewContext(await readFile(new URL('../'+path,import.meta.url),'utf8'),{window,TextDecoder});
 const api=window.CHISEL_PORTAL_EXPLORE;
 const signer='1Mg2Zb2VbidHmJh9ZEXLaYKGndVEierdWt',word='1AxSECRETxBEACHxSoLUTioNSzzzRf6MZh';
 const metadata=[{protocol:'AIP',fields:[{key:'signing address',value:signer}]}];

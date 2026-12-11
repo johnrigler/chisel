@@ -4,7 +4,7 @@ import test from "node:test";
 import vm from "node:vm";
 
 const context = vm.createContext({TextEncoder}); context.window = context;
-for (const file of ["chisel.portal.store.js", "chisel.portal.notes.js"]) vm.runInContext(await readFile(new URL("../" + file, import.meta.url), "utf8"), context);
+for (const file of ["js/chisel.portal.store.js", "js/chisel.portal.notes.js"]) vm.runInContext(await readFile(new URL("../" + file, import.meta.url), "utf8"), context);
 const N = context.CHISEL_PORTAL_NOTES, txid = "ab".repeat(32), row = {coin: "litecoin", txid};
 
 test("legacy category, note and fix migrate into one blob without losing text or duplicating it", () => {

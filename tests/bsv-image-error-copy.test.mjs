@@ -4,7 +4,7 @@ import test from 'node:test';
 import vm from 'node:vm';
 
 test('inline image error is copyable and survives rebuilding the expanded record', async () => {
-  const source=await readFile(new URL('../chisel.portal.explore.js',import.meta.url),'utf8');
+  const source=await readFile(new URL('../js/chisel.portal.explore.js',import.meta.url),'utf8');
   let copied='';
   class Element {
     constructor(doc,tag){this.ownerDocument=doc;this.tagName=tag;this.children=[];this.style={};this.isConnected=true;}

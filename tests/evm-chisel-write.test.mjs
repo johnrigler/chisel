@@ -5,7 +5,7 @@ import vm from "node:vm";
 
 const context = vm.createContext({TextEncoder, Date});
 context.window = context;
-for (const name of ["chisel.evm.contracts.js", "chisel.evm.chisel.js", "chisel.evm.write.js"]) {
+for (const name of ["js/chisel.evm.contracts.js", "js/chisel.evm.chisel.js", "js/chisel.evm.write.js"]) {
   vm.runInContext(await readFile(new URL("../" + name, import.meta.url), "utf8"), context);
 }
 const registry = context.CHISEL_EVM_CONTRACTS;

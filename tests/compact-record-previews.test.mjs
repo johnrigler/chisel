@@ -2,7 +2,7 @@ import assert from 'node:assert/strict';
 import { readFile } from 'node:fs/promises';
 import test from 'node:test';
 import vm from 'node:vm';
-const portal = await readFile(new URL('../chisel.portal.js', import.meta.url), 'utf8');
+const portal = await readFile(new URL('../js/chisel.portal.js', import.meta.url), 'utf8');
 const helper = portal.slice(portal.indexOf('  function compactPortalHeading('), portal.indexOf('  function renderPortalStreamItem('));
 test('closed previews bound prose but retain complete multiline source', () => {
   const source = Array.from({length: 200}, (_, i) => 'line ' + i).join('\n');

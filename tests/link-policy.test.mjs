@@ -3,8 +3,8 @@ import { createHash } from 'node:crypto';
 import { readFile } from 'node:fs/promises';
 import test from 'node:test';
 import vm from 'node:vm';
-const core = await readFile(new URL('../chisel.js', import.meta.url), 'utf8');
-const portal = await readFile(new URL('../chisel.portal.js', import.meta.url), 'utf8');
+const core = await readFile(new URL('../js/chisel.js', import.meta.url), 'utf8');
+const portal = await readFile(new URL('../js/chisel.portal.js', import.meta.url), 'utf8');
 const index = await readFile(new URL('../index.html', import.meta.url), 'utf8');
 function source(name) {
   const start = portal.indexOf('  function ' + name + '('), next = portal.indexOf('\n  function ', start + 3);
@@ -60,8 +60,8 @@ test('CSP authorizes the exact inline scripts and limits script and object execu
 test('main page script assets exist and load Noble before identity and Send', async () => {
   const paths = [...index.matchAll(/<script\b[^>]*src="([^"?]+)[^"]*"/g)].map(match => match[1]);
   for (const path of paths) assert((await readFile(new URL('../' + path, import.meta.url))).length > 0, path);
-  assert(paths.indexOf('chisel.sign.backend.js') < paths.indexOf('chisel.identity.js'));
-  assert(paths.indexOf('chisel.safety.js') < paths.indexOf('app.js'));
+  assert(paths.indexOf('js/chisel.sign.backend.js') < paths.indexOf('js/chisel.identity.js'));
+  assert(paths.indexOf('js/chisel.safety.js') < paths.indexOf('js/app.js'));
 });
 
 test('vendored QR libraries initialize with dynamic string compilation disabled', async () => {

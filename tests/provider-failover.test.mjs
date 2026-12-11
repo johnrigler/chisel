@@ -3,9 +3,9 @@ import { readFile } from 'node:fs/promises';
 import test from 'node:test';
 import vm from 'node:vm';
 
-const source = await readFile(new URL('../chisel.js', import.meta.url), 'utf8');
-const signing = await readFile(new URL('../chisel.sign.js', import.meta.url), 'utf8');
-const driver = await readFile(new URL('../chisel.litecoin.js', import.meta.url), 'utf8');
+const source = await readFile(new URL('../js/chisel.js', import.meta.url), 'utf8');
+const signing = await readFile(new URL('../js/chisel.sign.js', import.meta.url), 'utf8');
+const driver = await readFile(new URL('../js/chisel.litecoin.js', import.meta.url), 'utf8');
 const names = ['litecoinspace', 'blockcypherLitecoin', 'blockchairLitecoin'];
 const txid = '0123456789abcdef'.repeat(4), raw = '01000000deadbeef'; // Inert fixtures; fetch is always mocked.
 const utxos = [{ txid, vout: 1, satoshis: 123456, scriptPubKey: '76a914' + '11'.repeat(20) + '88ac' }];

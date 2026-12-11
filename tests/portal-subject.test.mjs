@@ -5,7 +5,7 @@ import vm from "node:vm";
 
 const context = vm.createContext({TextDecoder, Uint8Array, URL, URLSearchParams});
 context.window = context;
-for (const source of ["chisel.portal.payload.js", "chisel.portal.subject.js"]) {
+for (const source of ["js/chisel.portal.payload.js", "js/chisel.portal.subject.js"]) {
   vm.runInContext(await readFile(new URL("../" + source, import.meta.url), "utf8"), context, {filename:source});
 }
 const payload = context.CHISEL_PORTAL_PAYLOAD, interpreter = context.CHISEL_PORTAL_SUBJECT;

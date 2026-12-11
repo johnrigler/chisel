@@ -8,7 +8,7 @@
  * https://gist.github.com/parkerlreed/8f77bdb08e260b5d0fe795e70d8fd6b0
  *
  * Transport is separate: desktop Web Serial can use Bluetooth Classic SPP;
- * ctp500-ble.js uses the BLE service verified on Teal Printer (2026-10-16).
+ * js/ctp500-ble.js uses the BLE service verified on Teal Printer (2026-10-16).
  */
 
 export function ctp500Encode(canvas, {

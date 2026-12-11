@@ -3,7 +3,7 @@ import { readFile } from 'node:fs/promises';
 import test from 'node:test';
 import vm from 'node:vm';
 
-const files = await Promise.all(['ctp500-ble.js', 'ctp500-print.js'].map(name => readFile(new URL('../' + name, import.meta.url), 'utf8')));
+const files = await Promise.all(['js/ctp500-ble.js', 'js/ctp500-print.js'].map(name => readFile(new URL('../' + name, import.meta.url), 'utf8')));
 const code = files.map(text => text.replace(/^import .*;\n/gm, '').replace(/^export /gm, '')).join('\n');
 
 function fixture({ failAt = 0 } = {}) {

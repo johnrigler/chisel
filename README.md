@@ -19,7 +19,7 @@ See [the phased plan](docs/BITCOIN-BSV-PHASES.md).
 
 Chisel is a browser-first toolkit for readable ledger records, signed publication, and recoverable software artifacts. The **bare site URL always opens Portal**. The top navigation is **Portal / Send / Review / About**; **Examples** and **Tools** remain in the menu. [About](https://johnrigler.github.io/chisel/?mode=about) explains the system, the author, and how to collaborate. Chisel is designed for static hosting, including GitHub Pages and IPFS. Creating or broadcasting transactions may require keys, UTXOs, network connectivity, and supported chain services. You do not need a key merely to inspect public records.
 
-**Release version:** The application release is defined in exactly one place, [`chisel.version.js`](chisel.version.js). `app.js` reads that value; other pages may render the same value without duplicating it. Each completed change published to `main` increments the release, and any modified JavaScript/CSS entry-point URLs get refreshed cache keys. GitHub Pages may have propagation/cache delay, so the release shown in a browser is a useful check but not an independent guarantee of all live assets or FileProxy state. See [AGENTS.md](AGENTS.md) for the release procedure.
+**Release version:** The application release is defined in exactly one place, [`js/chisel.version.js`](js/chisel.version.js). `js/app.js` reads that value; other pages may render the same value without duplicating it. Each completed change published to `main` increments the release, and any modified JavaScript/CSS entry-point URLs get refreshed cache keys. GitHub Pages may have propagation/cache delay, so the release shown in a browser is a useful check but not an independent guarantee of all live assets or FileProxy state. See [AGENTS.md](AGENTS.md) for the release procedure.
 
 **EVM contracts:** [Open the browser-native Contract Factory](tools/evmFactory/index.html) to inspect a compiled Solidity JSON artifact, estimate deployment gas, and deploy through an injected wallet. Source compilation uses standalone `solc`/`solc-js` outside the page; Hardhat and npm are not browser runtime requirements. See the [factory guide](tools/evmFactory/README.md). The [deployed Polygon M64 SVG icon viewer](tools/m64Artifact/svg-icons-polygon.html) reads and reconstructs icons without IPFS and supports reviewed, wallet-approved compressed dictionary additions. Existing Gomez/Jethro reads and writes remain in [evm.html](evm.html).
 
@@ -198,7 +198,7 @@ This is a research direction, not a claim that arbitrary Bash is already seriali
 
 Chisel is migrating its browser-local secp256k1 primitive to `@noble/secp256k1` behind an implementation-neutral boundary. The tested migration branch has now been merged into `main`.
 
-The migration keeps Chisel's transaction formats, WIF handling, address derivation, sighash construction, script construction, and browser-first distribution model unchanged. `chisel.secp256k1.js` defines the common boundary, and `chisel.secp256k1.noble.js` adapts Noble to it.
+The migration keeps Chisel's transaction formats, WIF handling, address derivation, sighash construction, script construction, and browser-first distribution model unchanged. `js/chisel.secp256k1.js` defines the common boundary, and `js/chisel.secp256k1.noble.js` adapts Noble to it.
 
 The normal browser path still retains the vendored `elliptic` signer as the legacy/default compatibility path and parity guard. It should not be deleted until a pinned standalone browser build of Noble is wired into the ordinary static/file:// distribution and the main path no longer loads or calls elliptic. See `docs/SECP256K1_MIGRATION.md`.
 
@@ -422,7 +422,7 @@ HTTP responses. It is included in the regression workflow and never broadcasts.
 ## Native eCash notes in Zorkmid
 
 The [Zorkmid Chisel view](https://johnrigler.github.io/lantern/world.html#view=etch)
-uses the new, separate `chisel.ecash.js` module for native eCash mainnet notes and
+uses the new, separate `js/chisel.ecash.js` module for native eCash mainnet notes and
 IPFS URIs. It signs locally with Bitcoin ABC's library, reviews the fee/change,
 and requires an explicit broadcast action. See [ECASH.md](ECASH.md) for protocol,
 limits, SDK provenance, and tests. The existing legacy signer is unchanged.

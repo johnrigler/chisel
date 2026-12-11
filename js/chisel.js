@@ -966,7 +966,7 @@
         throw new Error("No usable UTXOs found for " + account.address + ".");
       }
 
-      if (!CHISEL.transactionSafety) throw new Error("Load chisel.safety.js before building a transaction plan.");
+      if (!CHISEL.transactionSafety) throw new Error("Load js/chisel.safety.js before building a transaction plan.");
       CHISEL.transactionSafety.checkFee(feeUnits, CHISEL.transactionSafety.feeLimit(DEFAULT_FEE_UNITS, DEFAULT_FEE_UNITS));
       const outputScript = await addressToP2pkhScript(account.address, { network: networkName });
       const selectedUtxo = await CHISEL.transactionSafety.inputVerifier(function (txid) { return getRawTransaction(txid, opts); }, outputScript)(utxos[0]);
@@ -1056,7 +1056,7 @@
         throw new Error("Plan has no signedHex.");
       }
 
-      if (!CHISEL.transactionSafety) throw new Error("Load chisel.safety.js before verifying a transaction plan.");
+      if (!CHISEL.transactionSafety) throw new Error("Load js/chisel.safety.js before verifying a transaction plan.");
       const audit = await CHISEL.transactionSafety.audit(plan.signedHex, {
         loadRaw: function (txid) { return getRawTransaction(txid, Object.assign({}, opts, { network: networkName })); },
         feeLimit: CHISEL.transactionSafety.feeLimit(DEFAULT_FEE_UNITS, DEFAULT_FEE_UNITS), expectedFee: plan.feeUnits

@@ -3,7 +3,7 @@ import { readFile } from 'node:fs/promises';
 import test from 'node:test';
 import vm from 'node:vm';
 
-const portal = await readFile(new URL('../chisel.portal.js', import.meta.url), 'utf8');
+const portal = await readFile(new URL('../js/chisel.portal.js', import.meta.url), 'utf8');
 const helper = portal.slice(portal.indexOf('  const bsvRowThumbnails ='), portal.indexOf('  function appendRowThumbnail('));
 test('BSV thumbnails resize decoded images, retrieve incomplete bytes and revoke source URLs', async () => {
   const raw = {}, row = {raw, txid: 'a'.repeat(64)};
@@ -20,7 +20,7 @@ test('BSV thumbnails resize decoded images, retrieve incomplete bytes and revoke
       (canvas = {getContext:()=>({drawImage(){}}),toDataURL:()=> 'data:image/png;base64,test'})}
   };
   vm.createContext(context);
-  vm.runInContext(await readFile(new URL('../chisel.transform.js', import.meta.url),'utf8'),context);
+  vm.runInContext(await readFile(new URL('../js/chisel.transform.js', import.meta.url),'utf8'),context);
   vm.runInContext(helper,context);
   assert.equal(await context.makeBsvRowThumbnail(row),'data:image/png;base64,test');
   assert.equal(fetched,1);assert.equal(revoked,1);

@@ -3,7 +3,7 @@
 
   function requireBoundary() {
     if (!root.ChiselSecp256k1 || typeof root.ChiselSecp256k1.createBoundary !== 'function') {
-      throw new Error('Load chisel.secp256k1.js before the Noble adapter.');
+      throw new Error('Load js/chisel.secp256k1.js before the Noble adapter.');
     }
 
     return root.ChiselSecp256k1;

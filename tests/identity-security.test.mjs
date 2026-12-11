@@ -6,11 +6,11 @@ import vm from 'node:vm';
 
 const context = { crypto: webcrypto, Uint8Array, TextEncoder, TextDecoder, console };
 context.window = context; vm.createContext(context);
-for (const file of ['chisel.js', 'chisel.sign.js', 'vendor/noble-secp256k1-3.2.0.browser.js', 'chisel.secp256k1.js', 'chisel.secp256k1.noble.js']) vm.runInContext(await readFile(new URL('../' + file, import.meta.url), 'utf8'), context);
+for (const file of ['js/chisel.js', 'js/chisel.sign.js', 'vendor/noble-secp256k1-3.2.0.browser.js', 'js/chisel.secp256k1.js', 'js/chisel.secp256k1.noble.js']) vm.runInContext(await readFile(new URL('../' + file, import.meta.url), 'utf8'), context);
 // Poison the legacy signer before the dispatcher captures it. Production must
 // never generate a legacy comparison signature with a user's private key.
 context.CHISEL.signRawTransaction = () => { throw new Error('Legacy signing must stay offline'); };
-for (const file of ['chisel.sign.backend.js', 'chisel.identity.js']) vm.runInContext(await readFile(new URL('../' + file, import.meta.url), 'utf8'), context);
+for (const file of ['js/chisel.sign.backend.js', 'js/chisel.identity.js']) vm.runInContext(await readFile(new URL('../' + file, import.meta.url), 'utf8'), context);
 const C = context.CHISEL;
 const f = JSON.parse(await readFile(new URL('fixtures/security-known-values.json', import.meta.url), 'utf8'));
 const order = 0xfffffffffffffffffffffffffffffffebaaedce6af48a03bbfd25e8cd0364141n;
@@ -66,7 +66,7 @@ test('Noble signs all 253 inputs with canonical CompactSize and locally verifiab
 
 test('a missing Noble vendor cannot silently fall back to legacy signing', async () => {
   const c = { crypto: webcrypto, Uint8Array, TextEncoder, TextDecoder }; c.window = c; vm.createContext(c);
-  for (const file of ['chisel.js', 'chisel.sign.js', 'chisel.secp256k1.js', 'chisel.sign.backend.js']) vm.runInContext(await readFile(new URL('../' + file, import.meta.url), 'utf8'), c);
+  for (const file of ['js/chisel.js', 'js/chisel.sign.js', 'js/chisel.secp256k1.js', 'js/chisel.sign.backend.js']) vm.runInContext(await readFile(new URL('../' + file, import.meta.url), 'utf8'), c);
   assert.equal(c.CHISEL.getSigningBackend(), 'noble');
   await assert.rejects(c.CHISEL.signRawTransaction(f.vectors[0].unsignedHex, [{ privateKeyHex: f.privateKeyHex, compressed: true }]), /not installed/);
   assert.throws(() => c.CHISEL.privateKeyHexToPublicKeyHex(f.privateKeyHex, true), /not installed/);

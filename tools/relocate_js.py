@@ -1,10 +1,12 @@
 #!/usr/bin/env python3
 """Stage a root-JavaScript relocation only after local regression checks.
 
-No pushes. No branches. A detached temporary worktree protects the real
+No pushes. Run on js-layout only. A detached temporary worktree protects the real
 checkout until the candidate passes. Run from any directory.
 """
 import argparse
+import base64
+import hashlib
 import os
 from pathlib import Path, PurePosixPath
 import re
@@ -16,9 +18,9 @@ SELF = "tools/relocate_js.py"
 KEEP = {"service-worker.js"}
 TEXT = {".js", ".mjs", ".cjs", ".html", ".py", ".sh", ".md", ".yml",
         ".yaml", ".json", ".css", ".ts", ".webmanifest"}
-SKIP = {"debug", "data", "data-bundled", "data-bsv", "data-bsv-anchors", "vendor",
+SKIP = {"data", "data-bundled", "data-bsv", "data-bsv-anchors", "vendor",
         "dist", "logs", "fixtures", "chisel-artifacts", "11932", "6797",
-        "THIRD_PARTY_LICENSES"}
+        "THIRD_PARTY_LICENSES", "debug"}
 # Historical archive fixture uses the pre-move reader intentionally.
 LEGACY = {"tools/archive_core.py", "tests/test_archive_core.py"}
 
@@ -35,6 +37,19 @@ def run(root, *args):
 
 def tracked(root):
     return [x for x in git(root, "ls-files", "-z", binary=True).decode().split("\0") if x]
+
+
+def checkout_blockers(root):
+    # Recording a terminal session in debug/ is allowed, even during tests.
+    # Preserve tracked and untracked logs, but never mix staged changes into
+    # the migration commit. Disabling rename detection exposes cross-folder moves.
+    staged = git(root, "diff", "--cached", "--name-only", "--no-renames")
+    outside = git(root, "status", "--porcelain", "--untracked-files=all",
+                  "--no-renames", "--", ".", ":(exclude)debug/**")
+    return "\n".join(part for part in (
+        "Staged changes:\n" + staged if staged else "",
+        outside,
+    ) if part)
 
 
 def selected(path):
@@ -108,6 +123,49 @@ def rewrite(source, path, names, files):
     return result
 
 
+def rebase_module_imports(source, path, names, files):
+    """Rebase module-relative dependencies, not document-relative fetch URLs."""
+    if path not in names:
+        return source
+    pattern = re.compile(r"""(?P<lead>\bfrom\s*|\bimport\s*(?:\(\s*)?)(?P<quote>['"])(?P<specifier>\./[^'"\r\n]+)(?P=quote)""")
+    def replace(m):
+        specifier = m["specifier"]
+        target = re.split(r"[?#]", specifier, maxsplit=1)[0]
+        target = normalized(target)
+        if target in names:
+            return m[0]  # Both modules move together.
+        if target not in files:
+            raise RuntimeError("Missing module dependency in " + path + ": " + specifier)
+        return m["lead"] + m["quote"] + "../" + specifier[2:] + m["quote"]
+    return pattern.sub(replace, source)
+
+
+def refresh_csp(original, revised, path):
+    """Rehash changed inline scripts only if their previous bytes were authorized."""
+    policy_pattern = re.compile(r'(<meta\b[^>]*http-equiv="Content-Security-Policy"[^>]*content=")([^"]+)(")', re.I)
+    policy = policy_pattern.search(original)
+    if not policy:
+        return revised
+    scripts = re.compile(r"<script\b([^>]*)>([\s\S]*?)</script\s*>", re.I)
+    def inline(text):
+        return [m[2] for m in scripts.finditer(text)
+                if not re.search(r"\bsrc\s*=", m[1], re.I)]
+    def digest(body):
+        return "'sha256-" + base64.b64encode(hashlib.sha256(body.encode("utf-8")).digest()).decode("ascii") + "'"
+    before, after = inline(original), inline(revised)
+    if len(before) != len(after):
+        raise RuntimeError("Inline script count changed: " + path)
+    new_policy = policy[2]
+    for a, b in zip(before, after):
+        if a == b:
+            continue
+        old_hash = digest(a)
+        if old_hash not in policy[2]:
+            raise RuntimeError("Previously unauthorized inline script changed: " + path)
+        new_policy = new_policy.replace(old_hash, digest(b))
+    return policy_pattern.sub(lambda m: m[1] + new_policy + m[3], revised, count=1)
+
+
 def update_archive_distributor(root):
     """Keep old snapshots verifiable; refuse to repin an unadapted builder."""
     p = root / "tools/archive_core.py"
@@ -154,6 +212,10 @@ def migrate(root):
         except UnicodeDecodeError:
             continue
         new = rewrite(old, path, names, files)
+        if path in names:
+            new = rebase_module_imports(new, path, names, files)
+        if p.suffix == ".html":
+            new = refresh_csp(old, new, path)
         if new != old:
             p.write_bytes(new.encode("utf-8"))
     (root / "js").mkdir()
@@ -208,7 +270,7 @@ test('root JavaScript modules stay under js; service worker retains root scope',
 
 def main():
     ap = argparse.ArgumentParser(description=__doc__)
-    ap.add_argument("--apply", action="store_true", help="Stage candidate in current main only after checks pass")
+    ap.add_argument("--apply", action="store_true", help="Stage candidate in js-layout only after checks pass")
     ap.add_argument("--plan", action="store_true", help="List candidate moves without changing files or running tests")
     args = ap.parse_args()
     if args.plan:
@@ -218,10 +280,14 @@ def main():
         print("Root exception:", ", ".join(sorted(KEEP)))
         print("Total moves:", len(names))
         return
-    if git(ROOT, "branch", "--show-current") != "main":
-        ap.error("Use main")
-    if git(ROOT, "status", "--porcelain", "--untracked-files=all"):
-        ap.error("Use a clean checkout; no local work will be overwritten")
+    if git(ROOT, "branch", "--show-current") != "js-layout":
+        ap.error("Use the temporary js-layout branch; main must remain unchanged")
+    blockers = checkout_blockers(ROOT)
+    if blockers:
+        ap.error("Local changes outside unstaged debug logs; no work will be overwritten:\n" + blockers)
+    node_version = subprocess.check_output(["node", "--version"], text=True).strip()
+    if int(node_version.lstrip("v").split(".")[0]) < 24:
+        ap.error("Node.js 24 or newer required to match CI; found " + node_version)
     head = git(ROOT, "rev-parse", "HEAD")
     with tempfile.TemporaryDirectory(prefix="chisel-layout-") as temp:
         candidate = Path(temp) / "candidate"
@@ -248,8 +314,9 @@ def main():
             run(candidate, "git", "diff", "--cached", "--stat")
             patch = git(candidate, "diff", "--cached", "--binary", "HEAD", binary=True)
             if args.apply:
-                if git(ROOT, "rev-parse", "HEAD") != head or git(ROOT, "status", "--porcelain", "--untracked-files=all"):
-                    raise RuntimeError("Original checkout changed during validation")
+                blockers = checkout_blockers(ROOT)
+                if git(ROOT, "rev-parse", "HEAD") != head or blockers:
+                    raise RuntimeError("Original checkout changed during validation:\n" + blockers)
                 subprocess.run(["git", "apply", "--index", "--check", "-"], cwd=ROOT, input=patch, check=True)
                 subprocess.run(["git", "apply", "--index", "-"], cwd=ROOT, input=patch, check=True)
                 print("Candidate staged. Review, commit and push manually.")

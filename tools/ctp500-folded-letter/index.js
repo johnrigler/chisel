@@ -1,6 +1,6 @@
 import { buildLetter, makeQR } from './layout.js?v=20261020-receipt3';
 import { buildReceipt, SAMPLE_RECEIPT } from './receipt.js?v=20261020-receipt3';
-import { ctp500PreparePrint, ctp500ConnectPrinter, ctp500BeginPrintSession, ctp500FeedTestBytes } from './ctp500-print.js?v=20261020-receipt3';
+import { ctp500PreparePrint, ctp500ConnectPrinter, ctp500BeginPrintSession, ctp500FeedTestBytes } from './js/ctp500-print.js?v=20261020-receipt3';
 
 const $ = id => document.getElementById(id);
 let image = null, prepared = null, printer = null, busy = false, revision = 0;

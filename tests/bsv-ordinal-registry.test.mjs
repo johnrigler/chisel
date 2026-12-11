@@ -3,7 +3,7 @@ import assert from 'node:assert/strict';
 import {readFile} from 'node:fs/promises';
 import vm from 'node:vm';
 const window={};
-vm.runInNewContext(await readFile(new URL('../chisel.bsv.media.js',import.meta.url),'utf8'),{window,TextDecoder});
+vm.runInNewContext(await readFile(new URL('../js/chisel.bsv.media.js',import.meta.url),'utf8'),{window,TextDecoder});
 const api=window.CHISEL_BSV_MEDIA;
 const prefix='76a91422279c0922241838120eae3a7780bd6323e0eda888ac0063036f726451116d6f64656c2f676c74662d62696e617279004eb07e1400';
 const map='006a223150755161374b36324d694b43747373534c4b79316b683536575755374d745552350353455403617070055a6f69646504747970650c6f7264696e616c5f6d696e740756657273696f6e027631';

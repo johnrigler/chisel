@@ -3,7 +3,7 @@ import {readFile} from 'node:fs/promises';
 import test from 'node:test';
 import vm from 'node:vm';
 
-const source = await readFile(new URL('../chisel.portal.js', import.meta.url), 'utf8');
+const source = await readFile(new URL('../js/chisel.portal.js', import.meta.url), 'utf8');
 const start = source.indexOf('  function setPortalPage(page)');
 const end = source.indexOf('  function resetPortalRowsForNewLoad()', start);
 

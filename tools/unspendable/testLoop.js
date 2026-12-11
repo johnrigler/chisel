@@ -10,7 +10,7 @@
       return globalThis.CHISEL_UNSPENDABLE;
     }
 
-    throw new Error("Load chisel.unspendable.js before running the unspendable test loop.");
+    throw new Error("Load js/chisel.unspendable.js before running the unspendable test loop.");
   }
 
   function printRows(rows) {

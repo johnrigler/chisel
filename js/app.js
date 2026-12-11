@@ -4,7 +4,7 @@
   //
   const APP_NAME = "chisel";
   const APP_VERSION = window.CHISEL_RELEASE && window.CHISEL_RELEASE.version;
-  if (!APP_VERSION) throw new Error("Load chisel.version.js before app.js.");
+  if (!APP_VERSION) throw new Error("Load js/chisel.version.js before app.js.");
   const DEFAULT_CURRENCY_KEY = "litecoin";
   const STATUS_IDLE = "Idle";
   const STATUS_DONE = "Transaction sent successfully.";
@@ -654,7 +654,7 @@ async function addUnspendableRecipientFromTool() {
   }
 
   if (!window.CHISEL_UNSPENDABLE || typeof window.CHISEL_UNSPENDABLE.generate !== "function") {
-    throw new Error("chisel.unspendable.js is required before unspendable addresses can be generated.");
+    throw new Error("js/chisel.unspendable.js is required before unspendable addresses can be generated.");
   }
 
   address = await window.CHISEL_UNSPENDABLE.generate(prefix, phrase);

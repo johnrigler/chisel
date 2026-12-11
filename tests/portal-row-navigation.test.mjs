@@ -3,7 +3,7 @@ import assert from 'node:assert/strict';
 import {readFile} from 'node:fs/promises';
 import vm from 'node:vm';
 const window={};
-vm.runInNewContext(await readFile(new URL('../chisel.portal.view.js',import.meta.url),'utf8'),{window});
+vm.runInNewContext(await readFile(new URL('../js/chisel.portal.view.js',import.meta.url),'utf8'),{window});
 const shouldOpen=window.CHISEL_PORTAL_VIEW.shouldOpenRecordRow;
 const click=(extra={},control=false)=>({button:0,target:{nodeType:1,closest:()=>control?{}:null},...extra});
 const doc={getSelection:()=>({isCollapsed:true})};

@@ -5,7 +5,7 @@ import vm from 'node:vm';
 
 const scanner = await readFile(new URL('../tools/recorder/index.html',import.meta.url),'utf8');
 const launcher = await readFile(new URL('../records.html',import.meta.url),'utf8');
-const stickers = await readFile(new URL('../chisel.stickers.js',import.meta.url),'utf8');
+const stickers = await readFile(new URL('../js/chisel.stickers.js',import.meta.url),'utf8');
 function productionFunction(name) {
   const start = scanner.indexOf('  function ' + name + '(');
   assert.ok(start >= 0,name);

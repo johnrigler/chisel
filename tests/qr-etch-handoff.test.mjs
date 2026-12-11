@@ -5,8 +5,8 @@ import vm from "node:vm";
 
 const [qrScanner, app, portal, index] = await Promise.all([
   readFile(new URL("../qrScan.html", import.meta.url), "utf8"),
-  readFile(new URL("../app.js", import.meta.url), "utf8"),
-  readFile(new URL("../chisel.portal.js", import.meta.url), "utf8"),
+  readFile(new URL("../js/app.js", import.meta.url), "utf8"),
+  readFile(new URL("../js/chisel.portal.js", import.meta.url), "utf8"),
   readFile(new URL("../index.html", import.meta.url), "utf8")
 ]);
 
@@ -53,8 +53,14 @@ test("Etch loads its local QR library before the app, regardless of cache revisi
   const qrScripts = scripts.filter(url => url.pathname === "/vendor/qrcode.min.js");
   assert.equal(qrScripts.length, 1, "the public-address QR library must be loaded once");
   assert.equal(qrScripts[0].origin, base.origin, "QR rendering must use the vendored library");
-  const appPosition = scripts.findIndex(url => url.pathname === "/app.js");
-  assert.ok(appPosition > scripts.indexOf(qrScripts[0]), "load QRCode before app.js");
+  // Derive the deployed URL from the repository-relative source path.
+  // The layout migration updates this path; a stale root URL must fail.
+  const root = new URL("../", import.meta.url);
+  const appSource = new URL("../js/app.js", import.meta.url);
+  const appPath = "/" + appSource.pathname.slice(root.pathname.length);
+  const appScripts = scripts.filter(url => url.origin === base.origin && url.pathname === appPath);
+  assert.equal(appScripts.length, 1, "load exactly one local application script");
+  assert.ok(scripts.indexOf(appScripts[0]) > scripts.indexOf(qrScripts[0]), "load QRCode before the application");
   assert.ok((await readFile(new URL(".." + qrScripts[0].pathname, import.meta.url))).length > 0);
   assert.match(index, /This QR contains only the public address\. It does not contain the sender WIF\./);
 });

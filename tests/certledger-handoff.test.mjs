@@ -18,7 +18,7 @@ test('CertLedger handoff reconstructs the fixed tags and 71-byte ASCII without t
 });
 
 test('the existing Send artifact loader accepts the CertLedger plan, replaces recipients and leaves signing to review',async()=>{
- const app=await readFile(new URL('../app.js',import.meta.url),'utf8');
+ const app=await readFile(new URL('../js/app.js',import.meta.url),'utf8');
  const start=app.indexOf('  function loadArtifactPayload('),end=app.indexOf('  function loadPendingArtifactPayloadFromStorage()',start);
  const values={opReturnAscii:{value:'old',dispatchEvent(){}},opReturnHex:{value:'00',dispatchEvent(){}},recipientRows:{innerHTML:'old recipients'}};
  const calls={recipients:[]};

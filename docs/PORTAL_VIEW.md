@@ -1,6 +1,6 @@
 # Incremental Portal rendering
 
-`chisel.portal.view.js` is a plain browser script loaded before the Portal. It
+`js/chisel.portal.view.js` is a plain browser script loaded before the Portal. It
 owns keyed DOM reconciliation, display-only DOM updates and list scroll
 anchoring. It has no network, storage, queue or transaction dependencies.
 

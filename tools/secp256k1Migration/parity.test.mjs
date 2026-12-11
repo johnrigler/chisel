@@ -8,8 +8,8 @@ if (!globalThis.crypto) {
 }
 
 const legacyModule = await import('../../vendor/elliptic-6-6-1.min.js');
-await import('../../chisel.secp256k1.js');
-await import('../../chisel.secp256k1.noble.js');
+await import('../../js/chisel.secp256k1.js');
+await import('../../js/chisel.secp256k1.noble.js');
 
 const elliptic = legacyModule.default || globalThis.elliptic;
 if (!elliptic || typeof elliptic.ec !== 'function') {

@@ -49,8 +49,8 @@ browser reader and release metadata:
         core/
             RELEASE.json
             index.html
-            chisel.portal.js
-            chisel.version.js
+            js/chisel.portal.js
+            js/chisel.version.js
             vendor/
         data/
         .github/workflows/pages.yml

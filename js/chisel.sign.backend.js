@@ -6,7 +6,7 @@
   }
 
   if (!root.ChiselSecp256k1) {
-    throw new Error('Load chisel.secp256k1.js before chisel.sign.backend.js.');
+    throw new Error('Load js/chisel.secp256k1.js before chisel.sign.backend.js.');
   }
 
   const CHISEL = root.CHISEL;
@@ -16,7 +16,7 @@
   let selectedBackend = 'noble'; // Missing vendor/backend must fail closed.
 
   if (typeof LEGACY_PUBLIC_KEY !== 'function' || typeof LEGACY_SIGN_RAW !== 'function') {
-    throw new Error('Load chisel.sign.js before chisel.sign.backend.js.');
+    throw new Error('Load js/chisel.sign.js before chisel.sign.backend.js.');
   }
 
   function requireNobleBackend() {

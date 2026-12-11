@@ -200,7 +200,7 @@
   const portalRowDerivedCache = new WeakMap();
 
   const storeApi = window.CHISEL_PORTAL_STORE;
-  if (!storeApi) throw new Error("Load chisel.portal.store.js before chisel.portal.js.");
+  if (!storeApi) throw new Error("Load js/chisel.portal.store.js before chisel.portal.js.");
   const normalizeCoinName = storeApi.normalizeCoinName;
   const tickerForCoin = storeApi.tickerForCoin;
   const canonicalCoinForRow = storeApi.canonicalCoinForRow;
@@ -218,18 +218,18 @@
   });
 
   const staticData = window.CHISEL_PORTAL_STATIC_DATA;
-  if (!staticData) throw new Error("Load chisel.portal.static-data.js before chisel.portal.js.");
+  if (!staticData) throw new Error("Load js/chisel.portal.static-data.js before chisel.portal.js.");
   const payloadData = window.CHISEL_PORTAL_PAYLOAD;
-  if (!payloadData) throw new Error("Load chisel.portal.payload.js before chisel.portal.js.");
+  if (!payloadData) throw new Error("Load js/chisel.portal.payload.js before chisel.portal.js.");
   const notesData = window.CHISEL_PORTAL_NOTES;
-  if (!notesData) throw new Error("Load chisel.portal.notes.js before chisel.portal.js.");
+  if (!notesData) throw new Error("Load js/chisel.portal.notes.js before chisel.portal.js.");
   const noteFunction = window.CHISEL_NOTE_FUNCTION;
-  if (!noteFunction) throw new Error("Load chisel.portal.note-function.js before chisel.portal.js.");
+  if (!noteFunction) throw new Error("Load js/chisel.portal.note-function.js before chisel.portal.js.");
   const queueApi = window.CHISEL_PORTAL_QUEUE;
-  if (!queueApi) throw new Error("Load chisel.portal.queue.js before chisel.portal.js.");
+  if (!queueApi) throw new Error("Load js/chisel.portal.queue.js before chisel.portal.js.");
   const loadingQueue = queueApi.createQueue({concurrency: 6, reserved: 1, groupLimits: {notes: 2}});
   const viewApi = window.CHISEL_PORTAL_VIEW;
-  if (!viewApi) throw new Error("Load chisel.portal.view.js before chisel.portal.js.");
+  if (!viewApi) throw new Error("Load js/chisel.portal.view.js before chisel.portal.js.");
   const streamViews = new WeakMap(), detailViews = new WeakMap(), annotationViews = new WeakMap();
   const streamList = viewApi.createList({key: rowKey,
     create: function (row) { return renderPortalStreamItem(document.createElement("div"), row); },
@@ -8859,7 +8859,7 @@
       contract: { name: name, address: profile.contractAddress, queriedAddress: profile.contractAddress },
       source: {
         kind: "etherscan-v2-account-txlist",
-        generatedBy: "chisel.portal.js",
+        generatedBy: "js/chisel.portal.js",
         savedAt: savedAt,
         sort: "desc"
       },
@@ -8958,7 +8958,7 @@
       chainName: profile.chainName,
       contractName: profile.contractName,
       contractAddress: profile.contractAddress,
-      source: { kind: "etherscan-v2-account-txlist", generatedBy: "chisel.portal.js", savedAt: new Date().toISOString() },
+      source: { kind: "etherscan-v2-account-txlist", generatedBy: "js/chisel.portal.js", savedAt: new Date().toISOString() },
       transactions: packets,
       filenameMode: "base58"
     });
@@ -9371,7 +9371,7 @@ function getPortalFirstCharacter() {
 
     if (!phrase) throw new Error("Portal MacDougall phrase is required.");
     if (!window.CHISEL_UNSPENDABLE || typeof window.CHISEL_UNSPENDABLE.inspect !== "function") {
-      throw new Error("chisel.unspendable.js is required before Portal can build MacDougall addresses.");
+      throw new Error("js/chisel.unspendable.js is required before Portal can build MacDougall addresses.");
     }
 
     const row = await window.CHISEL_UNSPENDABLE.inspect(prefix, phrase);
@@ -9855,7 +9855,7 @@ function getPortalFirstCharacter() {
 
   async function loadConversationStreams(opts) {
     const api = getThunderwords();
-    if (!api) throw new Error("chisel.thunderwords.js is required for conversation streams.");
+    if (!api) throw new Error("js/chisel.thunderwords.js is required for conversation streams.");
 
     await ensureGeneratedGeneralIndexes();
 
@@ -10427,7 +10427,7 @@ function getPortalFirstCharacter() {
     renderThunderwordOptions();
     state.urlMainThunderwordRequest = mainThunderwordRequestFromUrl();
     window.addEventListener("chisel:main-account", receiveMainThunderwordAccount);
-    // app.js may finish the identity handoff before DOMContentLoaded binds
+    // js/app.js may finish the identity handoff before DOMContentLoaded binds
     // Portal. The active public account takes precedence over remembered LTC.
     const activeAccount = window.CHISEL_ACTIVE_ACCOUNT;
     if (activeAccount && activeAccount.address && activeAccount.currency) {

@@ -5,9 +5,9 @@
 const fs = require("node:fs");
 const path = require("node:path");
 const root = path.resolve(__dirname,"..");
-require(path.join(root,"chisel.bsv.media.js"));
-require(path.join(root,"chisel.portal.payload.js"));
-require(path.join(root,"chisel.transform.js"));
+require(path.join(root,"js/chisel.bsv.media.js"));
+require(path.join(root,"js/chisel.portal.payload.js"));
+require(path.join(root,"js/chisel.transform.js"));
 const MAX_INPUT = 64 * 1024 * 1024;
 
 try {

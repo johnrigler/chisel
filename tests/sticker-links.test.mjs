@@ -3,7 +3,7 @@ import {readFile} from 'node:fs/promises';
 import test from 'node:test';
 import vm from 'node:vm';
 
-const helper=await readFile(new URL('../chisel.stickers.js',import.meta.url),'utf8');
+const helper=await readFile(new URL('../js/chisel.stickers.js',import.meta.url),'utf8');
 const id='0123456789abcdef';
 function fixture(href='https://johnrigler.github.io/#'+id) {
   const navigations=[];

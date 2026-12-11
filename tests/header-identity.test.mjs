@@ -6,7 +6,7 @@ import vm from "node:vm";
 const read = path => readFile(new URL("../" + path, import.meta.url), "utf8");
 
 async function page() {
-  const source = await read("chisel.header-identity.js");
+  const source = await read("js/chisel.header-identity.js");
   const account = {hidden: true};
   const accountCoin = {textContent: "LTC"};
   const accountAddress = {textContent: ""};
@@ -36,7 +36,7 @@ async function page() {
     }},
     MutationObserver: Observer
   };
-  vm.runInNewContext(source, context, {filename: "chisel.header-identity.js"});
+  vm.runInNewContext(source, context, {filename: "js/chisel.header-identity.js"});
   assert.ok(observer && pageshow);
   return {account, accountCoin, accountAddress, badge, sendSelect, window:context.window, body:context.document.body, sync: observer, pageshow};
 }

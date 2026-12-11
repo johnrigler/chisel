@@ -4,9 +4,9 @@ import test from "node:test";
 import vm from "node:vm";
 
 const read = path => readFile(new URL("../" + path, import.meta.url), "utf8");
-const uiSource = await read("chisel.interactions.ui.js");
+const uiSource = await read("js/chisel.interactions.ui.js");
 const html = await read("index.html");
-const portalSource = await read("chisel.portal.js");
+const portalSource = await read("js/chisel.portal.js");
 const ERIC = "a".repeat(64), OTHER = "b".repeat(64), OLD = "c".repeat(64);
 const label = id => "DGB transaction · " + id.slice(0,10) + "…" + id.slice(-8);
 
@@ -70,7 +70,7 @@ function fixture(initialItems, saved = new Map()) {
       }
     })},
     addEventListener() {}, setInterval: () => 1, clearInterval() {}, setTimeout() {}};
-  vm.runInNewContext(uiSource, {window: root, URL}, {filename: "chisel.interactions.ui.js"});
+  vm.runInNewContext(uiSource, {window: root, URL}, {filename: "js/chisel.interactions.ui.js"});
   const view = root.CHISEL_INTERACTIONS_UI.create({client, document: doc,
     open: subject => { opened.push(subject.coin + ":" + subject.txid); }});
   return {view, saved, elements, recorded, opened, rendered,

@@ -2,7 +2,7 @@ import assert from 'node:assert/strict';
 import { readFile } from 'node:fs/promises';
 import test from 'node:test';
 import vm from 'node:vm';
-const app = await readFile(new URL('../app.js', import.meta.url), 'utf8');
+const app = await readFile(new URL('../js/app.js', import.meta.url), 'utf8');
 function handler(name, next) {
   const start = app.indexOf('function ' + name + '('), end = app.indexOf('function ' + next + '(', start + 1);
   assert(start >= 0 && end > start);

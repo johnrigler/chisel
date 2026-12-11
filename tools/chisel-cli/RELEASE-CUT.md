@@ -12,14 +12,14 @@ workflow yet.
 
 The patch uses the existing browser module order:
 
-1. `chisel.js`
-2. `chisel.unspendable.js`
-3. `chisel.sign.js`
-4. `chisel.ravencoin.js`
-5. `chisel.digibyte.js`
-6. `chisel.litecoin.js`
+1. `js/chisel.js`
+2. `js/chisel.unspendable.js`
+3. `js/chisel.sign.js`
+4. `js/chisel.ravencoin.js`
+5. `js/chisel.digibyte.js`
+6. `js/chisel.litecoin.js`
 
-It has no dependency on `index.html`, `app.js`, Portal, fileProxy, Bun, Deno,
+It has no dependency on `index.html`, `js/app.js`, Portal, fileProxy, Bun, Deno,
 or a package manager.
 
 ## Do not broaden 2.7.10

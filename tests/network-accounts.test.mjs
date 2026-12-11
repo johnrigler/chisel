@@ -5,10 +5,10 @@ import test from 'node:test';
 import vm from 'node:vm';
 
 const read = path => readFile(new URL('../' + path, import.meta.url), 'utf8');
-const modules = await Promise.all(['chisel.js', 'chisel.sign.js', 'vendor/noble-secp256k1-3.2.0.browser.js',
-  'chisel.secp256k1.js', 'chisel.secp256k1.noble.js', 'chisel.sign.backend.js',
-  'chisel.litecoin.js', 'chisel.networks.js'].map(read));
-const app = await read('app.js');
+const modules = await Promise.all(['js/chisel.js', 'js/chisel.sign.js', 'vendor/noble-secp256k1-3.2.0.browser.js',
+  'js/chisel.secp256k1.js', 'js/chisel.secp256k1.noble.js', 'js/chisel.sign.backend.js',
+  'js/chisel.litecoin.js', 'js/chisel.networks.js'].map(read));
+const app = await read('js/app.js');
 const privateKey = '0'.repeat(63) + '1'; // Public test vector; never fund it.
 const mainAddress = '1BgGZ9tcN4rm9KBzDn7KprQz87SZ26SAMH';
 const testAddress = 'mrCDrCybB6J1vRfbwM5hemdJz73FwDBC8r';
@@ -166,7 +166,7 @@ test('public identity events preserve compression without exposing WIF or privat
 });
 
 test('testnet funding and network choice are available in the static app and external driver', async () => {
-  const html=await read('index.html'), ui=await read('chisel.networks.ui.js');
+  const html=await read('index.html'), ui=await read('js/chisel.networks.ui.js');
   for(const name of ['bitcoin','bitcoinTestnet4','bsv','bsvTestnet']) assert.match(html,new RegExp('option value="'+name+'"'));
   assert.match(html,/id="testnetFunding"/); assert.match(html,/id="sharedAccountsList"/);
   assert.match(ui,/Test coins have no monetary value/);

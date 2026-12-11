@@ -9,11 +9,11 @@ The core code builds VIN/VOUT objects, serializes raw transactions, signs them l
 Primary files:
 
 ```text
-chisel.js
-chisel.sign.js
-chisel.ravencoin.js
-chisel.digibyte.js
-chisel.litecoin.js
+js/chisel.js
+js/chisel.sign.js
+js/chisel.ravencoin.js
+js/chisel.digibyte.js
+js/chisel.litecoin.js
 ```
 
 `dist/chisel-driver.js` is the intended public consolidation point.

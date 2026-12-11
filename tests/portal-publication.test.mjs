@@ -7,8 +7,8 @@ import vm from "node:vm";
 const context = vm.createContext({URL, TextEncoder, TextDecoder, Uint8Array, crypto: webcrypto, console, setTimeout, clearTimeout,
   fetch() { assert.fail("publication tests must not call a real node or broadcast"); }});
 context.window = context;
-vm.runInContext(await readFile(new URL("../chisel.js", import.meta.url), "utf8"), context);
-vm.runInContext(await readFile(new URL("../chisel.sign.js", import.meta.url), "utf8"), context);
+vm.runInContext(await readFile(new URL("../js/chisel.js", import.meta.url), "utf8"), context);
+vm.runInContext(await readFile(new URL("../js/chisel.sign.js", import.meta.url), "utf8"), context);
 const C = context.CHISEL;
 for (const [name, prefix, ticker] of [["litecoin", 48, "LTC"], ["litecoinTestnet", 111, "tLTC"], ["digibyte", 30, "DGB"], ["ravencoin", 60, "RVN"]]) {
   C.installCoin(name, {NAME: name, P2PKH_PREFIX: prefix, TICKER: ticker, BASE_UNITS: 100000000,
@@ -19,7 +19,7 @@ context.CHISEL_PORTAL = {extractSummary(raw) {
   const hex = C.readOpReturnPushHex(op?.scriptPubKey.hex || "6a00");
   return {txid: raw.txid, title: "transaction " + raw.txid, opReturnText: Buffer.from(hex, "hex").toString(), blockTime: 0};
 }, presentPublication() { assert.fail("use an isolated test tracker"); }};
-vm.runInContext(await readFile(new URL("../chisel.portal.publication.js", import.meta.url), "utf8"), context);
+vm.runInContext(await readFile(new URL("../js/chisel.portal.publication.js", import.meta.url), "utf8"), context);
 const P = context.CHISEL_PUBLICATION;
 const text = "https://youtu.be/jNQXAC9IVRw";
 const payload = Buffer.from(text).toString("hex");

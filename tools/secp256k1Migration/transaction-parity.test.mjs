@@ -12,11 +12,11 @@ globalThis.window = globalThis;
 const ellipticModule = await import('../../vendor/elliptic-6-6-1.min.js');
 globalThis.elliptic = ellipticModule.default || ellipticModule;
 
-await import('../../chisel.js');
-await import('../../chisel.sign.js');
-await import('../../chisel.secp256k1.js');
-await import('../../chisel.secp256k1.noble.js');
-await import('../../chisel.sign.backend.js');
+await import('../../js/chisel.js');
+await import('../../js/chisel.sign.js');
+await import('../../js/chisel.secp256k1.js');
+await import('../../js/chisel.secp256k1.noble.js');
+await import('../../js/chisel.sign.backend.js');
 
 const C = globalThis.CHISEL;
 globalThis.ChiselNobleSecp256k1.install(noble, C);

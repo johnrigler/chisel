@@ -5,9 +5,9 @@ import test from "node:test";
 import vm from "node:vm";
 
 const read = path => readFile(new URL("../" + path, import.meta.url), "utf8");
-const modules = ["chisel.js", "chisel.thunderwords.js", "chisel.portal.static-data.js", "chisel.portal.payload.js",
-  "chisel.portal.queue.js", "chisel.portal.view.js", "chisel.portal.store.js", "chisel.portal.discovery.js",
-  "chisel.portal.notes.js", "chisel.portal.note-function.js", "chisel.portal.record.js", "chisel.interactions.js", "chisel.portal.js"];
+const modules = ["js/chisel.js", "js/chisel.thunderwords.js", "js/chisel.portal.static-data.js", "js/chisel.portal.payload.js",
+  "js/chisel.portal.queue.js", "js/chisel.portal.view.js", "js/chisel.portal.store.js", "js/chisel.portal.discovery.js",
+  "js/chisel.portal.notes.js", "js/chisel.portal.note-function.js", "js/chisel.portal.record.js", "js/chisel.interactions.js", "js/chisel.portal.js"];
 const sources = await Promise.all(modules.map(async file => [file, await read(file)]));
 const manifest = JSON.parse(await read("data-bsv/manifest.json"));
 const index = JSON.parse(await read("data-bsv/" + manifest.defaultIndex));

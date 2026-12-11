@@ -1,6 +1,6 @@
 /* Native eCash note etching. Load on demand; no requests or signing at import. */
 import { Ecc, Script, Tx, TxBuilder, P2PKHSignatory, ALL_BIP143,
-  OP_RETURN, pushBytesOp, fromHex, toHex, shaRmd160, ChronikClient } from './vendor/ecash-sdk-4.14.4.js';
+  OP_RETURN, pushBytesOp, fromHex, toHex, shaRmd160, ChronikClient } from '../vendor/ecash-sdk-4.14.4.js';
 
 export const DEFAULT_CHRONIK = 'https://chronik.e.cash';
 export const MAX_NOTE_BYTES = 180;
