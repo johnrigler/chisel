@@ -7,7 +7,7 @@ const source = await readFile(new URL('../js/chisel.portal.js', import.meta.url)
 const start = source.indexOf('  function exactPortalSearchId(');
 const end = source.indexOf('  let exactSearchSequence', start);
 const id = '2a1d929620e0661c2f036d74aad5357dabc8725d128606a29ec9a5fa7370ad51';
-function harness(staticResult) {
+function harness(staticResult, extra = {}) {
   const calls = [];
   const tx = {txid:id,vin:[],vout:[]};
   const context = {
@@ -19,10 +19,11 @@ function harness(staticResult) {
       fetchStaticRawFromRow:async row=>{calls.push(row.staticRawUrl);if(staticResult)return {json:tx,source:'static',url:row.staticRawUrl};throw Error('missing')},
       request:async (url,opts,read)=>{calls.push(url);return read({ok:true,json:async()=>tx})}
     },
-    txObject:x=>x, extractTxid:x=>x.txid, extractSummary:()=>({title:'test'}), upsertPortalRow:x=>x
+    txObject:x=>x, extractTxid:x=>x.txid, extractSummary:()=>({title:'test'}), upsertPortalRow:x=>x,
+    ...extra
   };
   vm.createContext(context);
-  vm.runInContext(source.slice(start,end)+';globalThis.api={exactPortalSearchId,readExactBsvTransaction};',context);
+  vm.runInContext(source.slice(start,end)+';globalThis.api={exactPortalSearchId,readExactBsvTransaction,recoverArchivedBsvRow};',context);
   return {api:context.api,calls};
 }
 test('full hex and actual Twetch URL only',()=>{
@@ -38,4 +39,35 @@ test('static first, then BSV provider only on miss',async()=>{
   assert.equal(cached.calls.length,2);
   assert.equal((await live.api.readExactBsvTransaction(id)).source,'live');
   assert.equal(live.calls[2],'https://api.whatsonchain.com/v1/bsv/main/tx/hash/'+id);
+});
+
+test('explicit recovery follows a known annual archive and validates exact catalog identity', async()=>{
+  const calls=[], tx={txid:id,vin:[],vout:[]};
+  const base='https://raw.githubusercontent.com/johnrigler/chisel_2019/main/data/';
+  const path='transactions/bsv/2019-W15/123/'+id+'.json';
+  const {api}=harness(false,{
+    archiveManifestForYear:year=>year==='2019'?base+'manifest.json':'',
+    staticTransport:{
+      fetchStaticRawFromRow:async row=>{calls.push(row.staticRawUrl);assert.equal(row.txid,id);
+        if(row.staticRawUrl===base+path)return {json:tx,source:'static',url:row.staticRawUrl};
+        throw Error('missing');},
+      loadManifest:async url=>{assert.equal(url,base+'manifest.json');return {baseUrl:base,index:{transactions:[
+        {coin:'mvc',txid:id,rawPath:'transactions/mvc/wrong.json'},
+        {coin:'bsv',txid:id,rawPath:path}]}};}
+    }
+  });
+  const result=await api.recoverArchivedBsvRow({txid:id,summary:{blockTime:Date.UTC(2019,3,8)/1000,blockHeight:123}});
+  assert.equal(result.url,base+path);
+  assert.equal(calls.filter(url=>url===base+path).length,1);
+});
+test('unknown archive year falls back to exact BSV provider without scanning all archives',async()=>{
+  const {api,calls}=harness(false);
+  const result=await api.recoverArchivedBsvRow({txid:id});
+  assert.equal(result.source,'live');
+  assert.equal(calls.length,3);
+});
+test('ordinary expansion enables explicit lookup without enabling it for background hydration',()=>{
+  assert.match(source,/rowCanHydrate\(row\) \|\| canonicalCoinForRow\(row\) === "bsv"/);
+  assert.match(source,/hydratePortalRow\(key, \{explicit:true\}\)/);
+  assert.match(source,/opts && opts\.explicit && canonicalCoinForRow\(row\) === "bsv"/);
 });

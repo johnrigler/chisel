@@ -7339,7 +7339,12 @@
     state.selectedTxid = row.txid;
     if ($("#portalTxid")) $("#portalTxid").value = row.txid;
     requestPortalRender();
-    if (rowCanHydrate(row)) await hydratePortalRow(key);
+    if (rowCanHydrate(row) || canonicalCoinForRow(row) === "bsv") {
+      await hydratePortalRow(key, {explicit:true});
+      // A background request may have been in flight when the row was opened.
+      if (!row.raw && canonicalCoinForRow(row) === "bsv" && !row.explicitBsvLookup)
+        await hydratePortalRow(key, {explicit:true});
+    }
     return row;
   }
 
@@ -7989,7 +7994,59 @@
     return "";
   }
 
-  async function readExactBsvTransaction(txid) {
+  // On-demand recovery for a catalog record whose original source has moved.
+  // The year is a routing hint, never a claim that a transaction is present.
+  async function recoverArchivedBsvRow(row) {
+    const txid = String(row.txid || "").toLowerCase();
+    if (!/^[a-f0-9]{64}$/.test(txid)) throw Error("Invalid BSV transaction ID");
+    const summary = row.summary || {};
+    let stamp = Number(summary.blockTime || row.blockTime || 0);
+    if (stamp > 1e12) stamp /= 1000;
+    const year = stamp > 0 ? String(new Date(stamp * 1000).getUTCFullYear()) : "";
+    const sourceYear = String(row.staticBaseUrl || row.staticRawUrl || "").match(/\/chisel_(\d{4})\//);
+    const years = [...new Set([sourceYear && sourceYear[1], year].filter(Boolean))];
+    const errors = [];
+    for (const y of years) {
+      const manifest = archiveManifestForYear(y);
+      if (!manifest) continue;
+      try {
+        const base = new URL("./", manifest).href;
+        const prefix = txid.slice(0,2), filename = txid + ".json";
+        const height = Number(summary.blockHeight || row.blockHeight || 0);
+        const paths = ["transactions/bsv/"+prefix+"/"+filename, "transactions/bsv/"+filename];
+        if (Number.isSafeInteger(height) && height > 0)
+          paths.unshift("transactions/bsv/"+height+"/"+prefix+"/"+filename,
+                        "transactions/bsv/"+height+"/"+filename);
+        const candidates = await Promise.all(paths.map(async path => {
+          try { return await staticTransport.fetchStaticRawFromRow({txid,coin:"bsv",staticRawUrl:new URL(path,base).href}); }
+          catch (_) { return null; }
+        }));
+        const found = candidates.find(Boolean);
+        if (found) return found;
+        // Use only the relevant annual index, not every year. Do not import
+        // the catalog into the visible list or change the selected archive.
+        const loaded = await staticTransport.loadManifest(manifest,{timeoutMs:12000});
+        const items = Array.isArray(loaded.index) ? loaded.index : loaded.index.transactions || loaded.index.records || [];
+        const item = items.find(x => String(x.txid || x.hash || "").toLowerCase().replace(/^0x/,"") === txid &&
+          String(x.coin || x.summary && x.summary.coin || "").toLowerCase() === "bsv");
+        if (item) {
+          const rawPath = String(item.rawPath || item.path || "").replace(/^data\//,"");
+          // A catalog is not allowed to redirect a raw read to another origin.
+          if (/^transactions\/bsv\/[a-zA-Z0-9_./-]+\.json$/.test(rawPath) &&
+              !rawPath.split("/").some(p=>p===".."||p==="."||!p)) {
+            return await staticTransport.fetchStaticRawFromRow({txid,coin:"bsv",
+              staticRawUrl:new URL(rawPath,loaded.baseUrl).href});
+          }
+        }
+      } catch (error) { errors.push("archive "+y+": "+(error.message || String(error))); }
+    }
+    try { return await readExactBsvTransaction(txid, {lookupOnly:true}); }
+    catch (error) {
+      throw Error("BSV archive/provider lookup failed: "+errors.concat(error.message || String(error)).join(" | "));
+    }
+  }
+
+  async function readExactBsvTransaction(txid, options) {
     const entry = getCoinIndexByCoinName("bsv");
     const index = entry && normalizeCoinName(entry.coin) === "bsv" ? entry : {coin:"bsv",ticker:"BSV"};
     const name = window.CHISEL_PORTAL_RECORD.encodeTxid(txid) + "-" + txid.slice(0,12) + ".json";
@@ -8013,6 +8070,7 @@
       if (extractTxid(json) !== txid || !Array.isArray(tx.vin) || !Array.isArray(tx.vout)) throw Error("WhatsOnChain transaction identity or shape mismatch.");
       loaded = {json,source:"live",coin:"bsv",url};
     }
+    if (options && options.lookupOnly) return loaded;
     const summary = extractSummary(loaded.json,index);
     const row = upsertPortalRow({coin:"bsv",txid,index,raw:loaded.json,summary,
       blockTime:summary.blockTime || 0,rawSourceUrl:loaded.url,
@@ -8226,13 +8284,11 @@
       resolve: async function (route, row) {
         loadPortalAnnotation(row).catch(function () {});
         if (row.raw) return row;
-        // Only explicit record navigation uses this exact-ID fallback, not background hydration.
-        if (route.coin === "bsv" && !route.dataUrl && !row.staticRawPath && !row.staticRawUrl && !row.localPath) {
-          try { return (await readExactBsvTransaction(route.txid)).row; }
-          catch (_) { /* Keep the configured provider fallback below. */ }
-        }
         if (route.dataUrl) row.staticRawUrl = route.dataUrl;
-        const loaded = await hydratePortalRow(row.key, {quiet: true, silent: true, suppressRender: true, deferCache: true});
+        const settings = {quiet:true,silent:true,suppressRender:true,deferCache:true,explicit:true};
+        let loaded = await hydratePortalRow(row.key, settings);
+        if (loaded && !loaded.raw && route.coin === "bsv" && !loaded.explicitBsvLookup)
+          loaded = await hydratePortalRow(row.key, settings);
         if (!loaded || !loaded.raw) throw new Error(loaded && loaded.loadError || "Transaction data is unavailable from the saved files and ledger services.");
         return loaded;
       },
@@ -8308,6 +8364,17 @@
         if (receipt) packet.receipt = receipt;
         return {json:packet,source:"live",coin:"evm",url:"https://polygonscan.com/tx/"+hash};
       } catch (error) { row.polygonLookupError = error.message || String(error); }
+    }
+    if (opts && opts.explicit && canonicalCoinForRow(row) === "bsv") {
+      row.explicitBsvLookup = true;
+      try { return await loadTransactionLocalFirst(rowIndexEntry(row), row.txid, "bsv", opts); }
+      catch (error) {
+        try { return await recoverArchivedBsvRow(row); }
+        catch (recovery) {
+          throw Error((row.staticLoadError ? "Original source unavailable. " : "") +
+            (recovery.message || String(recovery)));
+        }
+      }
     }
     return loadTransactionLocalFirst(rowIndexEntry(row), row.txid, canonicalCoinForRow(row), opts);
   }
