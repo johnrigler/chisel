@@ -3375,6 +3375,17 @@
     return normalized;
   }
 
+  // Optional server features must follow a confirmed connection, not configuration.
+  function fileProxyControlsAvailable() {
+    return state.fileProxyAvailable === true;
+  }
+
+  function setFileProxyAvailable(value, base = getFileProxyUrl()) {
+    if (base !== getFileProxyUrl() || state.fileProxyAvailable === value) return;
+    state.fileProxyAvailable = value;
+    requestPortalRender();
+  }
+
   async function requestFileProxyJson(url, options, timeoutOverrideMs) {
     const started = Date.now();
     const method = options && options.method || "GET";
@@ -3384,7 +3395,6 @@
     try {
       return await staticTransport.request(url, options, async function (received) {
         response = received;
-        state.fileProxyAvailable = true;
         let json;
         try { json = await response.json(); }
         catch (error) { throw new Error("FileProxy HTTP " + response.status + " returned invalid JSON: " + (error.message || String(error)), {cause:error}); }
@@ -3395,13 +3405,16 @@
           if (window.CHISEL_DIAGNOSTICS) window.CHISEL_DIAGNOSTICS.record("fileproxy.response", "Response received", {
             endpoint:url, method:method, httpStatus:response.status, durationMs:Date.now()-started});
         } catch (_) {}
-        fileProxyRetryAfter = 0;
-        failedFileProxyBase = "";
+        if (base === getFileProxyUrl()) {
+          fileProxyRetryAfter = 0;
+          failedFileProxyBase = "";
+          setFileProxyAvailable(true, base);
+        }
         return json;
       }, Math.max(Number(timeoutOverrideMs) || 0, method === "GET" ? fileProxyReadTimeout() : 8000));
     } catch (error) {
-      if (!response || /^(TimeoutError|AbortError)$/.test(error.name) || response.status >= 500 || response.status === 401 || response.status === 403) {
-        state.fileProxyAvailable = false;
+      if (base === getFileProxyUrl() && (!response || /^(TimeoutError|AbortError)$/.test(error.name) || response.status >= 500 || response.status === 401 || response.status === 403)) {
+        setFileProxyAvailable(false, base);
         failedFileProxyBase = base;
         fileProxyRetryAfter = Date.now() + 30000;
       }
@@ -3426,7 +3439,7 @@
   async function fileProxyIsAvailable() {
     if (failedFileProxyBase === getFileProxyUrl()) {
       if (Date.now() < fileProxyRetryAfter) return false;
-      state.fileProxyAvailable = null;
+      setFileProxyAvailable(null);
     }
     if (state.fileProxyAvailable === true) return true;
     if (state.fileProxyAvailable === false) return false;
@@ -3455,7 +3468,7 @@
       }, fileProxyReadTimeout());
     } catch (error) {
       if (!response || response.status >= 500 || /^(TimeoutError|AbortError)$/.test(error.name)) {
-        state.fileProxyAvailable = false; failedFileProxyBase = getFileProxyUrl(); fileProxyRetryAfter = Date.now() + 30000;
+        setFileProxyAvailable(false); failedFileProxyBase = getFileProxyUrl(); fileProxyRetryAfter = Date.now() + 30000;
       }
       throw error;
     }
@@ -4053,7 +4066,7 @@
       tx = loaded.json; cached = loaded.cached; offline = loaded.offline;
     } catch (error) {
       if (/^(TimeoutError|AbortError|TypeError)$/.test(error.name)) {
-        state.fileProxyAvailable = false;
+        setFileProxyAvailable(false);
         failedFileProxyBase = getFileProxyUrl();
         fileProxyRetryAfter = Date.now() + 30000;
       }
@@ -5882,7 +5895,7 @@
       if (url && !row.draftRecord) {
         const controls = document.createElement("div");
         controls.className = "portalEvmMediaBody";
-        if (isFacebookLink(url)) {
+        if (fileProxyControlsAvailable() && isFacebookLink(url)) {
           const fetchFacebook = document.createElement("button");
           fetchFacebook.type = "button";
           fetchFacebook.className = "secondaryButton";
@@ -6150,6 +6163,7 @@
   }
 
   function refreshNotepadMarker(row) {
+    if (!fileProxyControlsAvailable()) return;
     const annotation=getPortalAnnotation(row);
     if(!annotation.updatedAt||!portalAnnotationHasContent(annotation))return;
     if(row.notepadStatusRead&&Date.now()-row.notepadStatusRead<60000)return;
@@ -6597,7 +6611,7 @@
     const payload = portalPayloadForRow(row);
     const cards = collectEvmMediaCards(row);
     const mediaStamp = JSON.stringify([payload.yaml, cards, cards.map(function (card) { return readPageMetadata(card.url); }),
-      row.publication && row.publication.metadata]);
+      row.publication && row.publication.metadata, fileProxyControlsAvailable()]);
     updatePortalDetailPart(view, "media", mediaStamp, function (target) {
       const hero = appendPortalEvmMediaCards(target, row);
       if (hero) hero.classList.add("portalMediaHero");
@@ -6655,8 +6669,11 @@
       const notes = document.createElement("div"); notes.style.display = "contents";
       notes.dataset.portalPart = "notes"; container.appendChild(notes); view.parts.notes = {node: notes};
     }
-    appendPortalAnnotationEditor(view.parts.notes.node, row);
-    if (interactionView) {
+    const proxyConnected = fileProxyControlsAvailable();
+    view.parts.notes.node.style.display = proxyConnected ? "contents" : "none";
+    if (proxyConnected) appendPortalAnnotationEditor(view.parts.notes.node, row);
+    if (view.parts.comments) view.parts.comments.node.style.display = proxyConnected ? "contents" : "none";
+    if (proxyConnected && interactionView) {
       if (!view.parts.comments) {
         const comments = document.createElement("div"); comments.style.display = "contents";
         container.appendChild(comments); view.parts.comments = {node: comments};
@@ -6823,7 +6840,7 @@
         });
       };
       actions.appendChild(copy);
-      if (canonicalCoinForRow(row) !== "evm") {
+      if (fileProxyControlsAvailable() && canonicalCoinForRow(row) !== "evm") {
         const cache = document.createElement("button");
         cache.type = "button"; cache.className = "secondaryButton"; cache.textContent = "cache on FileProxy";
         cache.onclick = function (event) {
@@ -7525,7 +7542,7 @@
       urlLine.appendChild(makeRecordLink(target));
       titleWrap.appendChild(urlLine);
     });
-    if (!row.draftRecord && tickerForCoin(canonicalCoinForRow(row)) && /^[0-9a-f]{64}$/i.test(String(row.txid||""))) titleWrap.appendChild(makeNotepadButton(row));
+    if (fileProxyControlsAvailable() && !row.draftRecord && tickerForCoin(canonicalCoinForRow(row)) && /^[0-9a-f]{64}$/i.test(String(row.txid||""))) titleWrap.appendChild(makeNotepadButton(row));
     if (appendCollapsedMediaMetadata(titleWrap, row)) item.classList.add("hasMediaMetadata");
     const taggedFormats = new Set();
     portalPayloadFormatsForRow(row).forEach(function (payload) {
@@ -10463,6 +10480,8 @@ function getPortalFirstCharacter() {
       await requestFileProxyJson(base + "/ping", {
         method:"GET", cache:"no-store", signal:controller.signal
       }, 6000);
+      if (base !== getFileProxyUrl()) return false;
+      setFileProxyAvailable(true, base);
       fileProxyHealthFailures = 0;
       if (element) {
         element.textContent = "FileProxy: connected (" + label + ")";
@@ -10470,6 +10489,8 @@ function getPortalFirstCharacter() {
       }
       return true;
     } catch (error) {
+      if (base !== getFileProxyUrl()) return false;
+      setFileProxyAvailable(false, base);
       fileProxyHealthFailures += 1;
       if (element) {
         element.textContent = fileProxyHealthFailures < 2 ? "FileProxy: retrying · saved and direct data remain available." :
@@ -10544,7 +10565,7 @@ function getPortalFirstCharacter() {
     if ($("#portalColorPath")) $("#portalColorPath").value = DEFAULT_COLOR_PATH;
     if ($("#portalFileProxyUrl") && !$("#portalFileProxyUrl").value) $("#portalFileProxyUrl").value = DEFAULT_FILE_PROXY_URL;
     if ($("#portalFileProxyUrl")) $("#portalFileProxyUrl").addEventListener("change", function () {
-      state.fileProxyAvailable = null;
+      setFileProxyAvailable(null);
       fileProxyRetryAfter = 0;
       failedFileProxyBase = "";
       proxyCatalogConnected = false;
