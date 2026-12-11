@@ -95,6 +95,7 @@
     if (coin === "litecoin") return "litecoin";
     if (coin === "bitcoin") return "bitcoin";
     if (coin === "bsv" || coin === "bsvTestnet") return "bsv";
+    if (coin === "mvc") return "mvc";
     if (coin === "dogecoin") return "dogecoin";
     if (coin === "ecash") return "ecash";
     if (coin === "evm" || contractName || contractAddress.match(/^0x/)) {
