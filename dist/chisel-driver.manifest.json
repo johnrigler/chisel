@@ -60,8 +60,8 @@
     },
     {
       "path": "js/chisel.litecoin.js",
-      "sha256": "1a100059aaa85289104a09e24e6602c6f880bc087aaf7ac62ee5e0f1a2028e6c",
-      "bytes": 8213
+      "sha256": "5dd22f74677ed0aee61336d1027bf5c6fecb67fef0dfa16b90ab9fc5014924df",
+      "bytes": 8210
     },
     {
       "path": "js/chisel.networks.js",
