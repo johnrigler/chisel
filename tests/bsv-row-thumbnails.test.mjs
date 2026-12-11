@@ -27,7 +27,9 @@ test('BSV thumbnails resize decoded images, retrieve incomplete bytes and revoke
   assert.equal(canvas.width,208);assert.equal(canvas.height,104);
 });
 test('BSV thumbnails participate in collapsed feed rendering and display invalidation', () => {
-  assert.match(portal,/function appendRowThumbnail\(cell, row\) \{\s*const bsvThumbnail = bsvThumbnailForRow\(row\)/);
+  const renderer = portal.slice(portal.indexOf("  function appendRowThumbnail("), portal.indexOf("  function renderLineList("));
+  assert.match(renderer,/const bsvThumbnail = bsvThumbnailForRow\(row\);[\s\S]*?if \(bsvThumbnail\) \{[\s\S]*?img\.src = bsvThumbnail;[\s\S]*?cell\.appendChild\(img\);/);
+  assert.match(renderer,/buzzArchivedImages\(row\)\[0\]/);
   assert.match(portal,/JSON\.stringify\(\[bsvThumbnailForRow\(row\), row\.raw/);
   assert.match(portal,/genericTitle && thumb\.classList\.contains\("isEmpty"\)/);
   assert.match(portal,/scheduleVisibleBsvThumbnails\(pageRows\);/);
