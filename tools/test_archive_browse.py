@@ -21,28 +21,38 @@ class ArchiveBrowseTests(unittest.TestCase):
             self.assertIn("View in Chisel", block)
             self.assertIn("raw.githubusercontent.com", block)
             self.assertIn("../index.html", block)
-            self.assertNotIn("<script>", block)
+            self.assertNotIn("Chisel application", block)
             self.assertFalse((out / "data/index.html").read_text().find(">index.html</a>") >= 0)
             self.assertIn("&lt;picture&gt;", (out / "data/assets/mvc/index.html").read_text())
             self.assertFalse((out / "js").exists())
             self.assertFalse((out / "data/transactions/mvc/2026-W50/123" / (txid + ".json")).exists())
 
-    def test_size_order_across_pages(self):
+    def test_rollups_and_sort_without_duplicate_pages(self):
+        import json
         with tempfile.TemporaryDirectory() as tmp:
             out = Path(tmp) / "site"
-            paths = [f"data/transactions/mvc/123/{n:064x}.json" for n in range(205)]
+            paths = [f"data/transactions/mvc/2026-W50/123/{n:064x}.json" for n in range(205)]
+            inventory = "data/transactions/mvc/2026-W50/123/block.json"
             sizes = {path: n * 100 for n, path in enumerate(paths)}
-            build(paths, out, "johnrigler/chisel_2026", "a" * 40, sizes)
-            folder = out / "data/transactions/mvc/123"
-            largest = (folder / "size-largest.html").read_text()
-            smallest = (folder / "size-smallest.html").read_text()
-            self.assertLess(largest.index("20,400"), largest.index("20,300"))
-            self.assertLess(smallest.index(">0</span>"), smallest.index(">100</span>"))
-            self.assertIn("size-largest-2.html", largest)
-            self.assertIn(paths[0].split("/")[-1], (folder / "size-largest-2.html").read_text())
-            self.assertIn("json.html?", largest)
-            self.assertIn("Raw JSON", largest)
-            self.assertIn("Pretty print", (out / "json.html").read_text())
+            sizes[inventory] = 200
+            build(paths + [inventory], out, "johnrigler/chisel_2026", "a" * 40, sizes)
+            folder = out / "data/transactions/mvc/2026-W50/123"
+            html = (folder / "index.html").read_text()
+            self.assertIn('data-bytes="100"', html)
+            self.assertIn('data-pages="2"', html)
+            self.assertIn("Size ↓", html)
+            self.assertIn("Directory summary", html)
+            self.assertIn("block.json", html.split("<aside")[1])
+            self.assertNotIn("block.json", html.split("<aside")[0])
+            self.assertFalse((folder / "size-largest.html").exists())
+            root = json.loads((out / "summary.json").read_text())
+            self.assertEqual(root["preservedRecords"],205)
+            self.assertEqual(root["blockInventories"],1)
+            self.assertEqual(root["archiveBytes"],sum(sizes[p] for p in paths))
+            self.assertEqual(root["currencies"]["mvc"]["preservedRecords"],205)
+            self.assertEqual(json.loads((folder.parent / "summary.json").read_text())["preservedRecords"],205)
+            self.assertIn("Download original", (out / "json.html").read_text())
+            self.assertTrue((out / "directory-sort.js").exists())
 
     @unittest.skipUnless(shutil.which("node"), "Node unavailable")
     def test_json_format_preserves_tokens(self):
