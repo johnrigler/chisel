@@ -17,7 +17,7 @@ import tempfile
 
 RECEIPT = "archive-publication.json"
 RESERVED = {"archive.json", "chisel.portal.config.json", RECEIPT}
-SHELL_DIRS = {"vendor", "fixtures", "THIRD_PARTY_LICENSES", "data-bundled"}
+SHELL_DIRS = {"js", "vendor", "fixtures", "THIRD_PARTY_LICENSES", "data-bundled"}
 MAX_PAGES_BYTES = 200 * 1024 * 1024
 
 
@@ -51,6 +51,9 @@ def make_pages(site, dest, archive, remote):
     doc = json.loads(config.read_text())
     doc.update(staticDataSources=[], staticManifestPaths=[remote],
                staticManifestMirrors=[], staticDiscoveryManifestPaths=[])
+    year = archive.removeprefix("chisel_")
+    if year in doc.get("archiveManifests", {}):
+        doc["archiveManifests"][year] = remote
     config.write_text(json.dumps(doc, indent=2) + "\n")
     for name in ("index.html", "portal.html"):
         page = dest / name
@@ -101,6 +104,7 @@ def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("archive", type=Path)
     parser.add_argument("--apply", action="store_true", help="Install and stage generated files")
+    parser.add_argument("--candidate-ref", help="Test a full alternative core commit without installing files")
     parser.add_argument("--enrich", action="store_true", help="Run the existing MVC enrichment worker first; requires --apply")
     parser.add_argument("--skip-render", action="store_true", help="Use base static block HTML; skip optional Chromium rendering and browser contract check")
     args = parser.parse_args()
@@ -118,7 +122,9 @@ def main():
     if git(root, "status", "--porcelain", "--untracked-files=no"):
         parser.error("Commit or review existing tracked changes before publication")
     cfg = json.loads((root / "archive.json").read_text())
-    ref = cfg["core"]["ref"]
+    if args.candidate_ref and args.apply:
+        parser.error("--candidate-ref is dry-run only; pin the verified core before applying")
+    ref = args.candidate_ref or cfg["core"]["ref"]
     if not re.fullmatch(r"[0-9a-f]{40}", ref):
         parser.error("Archive must pin a full core commit")
     if cfg["core"]["repository"] != "johnrigler/chisel":
@@ -136,7 +142,8 @@ def main():
                 worktree / "tests/version-release.test.mjs")
             if args.enrich:
                 run("node", root / "enrich_mvc.cjs", root, worktree)
-            run(sys.executable, root / "build_archive.py", worktree, site, name)
+            candidate = [ref] if args.candidate_ref else []
+            run(sys.executable, root / "build_archive.py", worktree, site, name, *candidate)
             # Directory listings copied from prior publications are derived
             # output, not original data; regenerate them in the staging tree.
             for p in old:
