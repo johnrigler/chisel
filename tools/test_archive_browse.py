@@ -1,7 +1,9 @@
 import tempfile
+import subprocess
+import shutil
 import unittest
 from pathlib import Path
-from archive_browse import build
+from archive_browse import build, github_tree_sizes
 
 class ArchiveBrowseTests(unittest.TestCase):
     def test_static_tree_and_record_links(self):
@@ -24,6 +26,51 @@ class ArchiveBrowseTests(unittest.TestCase):
             self.assertIn("&lt;picture&gt;", (out / "data/assets/mvc/index.html").read_text())
             self.assertFalse((out / "js").exists())
             self.assertFalse((out / "data/transactions/mvc/2026-W50/123" / (txid + ".json")).exists())
+
+    def test_size_order_across_pages(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            out = Path(tmp) / "site"
+            paths = [f"data/transactions/mvc/123/{n:064x}.json" for n in range(205)]
+            sizes = {path: n * 100 for n, path in enumerate(paths)}
+            build(paths, out, "johnrigler/chisel_2026", "a" * 40, sizes)
+            folder = out / "data/transactions/mvc/123"
+            largest = (folder / "size-largest.html").read_text()
+            smallest = (folder / "size-smallest.html").read_text()
+            self.assertLess(largest.index("20,400"), largest.index("20,300"))
+            self.assertLess(smallest.index(">0</span>"), smallest.index(">100</span>"))
+            self.assertIn("size-largest-2.html", largest)
+            self.assertIn(paths[0].split("/")[-1], (folder / "size-largest-2.html").read_text())
+            self.assertIn("json.html?", largest)
+            self.assertIn("Raw JSON", largest)
+            self.assertIn("Pretty print", (out / "json.html").read_text())
+
+    @unittest.skipUnless(shutil.which("node"), "Node unavailable")
+    def test_json_format_preserves_tokens(self):
+        from archive_browse import VIEWER_JS
+        function = VIEWER_JS[VIEWER_JS.index("function formatJSON"):VIEWER_JS.index("if (typeof module")]
+        script = function + r"""
+const assert = require('node:assert/strict');
+const raw = '{"n":9007199254740993,"n":1e+09,"s":"a\\\" b","a":[],"b":{}}';
+const formatted = formatJSON(raw);
+assert.ok(formatted.includes('9007199254740993'));
+assert.ok(formatted.includes('1e+09'));
+assert.ok(formatted.includes('\n  "n"'));
+assert.ok(formatted.includes('[]'));
+assert.deepEqual(JSON.parse(formatted), JSON.parse(raw));
+"""
+        subprocess.run(["node", "-e", script], check=True)
+
+    def test_truncated_tree_sizes(self):
+        root, child = "a" * 40, "b" * 40
+        def get(sha, recursive):
+            if sha == root and recursive:
+                return {"truncated": True, "tree": []}
+            if sha == root:
+                return {"tree": [{"type": "tree", "path": "sub", "sha": child},
+                                 {"type": "blob", "path": "zero.json", "size": 0}]}
+            return {"tree": [{"type": "blob", "path": "item.json", "size": 123}]}
+        self.assertEqual(github_tree_sizes("johnrigler/chisel_2026", root, get=get),
+                         {"data/zero.json": 0, "data/sub/item.json": 123})
 
     def test_pagination(self):
         with tempfile.TemporaryDirectory() as tmp:
