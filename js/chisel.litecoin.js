@@ -212,7 +212,7 @@
   script.async = false;
   try {
     script.src = current && current.src
-      ? new URL("js/chisel.litecoin.receipt.js?2.7.16", current.src).toString()
+      ? new URL("chisel.litecoin.receipt.js?2.7.16", current.src).toString()
       : "js/chisel.litecoin.receipt.js?2.7.16";
   } catch (error) {
     script.src = "js/chisel.litecoin.receipt.js?2.7.16";
