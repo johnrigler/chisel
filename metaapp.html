@@ -1,0 +1,10 @@
+<!doctype html>
+<html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'self'; style-src 'unsafe-inline'; connect-src https://manapi.metaid.io; base-uri 'none'; form-action 'self'; object-src 'none'">
+<title data-chisel-release-title="MetaApp inspector">Chisel MetaApp inspector</title>
+<style>html{color-scheme:light dark}body{font:16px system-ui,sans-serif;max-width:65rem;margin:2rem auto;padding:0 1rem}input{width:100%;box-sizing:border-box;padding:.6rem;font:inherit}button{font:inherit;margin:.6rem 0;padding:.5rem}pre{white-space:pre-wrap;overflow-wrap:anywhere;border:1px solid;padding:1rem}a{overflow-wrap:anywhere}nav{display:flex;gap:1rem;flex-wrap:wrap}label{display:block}</style></head>
+<body><nav><a href="./">Chisel Portal</a><a href="https://github.com/johnrigler/chisel">Source</a></nav>
+<h1>MetaApp inspector</h1><p>Inspect a public MetaApp PIN without running its code. The MAN response is indexed metadata, not independent ledger verification.</p>
+<form action="metaapp.html" method="get"><label for="ref">PIN, metaapp:// URI or Agent Browser URL</label><input name="ref" id="ref" required><button>Open reference</button></form>
+<p id="status" role="status"></p><section id="details" hidden><p id="pin"></p><nav id="links"></nav><button id="load" type="button">Load MAN metadata</button><pre id="raw" hidden></pre></section>
+<script src="js/chisel.version.js?rev=metaapp-v2996"></script><script src="js/chisel.metaid.js?rev=metaapp-v2996"></script><script src="js/chisel.metaapp.page.js?rev=metaapp-v2996"></script></body></html>

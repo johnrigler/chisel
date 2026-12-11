@@ -4144,9 +4144,14 @@
 
   function mvcExplorerControls(row) {
     if (canonicalCoinForRow(row) !== "mvc") return null;
+    const pinUrl = rowMetaIdUrl(row);
+    const files = (row.summary || {}).files;
+    const isMetaApp = Array.isArray(files) && files.some(file => file && file.protocol === "MetaID" && file.name === "/protocols/metaapp");
+    const app = isMetaApp && pinUrl && window.CHISEL_METAID && window.CHISEL_METAID.metaAppReference(pinUrl.split("/").pop());
     const links = [
       {label:"MVCScan", url:rowExplorerUrl(row), title:"Verify transaction on MVCScan"},
-      {label:"MetaID", url:rowMetaIdUrl(row), title:"Open MetaID PIN in MAN Explorer"}
+      {label:"MetaID", url:pinUrl, title:"Open MetaID PIN in MAN Explorer"},
+      {label:"MetaApp", url:app && app.href, title:"Open MetaApp in Agent Browser"}
     ].filter(link => link.url);
     if (!links.length) return null;
     const group = document.createElement("span");

@@ -3,7 +3,31 @@
   // Portable MetaID presentation only. No wallet, network fetch, or HTML injection.
   const MAN = "https://man.metaid.io";
   const PIN = /^[0-9a-f]{64}i[0-9]+$/i;
+  const AGENT = "https://openagentinternet.org/browser/metaapp/";
+  function metaAppReference(value) {
+    if (typeof value !== "string") return null;
+    const match = /^(?:metaapp:\/\/|https:\/\/openagentinternet\.org\/browser\/metaapp\/)?([0-9a-f]{64}i0)$/i.exec(value.trim());
+    if (!match) return null;
+    const pin = match[1].toLowerCase();
+    return {pin, txid:pin.slice(0,64), uri:"metaapp://"+pin, href:AGENT+pin, man:MAN+"/pin/"+pin,
+      api:"https://manapi.metaid.io/pin/"+pin};
+  }
+  function metaAppRecord(response, expectedPin) {
+    const obj = value => value && typeof value === "object" && !Array.isArray(value) ? value : null;
+    const root = obj(response), data = root && obj(root.data);
+    const record = data ? obj(data.pin) || data : root;
+    if (!record || record.path !== "/protocols/metaapp") return null;
+    const resolved = metaAppReference(record.pinId || record.id || record.pin_id || expectedPin);
+    if (!resolved || resolved.pin !== expectedPin) return null;
+    const chain = String(record.chainName || record.chain || "").toLowerCase();
+    const coin = ({mvc:"mvc",space:"mvc",microvisionchain:"mvc",btc:"bitcoin",bitcoin:"bitcoin",bsv:"bsv",bitcoinsv:"bsv"})[chain] || "";
+    return {record,coin};
+  }
   function reference(value, kind) {
+    if (typeof value === "string" && /^(?:metaapp:\/\/|https:\/\/openagentinternet\.org\/browser\/metaapp\/)/i.test(value)) {
+      const app = metaAppReference(value);
+      return app && {pin:app.pin,label:value,href:app.href,image:false};
+    }
     if (typeof value !== "string") return null;
     const match = /^(?:(pin|metafile):\/\/)?([0-9a-f]{64}i[0-9]+)(?:\.([a-z0-9]{1,8}))?$/i.exec(value);
     if (!match || (match[3] && (match[1] || kind) !== "metafile")) return null;
@@ -28,7 +52,7 @@
     return a;
   }
   function appendText(doc, target, value) {
-    const pattern=/(?:pin|metafile):\/\/[0-9a-f]{64}i[0-9]+(?:\.[a-z0-9]{1,8})?|https?:\/\/[^\s<>"']+/gi;
+    const pattern=/(?:pin|metafile|metaapp):\/\/[0-9a-f]{64}i[0-9]+(?:\.[a-z0-9]{1,8})?|https?:\/\/[^\s<>"']+/gi;
     let start=0;
     for (const match of value.matchAll(pattern)) {
       target.appendChild(doc.createTextNode(value.slice(start,match.index)));
@@ -104,5 +128,5 @@
     section.appendChild(metadata);
     return section;
   }
-  root.CHISEL_METAID=Object.freeze({reference,simpleBuzz,appendText,render});
+  root.CHISEL_METAID=Object.freeze({reference,metaAppReference,metaAppRecord,simpleBuzz,appendText,render});
 })(typeof window!=="undefined"?window:globalThis);
