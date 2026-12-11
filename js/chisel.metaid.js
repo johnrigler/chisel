@@ -1,0 +1,108 @@
+(function (root) {
+  "use strict";
+  // Portable MetaID presentation only. No wallet, network fetch, or HTML injection.
+  const MAN = "https://man.metaid.io";
+  const PIN = /^[0-9a-f]{64}i[0-9]+$/i;
+  function reference(value, kind) {
+    if (typeof value !== "string") return null;
+    const match = /^(?:(pin|metafile):\/\/)?([0-9a-f]{64}i[0-9]+)(?:\.([a-z0-9]{1,8}))?$/i.exec(value);
+    if (!match || (match[3] && (match[1] || kind) !== "metafile")) return null;
+    const pin = match[2].toLowerCase(), extension = (match[3] || "").toLowerCase();
+    return {pin, label:value, href:MAN+"/pin/"+pin,
+      stream:MAN+"/stream/"+pin, image:/^(jpg|jpeg|png|gif|webp|avif|bmp)$/.test(extension)};
+  }
+  function simpleBuzz(value, path) {
+    if (path !== "/protocols/simplebuzz" || !value || typeof value !== "object" ||
+        Array.isArray(value) || typeof value.content !== "string") return null;
+    const mime = typeof value.contentType === "string" ? value.contentType : "";
+    if (mime && !/^text\/plain(?:\s*;|$)/i.test(mime)) return null;
+    return {content:value.content, contentType:mime,
+      attachments:Array.isArray(value.attachments)?value.attachments.slice(0,64):[],
+      quote:reference(value.quotePin,"pin"), value};
+  }
+  function link(doc, label, href) {
+    const a=doc.createElement("a");
+    a.textContent=label; a.href=href; a.target="_blank"; a.rel="noopener noreferrer";
+    a.style.overflowWrap="anywhere";
+    a.addEventListener("click",event=>event.stopPropagation());
+    return a;
+  }
+  function appendText(doc, target, value) {
+    const pattern=/(?:pin|metafile):\/\/[0-9a-f]{64}i[0-9]+(?:\.[a-z0-9]{1,8})?|https?:\/\/[^\s<>"']+/gi;
+    let start=0;
+    for (const match of value.matchAll(pattern)) {
+      target.appendChild(doc.createTextNode(value.slice(start,match.index)));
+      const ref=reference(match[0]);
+      let href=ref && ref.href;
+      if (!href && /^https?:\/\//i.test(match[0])) {
+        try { const url=new URL(match[0]); if (!url.username && !url.password) href=url.href; } catch (_) {}
+      }
+      target.appendChild(href?link(doc,match[0],href):doc.createTextNode(match[0]));
+      start=match.index+match[0].length;
+    }
+    target.appendChild(doc.createTextNode(value.slice(start)));
+  }
+  function render(doc, model, options) {
+    if (!model) return null;
+    options=options||{};
+    const section=doc.createElement("section");
+    section.className="chiselMetaIdReader";
+    Object.assign(section.style,{border:"1px solid currentColor",borderRadius:"8px",padding:"12px",margin:"8px 0",minWidth:"0"});
+    const heading=doc.createElement("strong"); heading.textContent="MetaID · SimpleBuzz"; section.appendChild(heading);
+    const content=doc.createElement(/[\r\n]/.test(model.content)?"pre":"p");
+    Object.assign(content.style,{whiteSpace:"pre-wrap",overflowWrap:"anywhere",font:"inherit",margin:"10px 0"});
+    appendText(doc,content,model.content); section.appendChild(content);
+    if (model.attachments.length) {
+      const title=doc.createElement("strong"); title.textContent="Attachments"; section.appendChild(title);
+      const list=doc.createElement("ul");
+      for (const value of model.attachments) {
+        const item=doc.createElement("li"), ref=reference(value,"metafile");
+        if (!ref) { item.textContent=typeof value==="string"?value:"Unrecognized attachment format (see source)"; list.appendChild(item); continue; }
+        item.appendChild(link(doc,ref.label,ref.href));
+        if (typeof options.recordHref==="function") {
+          const local=options.recordHref(ref.pin.slice(0,64));
+          if (local) { item.appendChild(doc.createTextNode(" · ")); item.appendChild(link(doc,"Chisel",local)); }
+        }
+        // Explicit user interaction avoids silent external requests for arbitrary posts.
+        if (ref.image) {
+          const button=doc.createElement("button"); button.type="button"; button.textContent="Load image";
+          button.style.marginLeft="6px";
+          button.addEventListener("click",event=>{
+            event.stopPropagation(); button.disabled=true;
+            const img=doc.createElement("img"); img.alt="MetaID attachment"; img.referrerPolicy="no-referrer";
+            Object.assign(img.style,{display:"block",maxWidth:"100%",maxHeight:"75vh",objectFit:"contain"});
+            img.addEventListener("error",()=>{img.remove();button.disabled=false;button.textContent="Retry image";});
+            item.appendChild(img); img.src=ref.stream;
+          });
+          item.appendChild(button);
+        }
+        list.appendChild(item);
+      }
+      section.appendChild(list);
+    }
+    if (model.quote) {
+      const p=doc.createElement("p"); p.appendChild(doc.createTextNode("Quoted PIN: "));
+      p.appendChild(link(doc,model.quote.pin,model.quote.href));
+      if (typeof options.recordHref==="function") {
+        const local=options.recordHref(model.quote.pin.slice(0,64));
+        if (local) {p.appendChild(doc.createTextNode(" · "));p.appendChild(link(doc,"Chisel",local));}
+      }
+      section.appendChild(p);
+    }
+    const metadata=doc.createElement("details"), title=doc.createElement("summary");
+    title.textContent="Protocol details"; metadata.appendChild(title);
+    const fields=[["Path","/protocols/simplebuzz"],["Operation",options.operation],["PIN",options.pin],["Content type",model.contentType]];
+    if (typeof options.metaId==="string" && /^[0-9a-f]{64}$/i.test(options.metaId)) fields.push(["MetaID",options.metaId]);
+    for (const [name,value] of fields) {
+      if (!value) continue;
+      const p=doc.createElement("p"); p.appendChild(doc.createTextNode(name+": "));
+      if (name==="MetaID") p.appendChild(link(doc,value,MAN+"/search/"+value));
+      else if (name==="PIN" && reference(value)) p.appendChild(link(doc,value,reference(value).href));
+      else p.appendChild(doc.createTextNode(value));
+      metadata.appendChild(p);
+    }
+    section.appendChild(metadata);
+    return section;
+  }
+  root.CHISEL_METAID=Object.freeze({reference,simpleBuzz,appendText,render});
+})(typeof window!=="undefined"?window:globalThis);

@@ -64,6 +64,7 @@
   ],
   "autoTrackRecognizedAddresses": true,
   "staticDiscoveryManifestPaths": [
+    "https://raw.githubusercontent.com/johnrigler/chisel_2026/main/data/manifest.json",
     "data-bsv/manifest.json",
     "data-bsv-anchors/manifest.json",
     "https://rigler.org/chisel_data/bsv/manifest.json"
@@ -82,5 +83,6 @@
   },
   "weeklyArchiveYears": [
     "2026"
-  ]
+  ],
+  "portalFilterMvc": true
 }
