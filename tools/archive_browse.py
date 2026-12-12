@@ -231,7 +231,12 @@ def summary_for(folder, children, files, sizes, rollups, repo, revision):
         info["coin"] = folder.parts[2]
         if len(folder.parts) >= 4 and re.fullmatch(r"\d{4}-W\d{2}", folder.parts[3]):
             info["week"] = folder.parts[3]
-    if "block.json" in names and folder.name.isdecimal():
+    if folder.parts[:3] == ("data", "transactions", "mvc") and len(folder.parts) == 4 and folder.name.isdecimal():
+        start = int(folder.name) * 1000
+        info["blockRange"] = f"{start}–{start + 999}"
+    if folder.parts[:3] == ("data", "transactions", "mvc") and len(folder.parts) == 5 and folder.name.isdecimal():
+        info["height"] = int(folder.name)
+    elif "block.json" in names and folder.name.isdecimal():
         info["height"] = int(folder.name)
     return info
 
@@ -241,7 +246,7 @@ def render_summary(info, folder, root, raw, portable, inventory_source):
               ("Block inventories", "blockInventories"), ("Archive bytes", "archiveBytes")]
     if info["unknownSizes"]:
         fields.append(("Files without size", "unknownSizes"))
-    for key,label in (("coin","Blockchain"),("week","ISO week"),("height","Block height")):
+    for key,label in (("coin","Blockchain"),("week","ISO week"),("blockRange","Block range"),("height","Block height")):
         if key in info:
             fields.insert(0,(label,key))
     body = '<aside class="summary"><h2>Directory summary</h2><dl>'
@@ -262,19 +267,21 @@ def render_summary(info, folder, root, raw, portable, inventory_source):
     return body + "</aside>"
 
 def mvc_display_path(path):
-    """Flatten older MVC week/prefix layouts in the directory view only."""
+    """Present MVC blocks in height//1000 partitions, regardless of custody layout."""
     parts = path.parts
     if parts[:3] != ("data", "transactions", "mvc"):
         return path
     tail = list(parts[3:])
     if tail and re.fullmatch(r"\d{4}-W\d{2}", tail[0]):
         tail.pop(0)
+    if len(tail) == 3 and tail[0].isdecimal() and tail[1].isdecimal() and int(tail[1]) // 1000 == int(tail[0]) and (transaction_name(tail[2]) or tail[2] == "block.json"):
+        return path
     if not tail or not tail[0].isdecimal():
         return path
     if len(tail) == 3 and re.fullmatch(r"[a-fA-F0-9]{2}", tail[1]) and transaction_name(tail[2]):
         tail.pop(1)
     if len(tail) == 2 and (transaction_name(tail[1]) or tail[1] == "block.json"):
-        return PurePosixPath(*parts[:3], *tail)
+        return PurePosixPath(*parts[:3], str(int(tail[0]) // 1000), *tail)
     return path
 
 
@@ -306,9 +313,9 @@ def build(paths, output, repo, revision, sizes=None, portable=False):
                 tail = parent.parts[3:]
                 aliases[parent] = (p.parent if tail[-1].isdecimal() or
                                    re.fullmatch(r"[a-fA-F0-9]{2}", tail[-1]) else PurePosixPath(*parent.parts[:3]))
-        # Prefer direct records, then shorter legacy paths; no source files are deleted.
+        # Prefer canonical partitioned paths, then shorter legacy paths.
         old = source_paths.get(p)
-        if old is None or (len(source.parts), str(source)) < (len(old.parts), str(old)):
+        if old is None or (source != p, len(source.parts), str(source)) < (old != p, len(old.parts), str(old)):
             source_paths[p] = source
         files[p.parent].add(p.name)
         for parent in p.parents:

@@ -17,7 +17,7 @@ class ArchiveBrowseTests(unittest.TestCase):
             build(paths, out, "johnrigler/chisel_2026", "b" * 40)
             root = (out / "index.html").read_text()
             self.assertIn("data/transactions/mvc/index.html", root)
-            block = (out / "data/transactions/mvc/123/index.html").read_text()
+            block = (out / "data/transactions/mvc/0/123/index.html").read_text()
             self.assertIn("View in Chisel", block)
             self.assertIn("raw.githubusercontent.com", block)
             self.assertIn("../index.html", block)
@@ -37,11 +37,34 @@ class ArchiveBrowseTests(unittest.TestCase):
             txid = "a" * 64
             old = "data/transactions/mvc/123/aa/" + txid + ".json"
             build([old], out, "johnrigler/chisel_2026", "b" * 40, {old: 42})
-            block = (out / "data/transactions/mvc/123/index.html").read_text()
+            block = (out / "data/transactions/mvc/0/123/index.html").read_text()
             self.assertIn(old, block)
             self.assertIn('data-bytes="42"', block)
             self.assertNotIn('href="aa/index.html"', block)
             self.assertIn("Open block directory", (out / "data/transactions/mvc/123/aa/index.html").read_text())
+
+    def test_mvc_partition_boundaries_and_preference(self):
+        import json
+        with tempfile.TemporaryDirectory() as tmp:
+            out = Path(tmp) / "site"
+            txid = "c" * 64
+            canonical = f"data/transactions/mvc/202/202999/{txid}.json"
+            old = f"data/transactions/mvc/202999/{txid}.json"
+            next_block = f"data/transactions/mvc/203000/{txid}.json"
+            build([old, canonical, next_block], out, "johnrigler/chisel_2026", "b" * 40,
+                  {old: 11, canonical: 22, next_block: 33})
+            mvc = out / "data/transactions/mvc"
+            self.assertIn("202/index.html", (mvc / "index.html").read_text())
+            self.assertIn("203/index.html", (mvc / "index.html").read_text())
+            html = (mvc / "202/202999/index.html").read_text()
+            self.assertIn(canonical, html)
+            self.assertNotIn(old, html)
+            self.assertIn('data-bytes="22"', html)
+            self.assertTrue((mvc / "203/203000/index.html").exists())
+            self.assertIn("Open block directory", (mvc / "202999/index.html").read_text())
+            summary = json.loads((mvc / "202/summary.json").read_text())
+            self.assertEqual(summary["preservedRecords"], 1)
+            self.assertEqual(summary["archiveBytes"], 22)
 
     def test_rollups_and_sort_without_duplicate_pages(self):
         import json
@@ -52,7 +75,7 @@ class ArchiveBrowseTests(unittest.TestCase):
             sizes = {path: n * 100 for n, path in enumerate(paths)}
             sizes[inventory] = 200
             build(paths + [inventory], out, "johnrigler/chisel_2026", "a" * 40, sizes)
-            folder = out / "data/transactions/mvc/123"
+            folder = out / "data/transactions/mvc/0/123"
             html = (folder / "index.html").read_text()
             self.assertIn('data-bytes="100"', html)
             self.assertIn('data-pages="2"', html)

@@ -175,8 +175,8 @@ def save(root,tx):
     name=tx["txid"]+".json"
     iso=dt.datetime.fromtimestamp(tx["blockTime"],dt.timezone.utc).isocalendar()
     weekly=base/f"{iso.year:04d}-W{iso.week:02d}"/height
-    path=base/height/name
-    for existing in (path, weekly/name, weekly/tx["txid"][:2]/name, base/height/tx["txid"][:2]/name):
+    path=base/str(tx["blockHeight"]//1000)/height/name
+    for existing in (path, base/height/name, weekly/name, weekly/tx["txid"][:2]/name, base/height/tx["txid"][:2]/name):
         if existing.exists():
             old=json.loads(existing.read_text())
             if old.get("hex")!=tx["hex"] or old.get("blockHash")!=tx["blockHash"]: raise ValueError("Archive conflict")
