@@ -6,6 +6,7 @@ on:
       - 'tools/test_archive_browse.py'
       - 'tools/mvc_wire.py'
       - 'tools/test_mvc_wire.py'
+      - 'tools/test_mvc_cat.py'
       - 'tools/mvc_skulker.py'
       - '.github/workflows/archive-directory.yml'
   pull_request:
@@ -14,6 +15,7 @@ on:
       - 'tools/test_archive_browse.py'
       - 'tools/mvc_wire.py'
       - 'tools/test_mvc_wire.py'
+      - 'tools/test_mvc_cat.py'
       - 'tools/mvc_skulker.py'
       - '.github/workflows/archive-directory.yml'
 permissions:
@@ -30,3 +32,7 @@ jobs:
       - run: python3 tools/test_archive_browse.py -v
       - run: python3 tools/test_mvc_wire.py -v
       - run: python3 tests/test_mvc_skulker.py -v
+      - name: Real MVC MetaID JPEG regression
+        run: |
+          curl --fail --silent --show-error --location 'https://raw.githubusercontent.com/johnrigler/chisel_2026/a49cf5df2d898d875168fb550f9a21a76aba040c/data/transactions/mvc/2026-W50/202077/31d2c2200e80245eabd83df9a77896369b6d0893ff1c6d5fb39b728d06a48a6b.json' -o "$RUNNER_TEMP/mvc-cat.json"
+          python3 tools/test_mvc_cat.py "$RUNNER_TEMP/mvc-cat.json"
