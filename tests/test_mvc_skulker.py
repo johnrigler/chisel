@@ -18,6 +18,25 @@ class Tests(unittest.TestCase):
         root=raw[:4]+raw[-4:]+b"\x01\0\0\0"*2
         root+=h(raw[5:41]+raw[149:153])+h(h(raw[42:149]))+h(raw[154:162]+h(raw[163:188]))
         self.assertEqual(mvc.decode(raw)["txid"],h(h(root))[::-1].hex())
+    def test_singleton_merkle_recovery(self):
+        txid=mvc.decode(RAW)["txid"]
+        calls=[]
+        class API:
+            def get(self,path):
+                calls.append(path)
+                if path!="/block/202051":
+                    raise AssertionError("Singleton must not call enumeration endpoint")
+                return {"height":202051,"txCount":1,"blockHash":"b"*64,"merkleRoot":txid}
+        block,ids=mvc.block_ids(API(),202051)
+        self.assertEqual(ids,[txid])
+        self.assertEqual(mvc.merkle(ids),block["merkleRoot"])
+        self.assertEqual(calls,["/block/202051"])
+    def test_singleton_rejects_bad_metadata(self):
+        class API:
+            def get(self,path):
+                return {"height":2,"txCount":1,"blockHash":"b"*64,"merkleRoot":"c"*64}
+        with self.assertRaises(ValueError):
+            mvc.block_ids(API(),1)
     def test_incomplete_enumeration(self):
         class API:
             def get(self,path):
