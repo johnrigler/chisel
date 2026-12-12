@@ -166,6 +166,8 @@ def plan(repo, meta):
     cfg["core"].update(ref=meta["ref"], version=meta["version"],
                        mode="vendored")
     builder = (repo / "build_archive.py").read_text()
+    if repo.name == "chisel_2026":
+        raise ValueError("Static Pages archive; use tools/archive_publish.py <archive checkout> --publish instead")
     if any(name.startswith("js/") for name in meta["sha256"]):
         raise ValueError("JS-layout reader requires an adapted annual builder; keep existing core pin")
     if OLD_CHECK in builder:
