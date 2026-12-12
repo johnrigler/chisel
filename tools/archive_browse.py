@@ -41,14 +41,14 @@ def sorted_names(names):
     return sorted(names, key=lambda s: (0, int(s), s) if s.isdecimal()
                   else (1, s.casefold(), s))
 
-def render(title, body, extra=""):
+def render(title, body, extra="", stylesheet="archive.css"):
     return ('<!doctype html><html lang="en"><head><meta charset="utf-8">'
             '<meta name="viewport" content="width=device-width,initial-scale=1">'
-            '<title>' + escape(title) + '</title><style>' + STYLE + '</style>'
+            '<title>' + escape(title) + '</title><link rel="stylesheet" href="' + escape(stylesheet, quote=True) + '">'
             '</head><body>' + body + extra + '</body></html>\n')
 
 # Optional compatibility with old Chisel query URLs. Directory browsing itself
-# has no scripts, external styles, API requests, or application dependencies.
+# has no application dependencies; all pages share one archive-local stylesheet.
 LEGACY = """<script>const u=new URL(location.href);
 if(u.searchParams.has('txid')||u.searchParams.has('mode')||u.searchParams.has('coin')||u.searchParams.has('opreturn')||u.hash){
 const target=new URL('https://johnrigler.github.io/chisel/');
@@ -113,7 +113,10 @@ async function load() {
   const raw = document.getElementById('raw');
   raw.href = url; raw.hidden = false;
   const parent = document.getElementById('parent');
-  parent.href = (encoded.length > 1 ? encoded.slice(0, -1).join('/') + '/' : './') + 'index.html'; parent.hidden = false;
+  const parentParts = (params.get('parent') || '').split('/');
+  const validParent = parentParts[0] === 'data' && parentParts.every(p => p && p !== '.' && p !== '..' && !p.startsWith('.'));
+  const parentPath = validParent ? parentParts.map(encodeURIComponent) : encoded.slice(0, -1);
+  parent.href = (parentPath.length ? parentPath.join('/') + '/' : './') + 'index.html'; parent.hidden = false;
   document.title = path.split('/').pop();
   try {
     const response = await fetch(url);
@@ -232,7 +235,7 @@ def summary_for(folder, children, files, sizes, rollups, repo, revision):
         info["height"] = int(folder.name)
     return info
 
-def render_summary(info, folder, root, raw, portable, has_inventory):
+def render_summary(info, folder, root, raw, portable, inventory_source):
     fields = [("Directories (direct)", "directories"), ("Files (recursive)", "files"),
               ("Preserved transaction files", "preservedRecords"),
               ("Block inventories", "blockInventories"), ("Archive bytes", "archiveBytes")]
@@ -250,12 +253,30 @@ def render_summary(info, folder, root, raw, portable, has_inventory):
     viewer = local(folder, root / "json.html") + "?"
     body += "<p><strong>summary.json</strong><br>" + anchor(viewer + urlencode({"path":str(summary),"summary":"1"}), "Pretty print")
     body += ' · ' + anchor("summary.json", "Raw") + ' · <a href="summary.json" download>Download</a></p>'
-    if has_inventory:
-        path = folder / "block.json"
+    if inventory_source:
+        path = inventory_source
         url = local(folder,path) if portable else raw + quote(str(path),safe="/")
-        body += "<p><strong>block.json</strong><br>" + anchor(viewer + urlencode({"path":str(path)}), "Pretty print")
-        body += " · " + anchor(url,"Raw") + " · " + anchor(viewer + urlencode({"path":str(path)}), "Download via viewer") + "</p>"
+        link = viewer + urlencode({"path":str(path), "parent":str(folder)})
+        body += "<p><strong>block.json</strong><br>" + anchor(link, "Pretty print")
+        body += " · " + anchor(url,"Raw") + " · " + anchor(link, "Download via viewer") + "</p>"
     return body + "</aside>"
+
+def mvc_display_path(path):
+    """Flatten older MVC week/prefix layouts in the directory view only."""
+    parts = path.parts
+    if parts[:3] != ("data", "transactions", "mvc"):
+        return path
+    tail = list(parts[3:])
+    if tail and re.fullmatch(r"\d{4}-W\d{2}", tail[0]):
+        tail.pop(0)
+    if not tail or not tail[0].isdecimal():
+        return path
+    if len(tail) == 3 and re.fullmatch(r"[a-fA-F0-9]{2}", tail[1]) and transaction_name(tail[2]):
+        tail.pop(1)
+    if len(tail) == 2 and (transaction_name(tail[1]) or tail[1] == "block.json"):
+        return PurePosixPath(*parts[:3], *tail)
+    return path
+
 
 def build(paths, output, repo, revision, sizes=None, portable=False):
     sizes = sizes or {}
@@ -268,17 +289,33 @@ def build(paths, output, repo, revision, sizes=None, portable=False):
     root = PurePosixPath(".")
     children = defaultdict(set)
     files = defaultdict(set)
-    for name in paths:
+    source_paths = {}
+    aliases = {}
+    for name in sorted(paths):
         p = PurePosixPath(name)
         if (p.is_absolute() or len(p.parts) < 2 or p.parts[0] != "data"
             or any(x in (".", "..") or x.startswith(".") for x in p.parts)
             or p.suffix.lower() in (".html", ".htm")):
             continue
+        source = p
+        p = mvc_display_path(source)
+        if source != p:
+            for parent in source.parents:
+                if parent.parts[:3] != ("data", "transactions", "mvc") or len(parent.parts) <= 3:
+                    break
+                tail = parent.parts[3:]
+                aliases[parent] = (p.parent if tail[-1].isdecimal() or
+                                   re.fullmatch(r"[a-fA-F0-9]{2}", tail[-1]) else PurePosixPath(*parent.parts[:3]))
+        # Prefer direct records, then shorter legacy paths; no source files are deleted.
+        old = source_paths.get(p)
+        if old is None or (len(source.parts), str(source)) < (len(old.parts), str(old)):
+            source_paths[p] = source
         files[p.parent].add(p.name)
         for parent in p.parents:
             if parent == root:
                 break
             children[parent.parent].add(parent.name)
+    sizes = {str(p): sizes[str(source)] for p, source in source_paths.items() if str(source) in sizes}
     raw = "https://raw.githubusercontent.com/" + repo + "/" + revision + "/"
     dirs = {root} | set(children) | set(files)
     rollups = {}
@@ -327,15 +364,16 @@ def build(paths, output, repo, revision, sizes=None, portable=False):
             if name in ("summary.json", "block.json"):
                 continue
             p = folder / name
-            url = local(folder,p) if portable else raw + quote(str(p), safe="/")
+            source = source_paths[p]
+            url = local(folder,source) if portable else raw + quote(str(source), safe="/")
             is_json = p.suffix.lower() == ".json"
-            viewer = local(folder, root / "json.html") + "?" + urlencode({"path": str(p)})
+            viewer = local(folder, root / "json.html") + "?" + urlencode({"path": str(source), "parent": str(folder)})
             row = anchor(viewer if is_json else url, name, "record" if re.fullmatch(r"(?:0x)?[a-fA-F0-9]{64}\.json", name) else "")
             if is_json:
                 row += " · " + anchor(url, "Raw JSON")
             if (len(p.parts) >= 4 and p.parts[:2] == ("data", "transactions")
                 and re.fullmatch(r"(?:0x)?[a-fA-F0-9]{64}\.json", name)):
-                query = urlencode({"mode": "portal", "coin": p.parts[2], "txid": p.stem, "data": raw + quote(str(p), safe="/")})
+                query = urlencode({"mode": "portal", "coin": p.parts[2], "txid": p.stem, "data": raw + quote(str(source), safe="/")})
                 row += " · " + anchor(CORE + "?" + query, "View in Chisel")
             records.append((row, sizes.get(str(p))))
         rows = directories + records
@@ -370,12 +408,20 @@ def build(paths, output, repo, revision, sizes=None, portable=False):
             body += "</ul>"
             if pages > 1:
                 body += '<nav class="namePager">' + " · ".join(pager) + "</nav>"
-            body += "</section>" + render_summary(info, folder, root, raw, portable, "block.json" in files[folder]) + "</div>"
+            body += "</section>" + render_summary(info, folder, root, raw, portable, source_paths.get(folder / "block.json")) + "</div>"
             body += "<footer><small>Snapshot " + escape(revision[:12]) + "</small></footer>"
             extra = LEGACY if folder == root and i == 0 else ""
             if len(rows) > 1:
                 extra += '<script defer src="' + local(folder,root / "directory-sort.js") + '"></script>'
-            write(output / folder / filename(i), render(title, body, extra))
+            write(output / folder / filename(i), render(title, body, extra, local(folder, root / "archive.css")))
+    for folder, target in sorted(aliases.items(), key=lambda item: str(item[0])):
+        if folder in dirs:
+            continue
+        href = local(folder, target / "index.html")
+        write(output / folder / "index.html", render("Moved archive directory",
+              '<meta http-equiv="refresh" content="0;url=' + escape(href, quote=True) + '">' + anchor(href, "Open block directory"),
+              stylesheet=local(folder, root / "archive.css")))
+    write(output / "archive.css", STYLE + "\n")
     write(output / "json.html", render("JSON viewer", VIEWER,
           '<script>const RAW_BASE = ' + json.dumps("./" if portable else raw) + ';</script><script src="json-viewer.js"></script>'))
     write(output / "json-viewer.js", VIEWER_JS)

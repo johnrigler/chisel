@@ -17,15 +17,31 @@ class ArchiveBrowseTests(unittest.TestCase):
             build(paths, out, "johnrigler/chisel_2026", "b" * 40)
             root = (out / "index.html").read_text()
             self.assertIn("data/transactions/mvc/index.html", root)
-            block = (out / "data/transactions/mvc/2026-W50/123/index.html").read_text()
+            block = (out / "data/transactions/mvc/123/index.html").read_text()
             self.assertIn("View in Chisel", block)
             self.assertIn("raw.githubusercontent.com", block)
             self.assertIn("../index.html", block)
             self.assertNotIn("Chisel application", block)
+            self.assertIn("archive.css", block)
+            self.assertNotIn("<style>", block)
+            self.assertTrue((out / "archive.css").exists())
+            self.assertIn("Open block directory", (out / "data/transactions/mvc/2026-W50/123/index.html").read_text())
             self.assertFalse((out / "data/index.html").read_text().find(">index.html</a>") >= 0)
             self.assertIn("&lt;picture&gt;", (out / "data/assets/mvc/index.html").read_text())
             self.assertFalse((out / "js").exists())
             self.assertFalse((out / "data/transactions/mvc/2026-W50/123" / (txid + ".json")).exists())
+
+    def test_mvc_legacy_prefix_flattens_without_changing_raw_url(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            out = Path(tmp) / "site"
+            txid = "a" * 64
+            old = "data/transactions/mvc/123/aa/" + txid + ".json"
+            build([old], out, "johnrigler/chisel_2026", "b" * 40, {old: 42})
+            block = (out / "data/transactions/mvc/123/index.html").read_text()
+            self.assertIn(old, block)
+            self.assertIn('data-bytes="42"', block)
+            self.assertNotIn('href="aa/index.html"', block)
+            self.assertIn("Open block directory", (out / "data/transactions/mvc/123/aa/index.html").read_text())
 
     def test_rollups_and_sort_without_duplicate_pages(self):
         import json
@@ -36,7 +52,7 @@ class ArchiveBrowseTests(unittest.TestCase):
             sizes = {path: n * 100 for n, path in enumerate(paths)}
             sizes[inventory] = 200
             build(paths + [inventory], out, "johnrigler/chisel_2026", "a" * 40, sizes)
-            folder = out / "data/transactions/mvc/2026-W50/123"
+            folder = out / "data/transactions/mvc/123"
             html = (folder / "index.html").read_text()
             self.assertIn('data-bytes="100"', html)
             self.assertIn('data-pages="2"', html)

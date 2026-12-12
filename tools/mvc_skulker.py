@@ -170,12 +170,18 @@ def block_ids(api,height):
 def save(root,tx):
     year=dt.datetime.fromtimestamp(tx["blockTime"],dt.timezone.utc).year
     if root.name!="chisel_"+str(year): raise ValueError("Archive year mismatch")
-    path=root/"data"/"transactions"/"mvc"/str(tx["blockHeight"])/tx["txid"][:2]/(tx["txid"]+".json")
+    base=root/"data"/"transactions"/"mvc"
+    height=str(tx["blockHeight"])
+    name=tx["txid"]+".json"
+    iso=dt.datetime.fromtimestamp(tx["blockTime"],dt.timezone.utc).isocalendar()
+    weekly=base/f"{iso.year:04d}-W{iso.week:02d}"/height
+    path=base/height/name
+    for existing in (path, weekly/name, weekly/tx["txid"][:2]/name, base/height/tx["txid"][:2]/name):
+        if existing.exists():
+            old=json.loads(existing.read_text())
+            if old.get("hex")!=tx["hex"] or old.get("blockHash")!=tx["blockHash"]: raise ValueError("Archive conflict")
+            return False
     path.parent.mkdir(parents=True,exist_ok=True)
-    if path.exists():
-        old=json.loads(path.read_text())
-        if old.get("hex")!=tx["hex"] or old.get("blockHash")!=tx["blockHash"]: raise ValueError("Archive conflict")
-        return False
     with tempfile.NamedTemporaryFile(mode="w",encoding="utf-8",dir=path.parent,delete=False) as f:
         temp=Path(f.name)
         json.dump(tx,f,ensure_ascii=False,indent=2)
