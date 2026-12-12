@@ -118,11 +118,19 @@ def merkle(ids):
 
 def block_ids(api,height):
     b=api.get("/block/"+str(height))
+    count=b.get("txCount")
+    if b.get("height")!=height or type(count) is not int or count<1:
+        raise ValueError("Invalid block metadata")
+    hashid(b.get("blockHash"))
+    root=hashid(b.get("merkleRoot"))
+    # A one-leaf Merkle tree is the displayed transaction ID itself.
+    # The acquisition stage must still independently verify the raw MVC TXID.
+    if count==1:
+        return b,[root]
     path="/block/"+str(height)+"/tx"
     response=api.get(path)
     data=response.get("data") or {}
     ids=data.get("tx")
-    count=b.get("txCount")
     def incomplete():
         return ValueError("Incomplete enumeration: "+json.dumps({
             "requestedHeight":height,"returnedHeight":b.get("height"),
