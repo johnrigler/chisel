@@ -1,0 +1,10 @@
+# ALP mode: scripts
+# action<TAB>relative path; legacy plain paths mean source
+view	MVC.md
+view	chisel_04.ts
+view	chisel_05.ts
+view	chisel_06.ts
+view	chisel_07.ts
+view	chisel_08.ts
+view	chisel_09.ts
+script	mvc-local.sh
