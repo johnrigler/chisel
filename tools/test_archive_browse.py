@@ -9,7 +9,7 @@ import re
 
 
 def directory_payload(path):
-    return json.loads(re.search(r\'<script type="application/json" id="directory-data">(.*?)</script>\', path.read_text(), re.S).group(1))
+    return json.loads(re.search(r'<script type="application/json" id="directory-data">(.*?)</script>', path.read_text(), re.S).group(1))
 
 class ArchiveBrowseTests(unittest.TestCase):
     def test_static_tree_and_record_links(self):
@@ -45,7 +45,7 @@ class ArchiveBrowseTests(unittest.TestCase):
             build([old], out, "johnrigler/chisel_2026", "b" * 40, {old: 42})
             block = (out / "data/transactions/mvc/0/123/index.html").read_text()
             self.assertIn(old, block)
-            self.assertIn('data-bytes="42"', block)
+            self.assertEqual(directory_payload(out / "data/transactions/mvc/0/123/index.html")["files"][0][1], 42)
             self.assertNotIn('href="aa/index.html"', block)
             self.assertIn("Open block directory", (out / "data/transactions/mvc/123/aa/index.html").read_text())
 
@@ -64,7 +64,6 @@ class ArchiveBrowseTests(unittest.TestCase):
             html = (mvc / "202/202999/index.html").read_text()
             self.assertEqual(directory_payload(mvc / "202/202999/index.html")["files"], [[txid + ".json", 22, None]])
             self.assertNotIn(old, html)
-            self.assertIn('data-bytes="22"', html)
             self.assertTrue((mvc / "203/203000/index.html").exists())
             self.assertIn("Open block directory", (mvc / "202999/index.html").read_text())
             summary = json.loads((mvc / "202/summary.json").read_text())
@@ -82,8 +81,8 @@ class ArchiveBrowseTests(unittest.TestCase):
             build(paths + [inventory], out, "johnrigler/chisel_2026", "a" * 40, sizes)
             folder = out / "data/transactions/mvc/0/123"
             html = (folder / "index.html").read_text()
-            self.assertIn('data-bytes="100"', html)
-            self.assertIn('data-pages="2"', html)
+            self.assertEqual(directory_payload(folder / "index.html")["files"][1][1], 100)
+            self.assertEqual(len(directory_payload(folder / "index.html")["files"]), 205)
             self.assertIn("Size ↓", (out / "directory.js").read_text())
             self.assertIn("Directory summary", (out / "directory.js").read_text())
             self.assertEqual(directory_payload(folder / "index.html")["inventory"], inventory)
