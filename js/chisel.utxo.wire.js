@@ -103,6 +103,7 @@ async function encodeTransaction(tx, coin) {
     return BigInt(m[1])*100000000n+BigInt((m[2]||'').padEnd(8,'0'));
   }
   if(!Array.isArray(tx.vin)||!tx.vin.length||!Array.isArray(tx.vout)||!tx.vout.length)throw Error('Missing transaction inputs or outputs');
+  if(tx.vout.some(o=>o.scriptPubKey?.isTruncated===true || o.isTruncated===true))throw Error('Archived output is truncated; recover original network bytes before serialization');
   chunks.push(integer(tx.version,4,true),compact(tx.vin.length));
   for(const input of tx.vin){
     const coinbase=typeof input.coinbase==='string' && input.coinbase.length>0 && !input.txid;
