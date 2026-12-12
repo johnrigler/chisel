@@ -125,6 +125,33 @@ assert.deepEqual(JSON.parse(formatted), JSON.parse(raw));
         self.assertEqual(github_tree_sizes("johnrigler/chisel_2026", root, get=get),
                          {"data/zero.json": 0, "data/sub/item.json": 123})
 
+    def test_native_mvc_directory_entry(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            out = Path(tmp) / "site"
+            name = "a" * 64 + ".tx"
+            path = "data/transactions/mvc/202/202173/" + name
+            build([path], out, "johnrigler/chisel_2026", "b" * 40, {path: 62})
+            payload = directory_payload(out / "data/transactions/mvc/202/202173/index.html")
+            self.assertEqual(payload["files"], [[name, 62, None]])
+            self.assertEqual(payload["info"]["preservedRecords"], 1)
+            self.assertTrue((out / "mvc-viewer.js").is_file())
+
+    @unittest.skipUnless(shutil.which("node"), "Node unavailable")
+    def test_native_mvc_consensus_ids(self):
+        from archive_browse import MVC_VIEWER_JS
+        script = "globalThis.crypto = require('node:crypto').webcrypto;\n" + MVC_VIEWER_JS + r"""
+const assert = require('node:assert/strict');
+(async () => {
+const raw = Buffer.from('01000000010000000000000000000000000000000000000000000000000000000000000000ffffffff0100ffffffff010000000000000000016a00000000','hex');
+const v1 = await decodeMVC(raw);
+assert.equal(v1.txid,'8852c721bf2490b029ec88295b7a851457a6f4686ac218a487b1f22d997f56be');
+const v10 = Buffer.from(raw);v10[0]=10;
+assert.equal((await decodeMVC(v10)).txid,'fa4aa73ff575d8238338880cfbe1a5d2f35635dc0b8141f52837491dc2523334');
+await assert.rejects(decodeMVC(raw.subarray(0,-1)));
+})().catch(e=>{console.error(e);process.exitCode=1;});
+"""
+        subprocess.run(["node", "-e", script], check=True)
+
     def test_pagination(self):
         with tempfile.TemporaryDirectory() as tmp:
             out = Path(tmp) / "site"

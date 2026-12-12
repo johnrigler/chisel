@@ -160,6 +160,103 @@ download.addEventListener('click', () => {
 load();
 """
 
+MVC_VIEWER = """<h1>Native MVC transaction</h1><nav><a href="index.html">Archive home</a>
+<a id="raw" hidden>Raw binary</a><a id="parent" hidden>Parent directory</a></nav>
+<p id="status" role="status">Loading…</p><pre id="content"></pre>
+<noscript>Enable JavaScript to decode the native transaction.</noscript>"""
+MVC_VIEWER_JS = r"""'use strict';
+// Network serialization, not a new container format. No signing or server dependency.
+async function decodeMVC(raw) {
+  let offset=0;
+  const view=new DataView(raw.buffer,raw.byteOffset,raw.byteLength);
+  const take=n=>{
+    if(!Number.isSafeInteger(n)||n<0||n>raw.length-offset)throw Error('Truncated transaction');
+    const result=raw.subarray(offset,offset+n);offset+=n;return result;
+  };
+  const integer=n=>{
+    const start=offset;take(n);
+    if(n===1)return BigInt(view.getUint8(start));
+    if(n===2)return BigInt(view.getUint16(start,true));
+    if(n===4)return BigInt(view.getUint32(start,true));
+    return view.getBigUint64(start,true);
+  };
+  const compact=()=>{
+    const first=Number(integer(1));
+    if(first<253)return first;
+    const n=integer(first===253?2:first===254?4:8);
+    if(n<(first===253?253n:first===254?65536n:4294967296n)||n>BigInt(Number.MAX_SAFE_INTEGER))throw Error('Invalid CompactSize');
+    return Number(n);
+  };
+  const hex=b=>Array.from(b,x=>x.toString(16).padStart(2,'0')).join('');
+  const concat=chunks=>{
+    const result=new Uint8Array(chunks.reduce((n,x)=>n+x.length,0));
+    let i=0;for(const chunk of chunks){result.set(chunk,i);i+=chunk.length;}return result;
+  };
+  const sha=async b=>new Uint8Array(await crypto.subtle.digest('SHA-256',b));
+  const dsha=async b=>sha(await sha(b));
+  const little=n=>{const b=new Uint8Array(4);new DataView(b.buffer).setUint32(0,n,true);return b;};
+  const versionBytes=take(4),version=view.getInt32(0,true);
+  const inputCount=compact(),vin=[],vout=[],ins=[],unlocks=[],outs=[];
+  if(!inputCount||inputCount>Math.floor((raw.length-offset)/41))throw Error('Invalid input count');
+  for(let i=0;i<inputCount;i++){
+    const prev=take(36),script=take(compact()),sequence=take(4);
+    const prevView=new DataView(prev.buffer,prev.byteOffset,36);
+    const txid=hex(prev.subarray(0,32).slice().reverse()),voutIndex=prevView.getUint32(32,true);
+    const input={txid,vout:voutIndex,scriptSig:{hex:hex(script)},sequence:new DataView(sequence.buffer,sequence.byteOffset,4).getUint32(0,true)};
+    if(/^0{64}$/.test(txid)&&voutIndex===0xffffffff)input.coinbase=hex(script);
+    vin.push(input);
+    if(version>=10){ins.push(prev,sequence);unlocks.push(await sha(script));}
+  }
+  const outputCount=compact();
+  if(!outputCount||outputCount>Math.floor((raw.length-offset)/9))throw Error('Invalid output count');
+  for(let i=0;i<outputCount;i++){
+    const amount=take(8),sat=new DataView(amount.buffer,amount.byteOffset,8).getBigInt64(0,true),script=take(compact());
+    if(sat<0n)throw Error('Negative output');
+    const spk={hex:hex(script)};
+    if(script[0]===0x6a||(script[0]===0&&script[1]===0x6a))spk.type='nulldata';
+    // Decimal strings preserve full integer precision across JavaScript and JSON.
+    vout.push({n:i,valueSat:sat.toString(),scriptPubKey:spk});
+    if(version>=10)outs.push(amount,await sha(script));
+  }
+  const lock=take(4);
+  if(offset!==raw.length)throw Error('Trailing transaction bytes');
+  const digest=version>=10?await dsha(concat([versionBytes,lock,little(inputCount),little(outputCount),await sha(concat(ins)),await sha(concat(unlocks)),await sha(concat(outs))])):await dsha(raw);
+  return {coin:'mvc',txid:hex(digest.slice().reverse()),version,size:raw.length,vin,vout,
+          locktime:new DataView(lock.buffer,lock.byteOffset,4).getUint32(0,true),txidAlgorithm:version>=10?'mvc-metatxid':'sha256d'};
+}
+if(typeof module!=='undefined')module.exports={decodeMVC};
+if(typeof document!=='undefined') (async()=>{
+  const status=document.getElementById('status'),output=document.getElementById('content');
+  const params=new URLSearchParams(location.search),path=params.get('path')||'';
+  const parts=path.split('/');
+  if(parts.slice(0,3).join('/')!=='data/transactions/mvc'||parts.length<5||
+     parts.some(p=>!p||p==='.'||p==='..'||p.startsWith('.'))||!/^[0-9a-f]{64}\.tx$/.test(parts.at(-1))){
+    status.textContent='Invalid native MVC transaction path.';return;
+  }
+  const enc=p=>p.split('/').map(encodeURIComponent).join('/');
+  const url=RAW_BASE+enc(path);
+  const link=document.getElementById('raw');link.href=url;link.hidden=false;
+  const parent=params.get('parent')||parts.slice(0,-1).join('/');
+  if(parent.startsWith('data/')&&parent.split('/').every(p=>p&&p!=='.'&&p!=='..'&&!p.startsWith('.'))){
+    const up=document.getElementById('parent');up.href=enc(parent)+'/index.html';up.hidden=false;
+  }
+  try{
+    const response=await fetch(url);
+    if(!response.ok||!response.body)throw Error('Unable to retrieve native transaction (HTTP '+response.status+')');
+    const limit=16*1024*1024;
+    const reader=response.body.getReader(),chunks=[];let size=0;
+    for(;;){const {done,value}=await reader.read();if(done)break;size+=value.length;
+      if(size>limit){await reader.cancel();throw Error('Inline viewer limit is 16 MiB; use Raw binary.');}chunks.push(value);}
+    const raw=new Uint8Array(size);let i=0;for(const c of chunks){raw.set(c,i);i+=c.length;}
+    const decoded=await decodeMVC(raw);
+    if(decoded.txid!==parts.at(-1).slice(0,-3))throw Error('Transaction ID does not match filename');
+    output.textContent=JSON.stringify(decoded,null,2);
+    status.textContent='Transaction ID verified. Block inclusion is not verified by this viewer.';
+    document.title=decoded.txid;
+  }catch(e){status.textContent=e.message;}
+})();
+"""
+
 DIRECTORY_JS = r"""'use strict';
 (() => {
   const data = JSON.parse(document.getElementById('directory-data').textContent);
@@ -277,7 +374,7 @@ DIRECTORY_JS = r"""'use strict';
 """
 
 def transaction_name(name):
-    return bool(re.fullmatch(r"(?:0x)?[a-fA-F0-9]{64}\.json", name))
+    return bool(re.fullmatch(r"(?:(?:0x)?[a-fA-F0-9]{64}\.json|[a-f0-9]{64}\.tx)", name))
 
 def is_record(folder, name):
     return folder.parts[:2] == ("data", "transactions") and transaction_name(name)
@@ -436,6 +533,9 @@ def build(paths, output, repo, revision, sizes=None, portable=False):
           '<script>const RAW_BASE = ' + json.dumps("./" if portable else raw) + ';</script><script src="json-viewer.js"></script>'))
     write(output / "json-viewer.js", VIEWER_JS)
     write(output / "directory.js", DIRECTORY_JS)
+    write(output / "mvc.html", render("Native MVC transaction", MVC_VIEWER,
+          '<script>const RAW_BASE = ' + json.dumps("./" if portable else raw) + ';</script><script src="mvc-viewer.js"></script>'))
+    write(output / "mvc-viewer.js", MVC_VIEWER_JS)
     # Preserve existing entry points without shipping another Chisel copy.
     write(output / "portal.html", render("Chisel", "<h1>Chisel</h1><p>" + anchor(CORE, "Open current Chisel") +
           "</p><p>" + anchor("index.html", "Archive directory") + "</p>", LEGACY))
