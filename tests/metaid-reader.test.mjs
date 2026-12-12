@@ -43,3 +43,25 @@ test('Buzz image references are derived from the public envelope without a fetch
  const refs=api.imageReferences(summary);
  assert.equal(refs.length,1);assert.equal(refs[0].pin,pin);
 });
+
+test('MVC discovery keeps the complete PIN and selects the explicit explorer route',()=>{
+ const app='https://openagentinternet.org/browser/metaapp/'+pin;
+ assert.equal(api.reference('metaapp://'+pin).href,app);
+ assert.equal(api.reference('metaapp://'+pin+'.jpg'),null);
+ for(const input of [pin,'pin://'+pin,'https://man.metaid.io/pin/'+pin,
+   'https://openagentinternet.org/browser/pin/'+pin,app,'metaapp://'+pin,
+   'https://openagentinternet.org/browser/map/simplebuzz/pin/'+pin]){
+   const r=api.lookupReference(input);
+   assert.equal(r.pin,pin);assert.equal(r.txid,pin.slice(0,64));
+   assert.equal(r.chiselHref,'?mode=portal&coin=mvc&txid='+pin.slice(0,64));
+ }
+ assert.equal(api.lookupReference(app).agentHref,app);
+ assert.equal(api.lookupReference('metaapp://'+pin).agentHref,app);
+ assert.equal(api.lookupReference('https://openagentinternet.org/browser/map/simplebuzz/pin/'+pin).agentHref,'https://openagentinternet.org/browser/map/simplebuzz/pin/'+pin);
+ assert.equal(api.lookupReference('https://evil.example/browser/pin/'+pin),null);
+ assert.equal(api.lookupReference('https://openagentinternet.org@evil.example/browser/pin/'+pin),null);
+ assert.equal(api.lookupReference('javascript:alert(1)'),null);
+ const doc={createTextNode:text=>({text}),createElement:tag=>({tag,style:{},children:[],appendChild(x){this.children.push(x)},addEventListener(){}})};
+ const box=doc.createElement('div');api.appendText(doc,box,'Open metaapp://'+pin);
+ assert.equal(box.children[1].href,app);
+});

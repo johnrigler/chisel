@@ -2,14 +2,62 @@
   "use strict";
   // Portable MetaID presentation only. No wallet, network fetch, or HTML injection.
   const MAN = "https://man.metaid.io";
+  const AGENT = "https://openagentinternet.org/browser/";
   const PIN = /^[0-9a-f]{64}i[0-9]+$/i;
   function reference(value, kind) {
     if (typeof value !== "string") return null;
-    const match = /^(?:(pin|metafile):\/\/)?([0-9a-f]{64}i[0-9]+)(?:\.([a-z0-9]{1,8}))?$/i.exec(value);
+    const match = /^(?:(pin|metafile|metaapp):\/\/)?([0-9a-f]{64}i[0-9]+)(?:\.([a-z0-9]{1,8}))?$/i.exec(value);
     if (!match || (match[3] && (match[1] || kind) !== "metafile")) return null;
     const pin = match[2].toLowerCase(), extension = (match[3] || "").toLowerCase();
-    return {pin, label:value, href:MAN+"/pin/"+pin,
+    return {pin, label:value, href:(match[1] || kind || "").toLowerCase() === "metaapp" ? AGENT+"metaapp/"+pin : MAN+"/pin/"+pin,
       stream:MAN+"/stream/"+pin, image:/^(jpg|jpeg|png|gif|webp|avif|bmp)$/.test(extension)};
+  }
+  // Resolve identifiers locally. The network is supplied by the MVC UI,
+  // not inferred from the PIN. No external fetch or app execution occurs.
+  function lookupReference(value) {
+    const text = String(value || "").trim();
+    let ref = reference(text), agentHref = "";
+    if (ref && ref.href.startsWith(AGENT)) agentHref = ref.href;
+    if (!ref) {
+      try {
+        const url = new URL(text);
+        if (url.protocol !== "https:" || url.username || url.password || url.port) return null;
+        let match;
+        if (url.hostname === "man.metaid.io") {
+          match = /^\/(?:pin|stream)\/([0-9a-f]{64}i[0-9]+)\/?$/i.exec(url.pathname);
+        } else if (url.hostname === "openagentinternet.org") {
+          match = /^\/browser\/(pin|metaapp|map\/simplebuzz\/pin)\/([0-9a-f]{64}i[0-9]+)\/?$/i.exec(url.pathname);
+          if (match) {
+            agentHref = AGENT + match[1].toLowerCase() + "/" + match[2].toLowerCase();
+            match = [match[0],match[2]];
+          }
+        }
+        if (match) ref = reference(match[1]);
+      } catch (_) {}
+    }
+    if (!ref || !PIN.test(ref.pin)) return null;
+    const pin = ref.pin, txid = pin.slice(0,64);
+    return {pin,txid,agentHref:agentHref || AGENT+"pin/"+pin,
+      manHref:MAN+"/pin/"+pin,mvcScanHref:"https://www.mvcscan.com/tx/"+txid,
+      chiselHref:"?mode=portal&coin=mvc&txid="+txid};
+  }
+  function bindDiscovery(doc) {
+    const form=doc.getElementById("portalMvcLookup"), input=doc.getElementById("portalMvcReference");
+    const status=doc.getElementById("portalMvcLookupStatus"), links=doc.getElementById("portalMvcLookupLinks");
+    if (!form || !input || !status || !links) return;
+    function clear() { status.textContent=""; links.textContent=""; }
+    input.addEventListener("input",clear);
+    form.addEventListener("submit",event=>{
+      event.preventDefault(); clear();
+      const result=lookupReference(input.value);
+      if (!result) {status.textContent="Enter a complete PIN or supported HTTPS explorer link.";return;}
+      status.textContent="PIN: "+result.pin+" · MVC assumed";
+      [["Chisel transaction",result.chiselHref],["MAN PIN",result.manHref],
+        ["Agent Browser",result.agentHref],["MVCScan",result.mvcScanHref]].forEach(([label,href],i)=>{
+        if (i) links.appendChild(doc.createTextNode(" · "));
+        links.appendChild(link(doc,label,href));
+      });
+    });
   }
   // Qualified paths preserve the owner in source metadata, not in the short heading.
   function protocolPath(value) {
@@ -60,7 +108,7 @@
     return a;
   }
   function appendText(doc, target, value) {
-    const pattern=/(?:pin|metafile):\/\/[0-9a-f]{64}i[0-9]+(?:\.[a-z0-9]{1,8})?|https?:\/\/[^\s<>"']+/gi;
+    const pattern=/(?:pin|metafile|metaapp):\/\/[0-9a-f]{64}i[0-9]+(?:\.[a-z0-9]{1,8})?|https?:\/\/[^\s<>"']+/gi;
     let start=0;
     for (const match of value.matchAll(pattern)) {
       target.appendChild(doc.createTextNode(value.slice(start,match.index)));
@@ -137,5 +185,6 @@
     section.appendChild(metadata);
     return section;
   }
-  root.CHISEL_METAID=Object.freeze({reference,protocolPath,presentation,imageReferences,simpleBuzz,appendText,render});
+  root.CHISEL_METAID=Object.freeze({reference,lookupReference,protocolPath,presentation,imageReferences,simpleBuzz,appendText,render});
+  if (typeof document !== "undefined") bindDiscovery(document);
 })(typeof window!=="undefined"?window:globalThis);

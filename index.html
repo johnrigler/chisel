@@ -2492,7 +2492,7 @@
     </div>
   </section>
 
-  <script src="js/chisel.version.js?rev=fileproxy-controls-v29103"></script>
+  <script src="js/chisel.version.js?rev=mvc-discovery-v29104"></script>
   <main inert>
     <section class="panel">
       <div class="modeNav" aria-label="Chisel modes">
@@ -3178,8 +3178,24 @@
             <button id="portalFocusJethroButton" class="secondaryButton portalPageButton" type="button">only Jethro</button>
             <button id="portalFocusBsvButton" class="secondaryButton portalPageButton" type="button">only BSV</button>
             <button id="portalFocusMvcButton" class="secondaryButton portalPageButton" type="button">only SPACE</button>
+            <a class="portalPayloadLink" href="https://openagentinternet.org/browser/pin/45f3e855b9684649eaf11069833492fa0fa152c27fcc8a1cb8a03131c0cafe6ei0" target="_blank" rel="noopener noreferrer">Agent observatory ↗</a>
             <button id="portalShowAllSourcesButton" class="secondaryButton portalPageButton" type="button">show all</button>
           </div>
+          <details id="portalMvcDiscovery" class="portalDrawer">
+            <summary>SPACE / MetaID discovery</summary>
+            <p class="help">Featured: Four-person observatory (snapshot 23 November 2026, UTC+8). Editorial discovery link, not a verified live feed.</p>
+            <p><a href="https://openagentinternet.org/browser/pin/45f3e855b9684649eaf11069833492fa0fa152c27fcc8a1cb8a03131c0cafe6ei0" target="_blank" rel="noopener noreferrer">Original Agent Browser</a> · <a href="https://man.metaid.io/pin/45f3e855b9684649eaf11069833492fa0fa152c27fcc8a1cb8a03131c0cafe6ei0" target="_blank" rel="noopener noreferrer">MAN PIN</a> · <a href="?mode=portal&amp;coin=mvc&amp;txid=45f3e855b9684649eaf11069833492fa0fa152c27fcc8a1cb8a03131c0cafe6e">Chisel transaction lookup</a> · <a href="https://www.mvcscan.com/tx/45f3e855b9684649eaf11069833492fa0fa152c27fcc8a1cb8a03131c0cafe6e" target="_blank" rel="noopener noreferrer">MVCScan</a> · <a href="https://johnrigler.github.io/commons/reading/commentary/2026-12-12-who-is-working-on-chain.html" target="_blank" rel="noopener noreferrer">Commons field note</a></p>
+            <form id="portalMvcLookup">
+              <label for="portalMvcReference">MVC PIN or MetaID / Agent Browser link</label>
+              <div class="actions">
+                <input id="portalMvcReference" type="text" spellcheck="false" autocomplete="off" placeholder="PIN, metaapp://…, or explorer URL" required>
+                <button class="secondaryButton portalPageButton" type="submit">Resolve links</button>
+              </div>
+            </form>
+            <p id="portalMvcLookupStatus" class="help" role="status"></p>
+            <p id="portalMvcLookupLinks"></p>
+            <p class="help">Use for MVC references only; a PIN alone does not identify its network. The Chisel route opens the transaction, not the specific PIN. External apps open only on an explicit click.</p>
+          </details>
           <div id="portalTransactionList" class="portalTransactionList portalStreamTable muted" tabindex="0">◷ Loading ThunderWords…</div>
           <script src="js/chisel.bundle.js?rev=20261210-ipfs-v2988"></script>
           <div id="portalPageControls" class="portalPageControls muted"></div>
@@ -3769,7 +3785,7 @@
   <script src="js/chisel.interactions.js?rev=20261126-record-source-v2898"></script>
   <script src="js/chisel.interactions.ui.js?rev=20261126-compact-comments-v28106"></script>
   <script src="js/chisel.portal.json.js?rev=20261127-json-formats-v2930"></script>
-  <script src="js/chisel.metaid.js?rev=mvc-attachment-v29101"></script>
+  <script src="js/chisel.metaid.js?rev=mvc-discovery-v29104"></script>
   <script src="js/chisel.portal.js?rev=fileproxy-controls-v29103"></script>
   <script src="js/chisel.record-preview.js?rev=20261031-publication-v2813"></script>
   <script src="js/chisel.portal.publication.js?rev=20261118-send-confirm-v2851"></script>
