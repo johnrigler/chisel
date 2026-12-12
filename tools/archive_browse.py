@@ -201,7 +201,7 @@ async function decodeMVC(raw) {
   for(let i=0;i<inputCount;i++){
     const prev=take(36),script=take(compact()),sequence=take(4);
     const prevView=new DataView(prev.buffer,prev.byteOffset,36);
-    const txid=hex(prev.subarray(0,32).slice().reverse()),voutIndex=prevView.getUint32(32,true);
+    const txid=hex(Uint8Array.from(prev.subarray(0,32)).reverse()),voutIndex=prevView.getUint32(32,true);
     const input={txid,vout:voutIndex,scriptSig:{hex:hex(script)},sequence:new DataView(sequence.buffer,sequence.byteOffset,4).getUint32(0,true)};
     if(/^0{64}$/.test(txid)&&voutIndex===0xffffffff)input.coinbase=hex(script);
     vin.push(input);

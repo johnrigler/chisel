@@ -1,0 +1,32 @@
+name: Archive directory and wire tests
+on:
+  push:
+    paths:
+      - 'tools/archive_browse.py'
+      - 'tools/test_archive_browse.py'
+      - 'tools/mvc_wire.py'
+      - 'tools/test_mvc_wire.py'
+      - 'tools/mvc_skulker.py'
+      - '.github/workflows/archive-directory.yml'
+  pull_request:
+    paths:
+      - 'tools/archive_browse.py'
+      - 'tools/test_archive_browse.py'
+      - 'tools/mvc_wire.py'
+      - 'tools/test_mvc_wire.py'
+      - 'tools/mvc_skulker.py'
+      - '.github/workflows/archive-directory.yml'
+permissions:
+  contents: read
+jobs:
+  test:
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6
+      - uses: actions/setup-node@249970729cb0ef3589644e2896645e5dc5ba9c38 # v6
+        with:
+          node-version: '24'
+          package-manager-cache: false
+      - run: python3 tools/test_archive_browse.py -v
+      - run: python3 tools/test_mvc_wire.py -v
+      - run: python3 tests/test_mvc_skulker.py -v

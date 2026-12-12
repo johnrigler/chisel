@@ -152,6 +152,23 @@ await assert.rejects(decodeMVC(raw.subarray(0,-1)));
 """
         subprocess.run(["node", "-e", script], check=True)
 
+    @unittest.skipUnless(shutil.which("node"), "Node unavailable")
+    def test_shared_directory_javascript_syntax(self):
+        from archive_browse import DIRECTORY_JS
+        with tempfile.TemporaryDirectory() as tmp:
+            script = Path(tmp) / "directory.js"
+            script.write_text(DIRECTORY_JS)
+            subprocess.run(["node", "--check", str(script)], check=True)
+
+    def test_script_data_escapes_html_delimiters(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            out = Path(tmp) / "site"
+            path = "data/assets/mvc/<script>.png"
+            build([path], out, "johnrigler/chisel_2026", "b" * 40)
+            page = out / "data/assets/mvc/index.html"
+            self.assertNotIn("<script>.png", page.read_text())
+            self.assertEqual(directory_payload(page)["files"][0][0], "<script>.png")
+
     def test_pagination(self):
         with tempfile.TemporaryDirectory() as tmp:
             out = Path(tmp) / "site"
