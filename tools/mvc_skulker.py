@@ -86,7 +86,9 @@ def decode(raw):
             "txidAlgorithm":algorithm}
 
 def reasons(tx,minimum):
-    if any("coinbase" in v for v in tx["vin"]): return []
+    # Ordinary coinbase transactions are noise; unusually large ones are evidence.
+    if any("coinbase" in v for v in tx["vin"]):
+        return ["large-coinbase"] if tx["size"] >= 1024 * 1024 else []
     result=[]
     if tx["size"]>=minimum: result.append("transaction-size")
     scripts=[bytes.fromhex(v["scriptPubKey"]["hex"]) for v in tx["vout"]]
