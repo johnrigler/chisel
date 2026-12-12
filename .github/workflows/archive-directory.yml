@@ -3,6 +3,8 @@ on:
   push:
     paths:
       - 'tools/archive_browse.py'
+      - 'js/chisel.utxo.wire.js'
+      - 'js/chisel.portal.static-data.js'
       - 'tools/test_archive_browse.py'
       - 'tools/mvc_wire.py'
       - 'tools/test_mvc_wire.py'
@@ -12,6 +14,8 @@ on:
   pull_request:
     paths:
       - 'tools/archive_browse.py'
+      - 'js/chisel.utxo.wire.js'
+      - 'js/chisel.portal.static-data.js'
       - 'tools/test_archive_browse.py'
       - 'tools/mvc_wire.py'
       - 'tools/test_mvc_wire.py'

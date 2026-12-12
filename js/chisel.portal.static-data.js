@@ -327,6 +327,7 @@
               const error = new Error(url + " failed with HTTP " + response.status + ".");
               error.status = response.status; throw error;
             }
+            if (settings.readResponse) return settings.readResponse(response);
             return response.text ? response.text() : JSON.stringify(await response.json());
           }, settings.timeoutMs || deps.timeoutMs || 8000);
           const readMs = Math.max(0, now() - readStarted);
@@ -363,12 +364,39 @@
 
     async function fetchTransactionJson(url, row, settings) {
       const id = String(row && row.txid || "").replace(/^0x/i, "").toLowerCase();
+      const path = new URL(url, deps.baseUrl || root.location?.href || "https://localhost/").pathname;
+      const binary = /\.tx$/i.test(path);
+      const coin = normalizeProbeCoin(row && row.coin);
+      const filenameID = binary ? path.split("/").pop().slice(0,-3).toLowerCase() : "";
+      if (binary && (!/^[0-9a-f]{64}$/.test(filenameID) || id && filenameID !== id))
+        throw new Error("Native transaction filename does not match the requested TXID.");
+      const readResponse = binary ? async function (response) {
+        try {
+          if (!root.CHISEL_UTXO_WIRE) throw new Error("Native transaction decoder unavailable.");
+          const limit = 16 * 1024 * 1024;
+          if (Number(response.headers?.get("Content-Length")) > limit) throw new Error("Native transaction exceeds 16 MiB inline limit.");
+          const reader = response.body?.getReader();
+          if (!reader) throw new Error("Native transaction requires streaming response.");
+          const chunks = []; let size = 0;
+          for (;;) {
+            const {done,value} = await reader.read(); if (done) break;
+            size += value.length;
+            if (size > limit) { await reader.cancel(); throw new Error("Native transaction exceeds 16 MiB inline limit."); }
+            chunks.push(value);
+          }
+          const bytes = new Uint8Array(size); let offset = 0;
+          for (const chunk of chunks) { bytes.set(chunk,offset); offset += chunk.length; }
+          const decoded = await root.CHISEL_UTXO_WIRE.decodeTransaction(bytes,coin);
+          if (decoded.txid !== filenameID) throw new Error("Native transaction ID does not match filename.");
+          return JSON.stringify(decoded);
+        } catch (error) { error.invalidData = true; throw error; }
+      } : undefined;
       const result = await readCached(url, "transaction", function (text) {
         const json = JSON.parse(text), tx = json && json.tx || json;
         const actual = String(json && (json.txid || json.hash) || tx && (tx.txid || tx.hash) || "").replace(/^0x/i, "").toLowerCase();
-        if (!/^[0-9a-f]{64}$/.test(actual) || id && actual !== id) throw new Error("Static transaction identity does not match the requested TXID.");
+        if (!/^[0-9a-f]{64}$/.test(actual) || id && actual !== id || binary && actual !== filenameID) throw new Error("Static transaction identity does not match the requested TXID.");
         return json;
-      }, Object.assign({}, settings, {identity: normalizeProbeCoin(row && row.coin) + ":" + String(row && (row.chainId || row.index && row.index.chainId) || "") + ":" + id}));
+      }, Object.assign({}, settings, {readResponse, identity: normalizeProbeCoin(row && row.coin) + ":" + String(row && (row.chainId || row.index && row.index.chainId) || "") + ":" + id}));
       return {json: result.value, cached: result.cached, offline: result.offline, savedAt: result.savedAt};
     }
 

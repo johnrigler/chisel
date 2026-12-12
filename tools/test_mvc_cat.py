@@ -11,7 +11,7 @@ from pathlib import Path
 import subprocess
 import tempfile
 
-from archive_browse import MVC_VIEWER_JS
+from archive_browse import WIRE_JS
 from mvc_skulker import pushes
 from mvc_wire import pack, inspect
 
@@ -43,8 +43,8 @@ def check(source):
         if native_size != 204115:
             raise ValueError("Unexpected native size")
         native = inspect(path)
-        js = "globalThis.crypto = require('node:crypto').webcrypto;\n" + MVC_VIEWER_JS + r"""
-decodeMVC(Uint8Array.from(require('node:fs').readFileSync(0)))
+        js = "globalThis.crypto = require('node:crypto').webcrypto;\n" + WIRE_JS + r"""
+globalThis.CHISEL_UTXO_WIRE.decodeTransaction(Uint8Array.from(require('node:fs').readFileSync(0)), 'mvc')
   .then(tx=>process.stdout.write(JSON.stringify(tx)))
   .catch(err=>{console.error(err);process.exitCode=1;});
 """
