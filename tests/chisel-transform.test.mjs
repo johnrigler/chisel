@@ -95,3 +95,13 @@ test('MVC MetaID 1.0.0 recognizes JSON and JPEG without accepting unknown or enc
   assert.equal(api.classifyRecord(envelope('2.0','0','application/json',str(json),'/protocols/simplebuzz'),'mvc').kind,'unknown');
   assert.equal(api.classifyRecord(envelope('1.0.0','1','application/json',str(json),'/protocols/simplebuzz'),'mvc').kind,'unknown');
 });
+
+test('observed MVC SimpleNote 1.0.1 envelope preserves native JSON and version',()=>{
+ const value={title:'批读',contentType:'text/markdown',content:'## Evidence\n\nTest',encryption:'0'};
+ const raw=tx('006a'+['metaid','create','/protocols/simplenote','0','1.0.1','application/json',JSON.stringify(value)].map(s=>push(str(s))).join(''));
+ const result=api.classifyRecord(raw,'mvc');
+ assert.equal(result.files[0].name,'/protocols/simplenote');
+ assert.equal(result.files[0].version,'1.0.1');
+ assert.equal(result.text,JSON.stringify(value));
+ assert.equal(result.kind,'json');
+});

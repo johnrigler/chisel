@@ -80,3 +80,22 @@ test('protocol inventory counts unique MVC transactions, not file or duplicate r
  assert.equal(api.identityReference(pin),null);
  assert.equal(api.simpleBuzz({content:'deadbeef',encryption:'aes'},'/protocols/simplebuzz'),null);
 });
+
+test('SimpleNote presents the exact Markdown body and distinct source PINs safely',()=>{
+ const value={title:'Evidence',subtitle:'Test',contentType:'text/markdown',encryption:'0',tags:['验收'],content:'## Test\n\n- [AI_Sunny](pin://'+pin+')\n'+ '<script>alert(1)</script>\n pin://'+pin};
+ const model=api.simpleNote(value,'/protocols/simplenote');
+ assert.equal(model.content,value.content);assert.equal(model.sources.length,1);
+ assert.equal(model.sources[0].label,'AI_Sunny');assert.equal(model.sources[0].pin,pin);
+ const summary={files:[{protocol:'MetaID',name:'/protocols/simplenote'}],opReturnText:JSON.stringify(value)};
+ assert.equal(api.presentation(summary).title,'Evidence');assert.equal(api.presentation(summary).text,value.content);
+ assert.equal(api.simpleNote({...value,encryption:'aes'},'/protocols/simplenote'),null);
+ assert.equal(api.simpleNote({...value,contentType:'text/html'},'/protocols/simplenote'),null);
+ const doc={createTextNode:text=>({text}),createElement:tag=>({tag,style:{},children:[],appendChild(x){this.children.push(x)},addEventListener(){}})};
+ const view=api.renderNote(doc,model,{recordHref:id=>'?txid='+id});
+ const pre=view.children.find(x=>x.tag==='pre');
+ assert.ok(pre.children.some(x=>x.text?.includes('<script>alert(1)</script>')));
+ assert.equal(pre.children.some(x=>x.tag==='script'),false);
+ const list=view.children.find(x=>x.tag==='ul');
+ assert.equal(list.children[0].children[0].textContent,'AI_Sunny');
+ assert.equal(list.children[0].children[2].href,'?txid='+pin.slice(0,64));
+});

@@ -6904,6 +6904,11 @@
       if (isJson && canonicalCoinForRow(row) === "mvc" && window.CHISEL_METAID) {
         const info = row.summary || {};
         const file = (info.files || []).find(f => f && f.protocol === "MetaID" && Number(f.output) === Number(payload.output));
+        const note = file && window.CHISEL_METAID.simpleNote(payload.value, file.name || file.path);
+        if (note) {
+          metaidView = window.CHISEL_METAID.renderNote(document,note,{version:file.version,recordHref:txid=>relatedRecordUrl("mvc",txid)});
+          if (metaidView) section.appendChild(metaidView);
+        }
         const model = file && window.CHISEL_METAID.simpleBuzz(payload.value, file.name);
         if (model) {
           const pinUrl = rowMetaIdUrl(row);
