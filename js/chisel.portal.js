@@ -3457,6 +3457,7 @@
   }
 
   async function readSharedPortalAnnotation(row) {
+    const base = getFileProxyUrl();
     if (failedFileProxyBase === getFileProxyUrl() && Date.now() < fileProxyRetryAfter) throw new Error("FileProxy is temporarily unavailable.");
     let response;
     try {
@@ -3464,11 +3465,16 @@
         response = received;
         if (response.status === 404) return null;
         if (!response.ok) throw new Error("Notes read failed with HTTP " + response.status + ".");
-        return notesData.parseDocument(row, await response.json());
+        const annotation = notesData.parseDocument(row, await response.json());
+        if (annotation && base === getFileProxyUrl()) {
+          failedFileProxyBase = ""; fileProxyRetryAfter = 0;
+          setFileProxyAvailable(true, base);
+        }
+        return annotation;
       }, fileProxyReadTimeout());
     } catch (error) {
       if (!response || response.status >= 500 || /^(TimeoutError|AbortError)$/.test(error.name)) {
-        setFileProxyAvailable(false); failedFileProxyBase = getFileProxyUrl(); fileProxyRetryAfter = Date.now() + 30000;
+        if (base === getFileProxyUrl()) { setFileProxyAvailable(false, base); failedFileProxyBase = base; fileProxyRetryAfter = Date.now() + 30000; }
       }
       throw error;
     }

@@ -316,11 +316,22 @@ test("FileProxy notes round-trip across browsers and export without rewriting tr
   assert.equal(first.portal.displayTitleForRow(row), "Trapezoid"); assert.equal(JSON.stringify(row.raw), before);
   const second = fixture(undefined, responder), copy = addRow(second);
   await second.portal.loadPortalAnnotation(copy, {force: true});
+  assert.equal(second.portal.state.fileProxyAvailable, true, "successful shared note read establishes connectivity");
   await second.portal.openRecord(copy.key);
   assert.match(second.nodes.get("portalRecordContent").textContent, /The trapezoid analysis/);
   second.nodes.get("portalRecordDownload").onclick();
   const packet = JSON.parse(await second.blobs[0].text());
   assert.equal(packet.notes.note, "The trapezoid analysis"); assert.equal(packet.notes.metadata.title, "Trapezoid");
+});
+
+test("note controls require confirmed FileProxy connectivity", async () => {
+  const f = fixture(), row = addRow(f);
+  const content = f.nodes.get("portalRecordContent");
+  await f.portal.openRecord(row.key);
+  assert.equal(descendants(content).filter(node => node.tagName === "textarea").length, 0);
+  f.portal.state.fileProxyAvailable = true;
+  await f.portal.openRecord(row.key);
+  assert.equal(descendants(content).filter(node => node.tagName === "textarea").length, 2);
 });
 
 test("ordinary HTTP notes load when Python is unavailable and newer browser notes survive older mirrors", async () => {
@@ -368,6 +379,7 @@ test("a failed FileProxy save preserves both the previous note and the unsent dr
 
 test("the two-field editor retains an active draft during background rendering and rejects invalid metadata", async () => {
   const f = fixture(), row = addRow(f);
+  f.portal.state.fileProxyAvailable = true; // simulate a confirmed connection for editor tests
   f.portal.setPortalAnnotation(row, {category: "old category", note: "Original note", fix: "A follow-up"});
   await f.portal.openRecord(row.key);
   const content = f.nodes.get("portalRecordContent"), controls = descendants(content);
@@ -392,6 +404,7 @@ function paint(f) {
 }
 function streamFixture(count = 2) {
   const f = fixture();
+  f.portal.state.fileProxyAvailable = true; // tests exercise connected note editors
   Object.assign(f.portal.state.config, {autoFetchVisibleTransactionDates: false, autoFetchVisibleTransactionAmounts: false, portalPageSize: 2});
   f.context.CHISEL_PORTAL_STARTER_DATA = {transactions: Array.from({length: count}, (_, i) => ({coin: "litecoin", txid: (i + 1).toString(16).padStart(64, "0"),
     raw: {...raw, txid: (i + 1).toString(16).padStart(64, "0")}, summary: {title: "Record " + i, blockTime: 1700000000 - i * 100}}))};

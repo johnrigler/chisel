@@ -9,6 +9,7 @@ on:
       - 'tools/mvc_wire.py'
       - 'tools/test_mvc_wire.py'
       - 'tools/test_mvc_cat.py'
+      - 'tools/test_utxo_archive.mjs'
       - 'tools/mvc_skulker.py'
       - '.github/workflows/archive-directory.yml'
   pull_request:
@@ -20,6 +21,7 @@ on:
       - 'tools/mvc_wire.py'
       - 'tools/test_mvc_wire.py'
       - 'tools/test_mvc_cat.py'
+      - 'tools/test_utxo_archive.mjs'
       - 'tools/mvc_skulker.py'
       - '.github/workflows/archive-directory.yml'
 permissions:
@@ -40,3 +42,8 @@ jobs:
         run: |
           curl --fail --silent --show-error --location 'https://raw.githubusercontent.com/johnrigler/chisel_2026/a49cf5df2d898d875168fb550f9a21a76aba040c/data/transactions/mvc/2026-W50/202077/31d2c2200e80245eabd83df9a77896369b6d0893ff1c6d5fb39b728d06a48a6b.json' -o "$RUNNER_TEMP/mvc-cat.json"
           python3 tools/test_mvc_cat.py "$RUNNER_TEMP/mvc-cat.json"
+          node tools/test_utxo_archive.mjs mvc "$RUNNER_TEMP/mvc-cat.json"
+      - name: Real archived BSV serialization regression
+        run: |
+          curl --fail --silent --show-error --location 'https://raw.githubusercontent.com/johnrigler/chisel_2026/6011c2d55182e2a3c66a89de0864dc28d7f86afd/data/transactions/bsv/976367/00/002a8f76e179adf95e4b179831fb87bbb65a31bb2e6cadad6d4a88bf0668eaa1.json' -o "$RUNNER_TEMP/bsv.json"
+          node tools/test_utxo_archive.mjs bsv "$RUNNER_TEMP/bsv.json"

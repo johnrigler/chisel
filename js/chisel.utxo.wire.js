@@ -66,6 +66,70 @@ async function decodeTransaction(raw, coin) {
           locktime:new DataView(lock.buffer,lock.byteOffset,4).getUint32(0,true),txidAlgorithm:meta?'mvc-metatxid':'sha256d'};
 }
 
-root.CHISEL_UTXO_WIRE = Object.freeze({decodeTransaction});
+
+// Reconstruct legacy Bitcoin-family network bytes, without trusting display ASM.
+// All exports must match the original transaction identity before being returned.
+async function encodeTransaction(tx, coin) {
+  if (!['mvc','bsv','bsvTestnet'].includes(coin)) throw Error('Unsupported native transaction chain: '+coin);
+  if (!tx || !/^[0-9a-f]{64}$/i.test(tx.txid || '')) throw Error('Expected original TXID');
+  const chunks=[];
+  function exact(n) {
+    if (typeof n==='number' && !Number.isSafeInteger(n)) throw Error('Inexact integer');
+    if (!['string','number','bigint'].includes(typeof n) || !/^-?\d+$/.test(String(n))) throw Error('Invalid integer');
+    return BigInt(n);
+  }
+  function integer(n,width,signed=false) {
+    let x=exact(n),bits=BigInt(width*8),max=1n<<bits;
+    if(x<(signed?-(max/2n):0n)||x>=(signed?max/2n:max))throw Error('Integer outside wire range');
+    if(x<0n)x+=max;
+    const b=new Uint8Array(width);for(let i=0;i<width;i++){b[i]=Number(x&255n);x>>=8n;}return b;
+  }
+  function unhex(h) {
+    if(typeof h!=='string'||!/^(?:[0-9a-f]{2})*$/i.test(h))throw Error('Missing or invalid script bytes');
+    const bytes=new Uint8Array(h.length/2);for(let i=0;i<bytes.length;i++)bytes[i]=parseInt(h.slice(i*2,i*2+2),16);return bytes;
+  }
+  function compact(n) {
+    const x=exact(n);
+    if(x<0n)throw Error('Negative CompactSize');
+    if(x<253n)return integer(x,1);
+    const width=x<=65535n?2:x<=4294967295n?4:8;
+    return Uint8Array.of(width===2?253:width===4?254:255,...integer(x,width));
+  }
+  function script(h){const b=unhex(h);chunks.push(compact(b.length),b);}
+  function sats(o){
+    if(o.valueSat!==undefined&&o.valueSat!==null)return exact(o.valueSat);
+    const m=/^(\d+)(?:\.(\d{1,8}))?$/.exec(String(o.value));
+    if(!m)throw Error('Expected exact decimal coin value or valueSat');
+    return BigInt(m[1])*100000000n+BigInt((m[2]||'').padEnd(8,'0'));
+  }
+  if(!Array.isArray(tx.vin)||!tx.vin.length||!Array.isArray(tx.vout)||!tx.vout.length)throw Error('Missing transaction inputs or outputs');
+  chunks.push(integer(tx.version,4,true),compact(tx.vin.length));
+  for(const input of tx.vin){
+    const coinbase=typeof input.coinbase==='string' && input.coinbase.length>0 && !input.txid;
+    const prev=coinbase?new Uint8Array(32):unhex(input.txid);
+    if(prev.length!==32)throw Error('Invalid previous TXID');
+    chunks.push(prev.reverse(),integer(coinbase?4294967295:input.vout,4));
+    script(input.scriptSig?.hex ?? (coinbase?input.coinbase:undefined));
+    chunks.push(integer(input.sequence,4));
+  }
+  chunks.push(compact(tx.vout.length));
+  tx.vout.forEach((output,index)=>{
+    if(output.n!==undefined&&exact(output.n)!==BigInt(index))throw Error('Unexpected output order');
+    const n=sats(output);if(n<0n)throw Error('Negative output');
+    chunks.push(integer(n,8,true));script(output.scriptPubKey?.hex);
+  });
+  chunks.push(integer(tx.locktime,4));
+  const bytes=new Uint8Array(chunks.reduce((n,b)=>n+b.length,0));let at=0;
+  for(const b of chunks){bytes.set(b,at);at+=b.length;}
+  const decoded=await decodeTransaction(bytes,coin);
+  if(decoded.txid!==tx.txid.toLowerCase())throw Error('Reconstructed TXID differs from original');
+  if(tx.size!==undefined&&exact(tx.size)!==BigInt(bytes.length))throw Error('Reconstructed size differs');
+  // MVC MetaTXID does not commit to every byte in the same way as a legacy
+  // hash; require exact original wire bytes when the archive supplies them.
+  if(tx.hex!==undefined && (typeof tx.hex!=='string'||tx.hex.toLowerCase()!==decoded.hex))throw Error('Reconstructed bytes differ from original hex');
+  return bytes;
+}
+
+root.CHISEL_UTXO_WIRE = Object.freeze({decodeTransaction,encodeTransaction});
 if(typeof module!=='undefined' && module.exports)module.exports=root.CHISEL_UTXO_WIRE;
 })(globalThis);
