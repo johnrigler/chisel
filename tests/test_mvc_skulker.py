@@ -18,6 +18,11 @@ class Tests(unittest.TestCase):
         root=raw[:4]+raw[-4:]+b"\x01\0\0\0"*2
         root+=h(raw[5:41]+raw[149:153])+h(h(raw[42:149]))+h(raw[154:162]+h(raw[163:188]))
         self.assertEqual(mvc.decode(raw)["txid"],h(h(root))[::-1].hex())
+    def test_large_coinbase_selection(self):
+        tx={"vin":[{"coinbase":"abcd"}],"size":100}
+        self.assertEqual(mvc.reasons(tx,1000),[])
+        tx["size"]=1024*1024
+        self.assertEqual(mvc.reasons(tx,1000),["large-coinbase"])
     def test_singleton_merkle_recovery(self):
         txid=mvc.decode(RAW)["txid"]
         calls=[]
