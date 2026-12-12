@@ -6904,6 +6904,11 @@
       if (isJson && canonicalCoinForRow(row) === "mvc" && window.CHISEL_METAID) {
         const info = row.summary || {};
         const file = (info.files || []).find(f => f && f.protocol === "MetaID" && Number(f.output) === Number(payload.output));
+        const note = file && window.CHISEL_METAID.simpleNote(payload.value, file.name || file.path);
+        if (note) {
+          metaidView = window.CHISEL_METAID.renderNote(document,note,{version:file.version,recordHref:txid=>relatedRecordUrl("mvc",txid)});
+          if (metaidView) section.appendChild(metaidView);
+        }
         const model = file && window.CHISEL_METAID.simpleBuzz(payload.value, file.name);
         if (model) {
           const pinUrl = rowMetaIdUrl(row);
@@ -10812,6 +10817,19 @@ function getPortalFirstCharacter() {
     if (focusBsv) focusBsv.onclick = function () { focusPortalSources(["bsv"]); };
     const focusMvc = $("#portalFocusMvcButton");
     if (focusMvc) focusMvc.onclick = function () { focusPortalSources(["mvc"]); };
+    const mvcInventory = $("#portalMvcInventoryRefresh");
+    if (mvcInventory) mvcInventory.onclick = function () {
+      const api=window.CHISEL_METAID, target=$("#portalMvcInventoryResults"), status=$("#portalMvcInventoryStatus");
+      if (!api || !api.inventory || !target || !status) return;
+      const model=api.inventory(state.portalRows.filter(row=>canonicalCoinForRow(row)==="mvc").map(row=>({
+        coin:"mvc",txid:row.txid,summary:row.summary,draftRecord:row.draftRecord
+      })));
+      status.textContent=model.total.toLocaleString()+" loaded MVC transactions; "+model.recognized.toLocaleString()+" with MetaID file metadata; "+model.unclassified.toLocaleString()+" without recognized metadata. Counts are per path and can overlap. Refresh after loading more records.";
+      api.renderInventory(document,target,model,txid=>{
+        const row=state.portalRows.find(r=>canonicalCoinForRow(r)==="mvc"&&r.txid===txid&&!r.draftRecord);
+        return row&&portalRecordUrl(row)||relatedRecordUrl("mvc",txid);
+      });
+    };
     const showAll = $("#portalShowAllSourcesButton");
     if (showAll) showAll.onclick = function () { focusPortalSources(PORTAL_FILTER_IDS.slice()); };
 

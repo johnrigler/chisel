@@ -3,7 +3,7 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1">
-<title>Chisel Identity</title>
+<title data-chisel-release-title="Identity">Chisel Identity</title>
 <style>
 :root { color-scheme: dark; }
 * { box-sizing: border-box; }
@@ -86,10 +86,19 @@ code { overflow-wrap: anywhere; color: #c5f467; }
     <div id="recovery" class="hidden">
       <label for="phrase">BIP-39 recovery words (12, 15, 18, 21 or 24)</label>
       <textarea id="phrase" autocomplete="off" autocapitalize="none" spellcheck="false" placeholder="Enter recovery words in order"></textarea>
+      <label for="passphrase">Optional BIP39 passphrase</label>
+      <input id="passphrase" type="password" autocomplete="off" spellcheck="false">
       <div class="actions">
         <button id="recoverUse" type="button">USE THIS IDENTITY</button>
       </div>
     </div>
+    <details>
+      <summary>Import WIF or 32-byte private key</summary>
+      <p class="muted">Switching currency converts the same key. A WIF cannot recover the mnemonic or other derived keys.</p>
+      <input id="importWif" aria-label="WIF or private key" type="password" autocomplete="off" spellcheck="false">
+      <button id="importWifUse" type="button">LOAD KEY</button>
+    </details>
+    <p class="muted">Independent reference: <a href="https://iancoleman.io/bip39/" target="_blank" rel="noopener noreferrer">Ian Coleman BIP39</a> · <a href="https://github.com/iancoleman/bip39/releases/latest" target="_blank" rel="noopener noreferrer">offline tool</a>. Verify real secrets offline. These links never transfer keys.</p>
   </section>
 
   <section id="result" class="panel hidden">
@@ -97,20 +106,37 @@ code { overflow-wrap: anywhere; color: #c5f467; }
     <label for="addressNetwork">Address format</label>
     <select id="addressNetwork">
       <option value="litecoin">Litecoin (LTC)</option>
-      <option value="bitcoin">Bitcoin / Bitcoin SV / Bitcoin Cash (legacy)</option>
+      <option value="bitcoin">Bitcoin / BSV / BCH (legacy format)</option>
+      <option value="mvc">MVC / SPACE (Bitcoin-compatible path)</option>
       <option value="digibyte">DigiByte (DGB)</option>
       <option value="dogecoin">Dogecoin (DOGE)</option>
       <option value="ravencoin">Ravencoin (RVN)</option>
       <option value="polygon">Polygon / EVM</option>
     </select>
-    <p class="muted">This is a public address for the same identity. Switching formats does not change the recovery words, private key or derivation path. It does not switch the network used to send funds.</p>
+    <div id="derivationControls">
+      <label for="derivationMode">Mnemonic derivation</label>
+      <select id="derivationMode">
+        <option value="bip44">BIP44 (currency-specific)</option>
+        <option value="legacy">Existing Chisel identity (fixed Bitcoin path)</option>
+      </select>
+      <label for="addressIndex">Address index</label>
+      <input id="addressIndex" type="number" min="0" max="2147483647" step="1" value="0">
+    </div>
+    <p class="muted" id="keyModeHelp"></p>
+    <p class="muted">Derivation: <code id="derivedPath"></code></p>
     <code id="publicAddress" aria-live="polite"></code>
     <p id="addressError" class="warning hidden" role="alert"></p>
+    <details>
+      <summary>Private key export (keep secret)</summary>
+      <label for="convertedWif">WIF (hex key for Polygon)</label>
+      <input id="convertedWif" type="password" readonly autocomplete="off" spellcheck="false">
+      <label><input id="showConvertedWif" type="checkbox"> Show private key</label>
+    </details>
     <details>
       <summary>Technical details</summary>
       <p class="muted">Chisel also keeps a machine-readable identifier for applications such as Lantern.</p>
       <code id="identity"></code>
-      <p class="muted">Derivation: <code>chisel-identity-v1</code> · BIP-39 English · <code>m/44'/0'/0'/0/0</code> · compressed secp256k1 public key. UTXO addresses use legacy P2PKH; Polygon uses the EVM address of the same key. Other wallets may use different derivation paths.</p>
+      <p class="muted">UTXO addresses use legacy P2PKH; the identity identifier uses a compressed secp256k1 public key.</p>
     </details>
     <div id="signRequest" class="panel hidden">
       <h2>Signature request</h2>
@@ -123,6 +149,7 @@ code { overflow-wrap: anywhere; color: #c5f467; }
   </section>
 </main>
 
+<script src="js/chisel.version.js?rev=20261212-wallet-v29107"></script>
 <script src="vendor/ethers-6.6.0.umd.min.js"></script>
 <script src="js/chisel.js?rev=20261017-security1"></script>
 <script src="js/chisel.sign.js?rev=20261209-shared-keys-v2982"></script>
@@ -131,11 +158,12 @@ code { overflow-wrap: anywhere; color: #c5f467; }
 <script src="js/chisel.secp256k1.noble.js?20261017-security1"></script>
 <script src="js/chisel.sign.backend.js?20261017-security1"></script>
 <script src="js/chisel.identity.js?rev=20261209-signature-v2983"></script>
+<script src="js/chisel.wallet.js?rev=20261212-wallet-v29107"></script>
 <script>
 (() => {
   "use strict";
 
-  const PATH = "m/44'/0'/0'/0/0";
+  const wallet = CHISEL_WALLET;
   const generate = document.getElementById("generate");
   const recover = document.getElementById("recover");
   const generated = document.getElementById("generated");
@@ -162,6 +190,20 @@ code { overflow-wrap: anywhere; color: #c5f467; }
   const hasSignRequest = /^[0-9a-f]{64}$/.test(requestedDigest) && requestedType.length > 0;
   if (hasSignRequest || requestParams.get("return")) document.getElementById("identityEntryLinks").classList.add("hidden");
 
+  const derivationMode = document.getElementById("derivationMode");
+  const addressIndex = document.getElementById("addressIndex");
+  const passphrase = document.getElementById("passphrase");
+  const importWif = document.getElementById("importWif");
+  const convertedWif = document.getElementById("convertedWif");
+  const showConvertedWif = document.getElementById("showConvertedWif");
+  const derivationControls = document.getElementById("derivationControls");
+  const keyModeHelp = document.getElementById("keyModeHelp");
+  const derivedPath = document.getElementById("derivedPath");
+  derivationMode.value = (hasSignRequest || requestParams.get("return")) ? "legacy" : "bip44";
+  let currentSource = "";
+  let currentPassphrase = "";
+  let currentCompression = true;
+  let importedPrivateKey = "";
   let currentPhrase = "";
   let currentPrivateKey = "";
   let currentIdentity = "";
@@ -173,55 +215,72 @@ code { overflow-wrap: anywhere; color: #c5f467; }
     return String(value || "").trim().toLowerCase().replace(/\s+/g, " ");
   }
 
-  function addressFromPublicKey(compressed, network) {
-    if (network === "polygon") return ethers.computeAddress(compressed);
-    const prefixes = { litecoin: "30", bitcoin: "00", digibyte: "1e", dogecoin: "1e", ravencoin: "3c" };
-    if (!Object.prototype.hasOwnProperty.call(prefixes, network)) throw new Error("Unknown address format.");
-    const pubkeyHash = ethers.ripemd160(ethers.sha256(compressed));
-    const payload = "0x" + prefixes[network] + pubkeyHash.slice(2);
-    const checksum = ethers.sha256(ethers.sha256(payload)).slice(2, 10);
-    const bytes = ethers.getBytes(payload + checksum);
-    // ethers 6.6.0 encodes an integer, dropping leading zero bytes.
-    // Base58Check requires one leading 1 for each leading zero byte.
-    let zeros = 0;
-    while (zeros < bytes.length && bytes[zeros] === 0) zeros++;
-    return "1".repeat(zeros) + ethers.encodeBase58(bytes);
-  }
+  const addressFromPublicKey = wallet.addressFromPublicKey;
 
   function renderPublicAddress() {
-    if (!currentPublicKey) return;
-    // Never leave a previous network's address visible if conversion fails.
     publicAddressOut.textContent = "";
+    convertedWif.value = "";
     addressError.textContent = "";
     addressError.classList.add("hidden");
+    if (!currentPublicKey) return;
     try {
-      publicAddressOut.textContent = addressFromPublicKey(currentPublicKey, addressNetwork.value);
-    } catch (error) {
-      addressError.textContent = "Could not display the selected address format: " + (error.message || String(error));
+      publicAddressOut.textContent = addressFromPublicKey(currentPublicKey,addressNetwork.value);
+      if (currentPrivateKey) {
+        const d=wallet.fromPrivateKey(currentPrivateKey,currentCompression,addressNetwork.value);
+        convertedWif.value=d.wif || d.privateKey;
+      }
+    } catch(error) {
+      addressError.textContent="Could not display the selected address format: "+(error.message||String(error));
       addressError.classList.remove("hidden");
     }
   }
-
-  addressNetwork.addEventListener("input", renderPublicAddress);
-  addressNetwork.addEventListener("change", renderPublicAddress);
-
-  function derive(value) {
-    const clean = normalizePhrase(value);
-    const parts = clean.split(" ");
-    if (![12, 15, 18, 21, 24].includes(parts.length)) throw new Error("Expected 12, 15, 18, 21 or 24 BIP-39 words.");
-
-    const wallet = ethers.HDNodeWallet.fromPhrase(clean, "", PATH);
-    const compressed = ethers.SigningKey.computePublicKey(wallet.privateKey, true);
-    return {
-      phrase: clean,
-      privateKey: wallet.privateKey.replace(/^0x/, ""),
-      identity: "chisel:v1:" + compressed.replace(/^0x/, ""),
-      publicKey: compressed
-    };
+  function derive(value,network="bitcoin",options={}) {
+    return wallet.derive(value,network,options);
   }
+  function deriveSelected(value,secret=currentPassphrase) {
+    return derive(value,addressNetwork.value,{index:derivationMode.value==="legacy"?0:addressIndex.value,
+      legacy:derivationMode.value==="legacy",passphrase:secret});
+  }
+  function refreshSelection() {
+    if (!currentSource) {renderPublicAddress();return;}
+    try {
+      const d=currentSource==="mnemonic"?deriveSelected(currentPhrase):
+        wallet.fromPrivateKey(importedPrivateKey,currentCompression,addressNetwork.value);
+      showIdentity(d,false);
+    } catch(error) {
+      currentPrivateKey="";currentPublicKey="";currentIdentity="";
+      publicAddressOut.textContent="";convertedWif.value="";identityOut.textContent="";
+      derivedPath.textContent="";continueButton.disabled=true;
+      addressError.textContent=error.message||String(error);addressError.classList.remove("hidden");
+    }
+  }
+  addressNetwork.addEventListener("input",refreshSelection);
+  addressNetwork.addEventListener("change",refreshSelection);
+  derivationMode.addEventListener("change",refreshSelection);
+  addressIndex.addEventListener("input",refreshSelection);
+  showConvertedWif.addEventListener("change",()=>{
+    convertedWif.type=showConvertedWif.checked?"text":"password";
+  });
+  document.getElementById("importWifUse").addEventListener("click",()=>{
+    try {
+      const d=wallet.importKey(importWif.value,addressNetwork.value);
+      importedPrivateKey=d.privateKey;currentPhrase="";currentPassphrase="";
+      phrase.value="";passphrase.value="";importWif.value="";currentSource="wif";
+      showIdentity(d);
+    } catch(error) {alert("Could not import this key. Check its format and checksum.");}
+  });
 
-  function showIdentity(derived) {
-    currentPhrase = derived.phrase;
+  function showIdentity(derived,scroll=true) {
+    if(derived.phrase) currentPhrase=derived.phrase;
+    currentCompression=derived.compressed!==false;
+    if(currentSource==="wif") derivationControls.classList.add("hidden");
+    else derivationControls.classList.remove("hidden");
+    addressIndex.disabled=derivationMode.value==="legacy";
+    derivedPath.textContent=derived.path||"Imported single key (no derivation path)";
+    keyModeHelp.textContent=currentSource==="wif"?"Changing currencies preserves the same private key and compression.":
+      derivationMode.value==="legacy"?"Fixed-path recovery: changing currency changes only the representation.":
+      "BIP44 recovery: changing currency or index derives a new key from the words.";
+    continueButton.disabled=false;
     currentPrivateKey = derived.privateKey;
     currentIdentity = derived.identity;
     currentPublicKey = derived.publicKey;
@@ -239,7 +298,7 @@ code { overflow-wrap: anywhere; color: #c5f467; }
       continueButton.textContent = requestParams.get("return") ? "RETURN WITH THIS IDENTITY" : "OPEN CHISEL WITH THIS IDENTITY";
     }
     result.classList.remove("hidden");
-    result.scrollIntoView({ behavior: "smooth", block: "start" });
+    if(scroll) result.scrollIntoView({ behavior: "smooth", block: "start" });
   }
 
   function renderWords(value) {
@@ -337,7 +396,9 @@ code { overflow-wrap: anywhere; color: #c5f467; }
       return;
     }
     try {
-      showIdentity(derive(currentPhrase));
+      const d=deriveSelected(currentPhrase,"");
+      currentSource="mnemonic";currentPassphrase="";importedPrivateKey="";
+      showIdentity(d);
     } catch (error) {
       alert(error.message || String(error));
     }
@@ -345,7 +406,9 @@ code { overflow-wrap: anywhere; color: #c5f467; }
 
   recoverUse.addEventListener("click", () => {
     try {
-      showIdentity(derive(phrase.value));
+      const d=deriveSelected(phrase.value,passphrase.value);
+      currentPassphrase=passphrase.value;currentSource="mnemonic";importedPrivateKey="";
+      phrase.value="";passphrase.value="";showIdentity(d);
     } catch (error) {
       alert(error.message || String(error));
     }
@@ -357,7 +420,7 @@ code { overflow-wrap: anywhere; color: #c5f467; }
     if (hasSignRequest) {
       continueButton.disabled = true;
       try {
-        const proof = CHISEL.signDigest({
+        const proof = await CHISEL.signDigest({
           privateKeyHex: currentPrivateKey,
           digest: requestedDigest
         });
@@ -398,9 +461,9 @@ code { overflow-wrap: anywhere; color: #c5f467; }
     try {
       sessionStorage.setItem("chisel.pendingQrScan", JSON.stringify({
         privateKeyHex: currentPrivateKey,
-        compressed: true,
+        compressed: currentCompression,
         currency: currency,
-        source: "chisel-identity-v1"
+        source: currentSource==="wif"?"imported-wif":derivationMode.value==="legacy"?"chisel-identity-v1":"bip44"
       }));
     } catch (error) {
       alert("Could not transfer the identity in this browser session.");

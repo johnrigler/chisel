@@ -1,6 +1,6 @@
 # MetaApp / Open Agent Internet interoperability
 
-**Status: DEFERRED. Design and research only. Do not implement, publish or submit upstream pull requests until John explicitly resumes this work.** Recorded 2026-12-10.
+**Status: read-only Chisel discovery resumed 2026-12-12.** Native app inspection and upstream pull requests remain gated on verified source records and tests. No app execution or upstream contribution is authorized by the first inventory step.
 
 ## Goal
 

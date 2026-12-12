@@ -1,0 +1,47 @@
+{
+  "warning": "PUBLIC COMPROMISED TEST KEYS. NEVER FUND.",
+  "source": "Ian Coleman BIP39, user-supplied disposable exports",
+  "mnemonic": "robot spatial stumble army family half theme pulse easily warfare member improve",
+  "records": [
+    {
+      "network": "bitcoin",
+      "index": 0,
+      "path": "m/44'/0'/0'/0/0",
+      "address": "1GrSMufAwVeeZjk4131Lja1UfFK9QQDN1M",
+      "publicKey": "03f509d207f9cff17e52cd05e3e7f4354c9681d9f9237b470fae048d2acc6c9285",
+      "wif": "L3F4JscdTKaE4gGDDRgon4mBk4ajYMvAq2RiHoezDSR6KQ7MhYtS"
+    },
+    {
+      "network": "litecoin",
+      "index": 0,
+      "path": "m/44'/2'/0'/0/0",
+      "address": "LVHCXpGKYgtonXDYQDwkX77hhd2xXVfb4x",
+      "publicKey": "027db602c962a9c718443d8759e799695a62dc0e9c57c1fab5f62ad6fd8c288c9c",
+      "wif": "T3C17RHoB2LCo2jhTXYM8z83UafW1QHJFTi4Wojtoq7v2W46HZmQ"
+    },
+    {
+      "network": "litecoin",
+      "index": 1,
+      "path": "m/44'/2'/0'/0/1",
+      "address": "LNDDAu4Kh5dfZFPBD8NPbnhqoh1FEexsyW",
+      "publicKey": "0269c3c8820108b634fd76dd998b34fa8816045f9b6570b1bbf11394446224fe25",
+      "wif": "T4Em2F4Ro6T47jbEMWRfndw13NTkn9htJRnX1t3h3CzFuAvtoVh4"
+    },
+    {
+      "network": "digibyte",
+      "index": 0,
+      "path": "m/44'/20'/0'/0/0",
+      "address": "DJ2Sk6pQFWoW7AYrmg8s9dKxNkemnBuCqp",
+      "publicKey": "0265f1aec84ab512c0f6ecebbadff49ba38f432ab4a87c12e2dc0d0b092eb5b478",
+      "wif": "KxK8jXaSoL5oicDwvoMzVWVEqFw1atHbttoGHqfT3PK932f4ApFj"
+    },
+    {
+      "network": "digibyte",
+      "index": 1,
+      "path": "m/44'/20'/0'/0/1",
+      "address": "DK9BJzRxGDpBeGFfpWfEbgqx5BKhuhy4yQ",
+      "publicKey": "0392afbb467fb2295cac1f95e482b54e4ec045bab547be56c402140910662cd982",
+      "wif": "KynwJya5AXtMdx9N9hjuJsPqkDvzBqVFccNboNUcCEpWRNT2qHcq"
+    }
+  ]
+}

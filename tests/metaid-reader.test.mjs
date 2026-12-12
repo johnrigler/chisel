@@ -43,3 +43,59 @@ test('Buzz image references are derived from the public envelope without a fetch
  const refs=api.imageReferences(summary);
  assert.equal(refs.length,1);assert.equal(refs[0].pin,pin);
 });
+
+test('MVC discovery keeps the complete PIN and selects the explicit explorer route',()=>{
+ const app='https://openagentinternet.org/browser/metaapp/'+pin;
+ assert.equal(api.reference('metaapp://'+pin).href,app);
+ assert.equal(api.reference('metaapp://'+pin+'.jpg'),null);
+ for(const input of [pin,'pin://'+pin,'https://man.metaid.io/pin/'+pin,
+   'https://openagentinternet.org/browser/pin/'+pin,app,'metaapp://'+pin,
+   'https://openagentinternet.org/browser/map/simplebuzz/pin/'+pin]){
+   const r=api.lookupReference(input);
+   assert.equal(r.pin,pin);assert.equal(r.txid,pin.slice(0,64));
+   assert.equal(r.chiselHref,'?mode=portal&coin=mvc&txid='+pin.slice(0,64));
+ }
+ assert.equal(api.lookupReference(app).agentHref,app);
+ assert.equal(api.lookupReference('metaapp://'+pin).agentHref,app);
+ assert.equal(api.lookupReference('https://openagentinternet.org/browser/map/simplebuzz/pin/'+pin).agentHref,'https://openagentinternet.org/browser/map/simplebuzz/pin/'+pin);
+ assert.equal(api.lookupReference('https://evil.example/browser/pin/'+pin),null);
+ assert.equal(api.lookupReference('https://openagentinternet.org@evil.example/browser/pin/'+pin),null);
+ assert.equal(api.lookupReference('javascript:alert(1)'),null);
+ const doc={createTextNode:text=>({text}),createElement:tag=>({tag,style:{},children:[],appendChild(x){this.children.push(x)},addEventListener(){}})};
+ const box=doc.createElement('div');api.appendText(doc,box,'Open metaapp://'+pin);
+ assert.equal(box.children[1].href,app);
+});
+
+test('protocol inventory counts unique MVC transactions, not file or duplicate row counts',()=>{
+ const a='a'.repeat(64), b='b'.repeat(64), c='c'.repeat(64);
+ const row=(txid,files)=>({coin:'mvc',txid,summary:{files}});
+ const file=name=>({protocol:'MetaID',name});
+ const r=api.inventory([row(a,[file('/protocols/simplegroupchat'),file('/protocols/simplegroupchat'),file('owner:/info/chatskills')]),row(a,[file('/protocols/simplegroupchat')]),row(b,[file('/protocols/metaapp')]),row(c,[]),{...row(b,[file('/info/name')]),coin:'bsv'},{...row(c,[file('/info/name')]),draftRecord:true}]);
+ assert.equal(r.total,3);assert.equal(r.recognized,2);assert.equal(r.unclassified,1);
+ assert.equal(r.paths.find(p=>p.path==='/protocols/simplegroupchat').count,1);
+ assert.equal(r.paths.find(p=>p.path==='/info/chatskills').samples[0],a);
+ assert.equal(api.protocolPath('owner:/protocols/skill/version'),'/protocols/skill/version');
+ assert.equal(api.protocolPath('/other'), '');
+ assert.equal(api.identityReference('metaid://idq1mv82s602gs65yj3uzcqn6ksjplvsg4aj6834y3').id,'idq1mv82s602gs65yj3uzcqn6ksjplvsg4aj6834y3');
+ assert.equal(api.identityReference(pin),null);
+ assert.equal(api.simpleBuzz({content:'deadbeef',encryption:'aes'},'/protocols/simplebuzz'),null);
+});
+
+test('SimpleNote presents the exact Markdown body and distinct source PINs safely',()=>{
+ const value={title:'Evidence',subtitle:'Test',contentType:'text/markdown',encryption:'0',tags:['验收'],content:'## Test\n\n- [AI_Sunny](pin://'+pin+')\n'+ '<script>alert(1)</script>\n pin://'+pin};
+ const model=api.simpleNote(value,'/protocols/simplenote');
+ assert.equal(model.content,value.content);assert.equal(model.sources.length,1);
+ assert.equal(model.sources[0].label,'AI_Sunny');assert.equal(model.sources[0].pin,pin);
+ const summary={files:[{protocol:'MetaID',name:'/protocols/simplenote'}],opReturnText:JSON.stringify(value)};
+ assert.equal(api.presentation(summary).title,'Evidence');assert.equal(api.presentation(summary).text,value.content);
+ assert.equal(api.simpleNote({...value,encryption:'aes'},'/protocols/simplenote'),null);
+ assert.equal(api.simpleNote({...value,contentType:'text/html'},'/protocols/simplenote'),null);
+ const doc={createTextNode:text=>({text}),createElement:tag=>({tag,style:{},children:[],appendChild(x){this.children.push(x)},addEventListener(){}})};
+ const view=api.renderNote(doc,model,{recordHref:id=>'?txid='+id});
+ const pre=view.children.find(x=>x.tag==='pre');
+ assert.ok(pre.children.some(x=>x.text?.includes('<script>alert(1)</script>')));
+ assert.equal(pre.children.some(x=>x.tag==='script'),false);
+ const list=view.children.find(x=>x.tag==='ul');
+ assert.equal(list.children[0].children[0].textContent,'AI_Sunny');
+ assert.equal(list.children[0].children[2].href,'?txid='+pin.slice(0,64));
+});
