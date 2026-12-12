@@ -15,7 +15,9 @@ const document = { getElementById(id) {
 }};
 const instrumented = script.replace(/\}\)\(\);\s*$/, 'globalThis.identityTest = { derive, addressFromPublicKey, setKey: key => { currentPublicKey = key; renderPublicAddress(); } }; })();');
 const context = { document, ethers, URLSearchParams, location: {search: ''} };
-vm.runInNewContext(instrumented, context);
+vm.createContext(context);
+for (const path of ['js/chisel.sign.js','js/chisel.wallet.js']) vm.runInContext(await readFile(new URL('../'+path,import.meta.url),'utf8'),context);
+vm.runInContext(instrumented,context);
 const { derive, addressFromPublicKey, setKey } = context.identityTest;
 const phrase = 'abandon abandon abandon abandon abandon abandon abandon abandon abandon abandon abandon about';
 
