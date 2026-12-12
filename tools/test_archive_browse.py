@@ -4,6 +4,12 @@ import shutil
 import unittest
 from pathlib import Path
 from archive_browse import build, github_tree_sizes
+import json
+import re
+
+
+def directory_payload(path):
+    return json.loads(re.search(r\'<script type="application/json" id="directory-data">(.*?)</script>\', path.read_text(), re.S).group(1))
 
 class ArchiveBrowseTests(unittest.TestCase):
     def test_static_tree_and_record_links(self):
@@ -16,18 +22,18 @@ class ArchiveBrowseTests(unittest.TestCase):
                      "data/assets/mvc/<picture>.png"]
             build(paths, out, "johnrigler/chisel_2026", "b" * 40)
             root = (out / "index.html").read_text()
-            self.assertIn("data/transactions/mvc/index.html", root)
+            self.assertIn("mvc", directory_payload(out / "index.html")["info"]["currencies"])
             block = (out / "data/transactions/mvc/0/123/index.html").read_text()
-            self.assertIn("View in Chisel", block)
-            self.assertIn("raw.githubusercontent.com", block)
-            self.assertIn("../index.html", block)
+            self.assertIn("View in Chisel", (out / "directory.js").read_text())
+            self.assertIn("raw.githubusercontent.com", (out / "directory.js").read_text())
+            self.assertIn("directory.js", block)
             self.assertNotIn("Chisel application", block)
             self.assertIn("archive.css", block)
             self.assertNotIn("<style>", block)
             self.assertTrue((out / "archive.css").exists())
             self.assertIn("Open block directory", (out / "data/transactions/mvc/2026-W50/123/index.html").read_text())
             self.assertFalse((out / "data/index.html").read_text().find(">index.html</a>") >= 0)
-            self.assertIn("&lt;picture&gt;", (out / "data/assets/mvc/index.html").read_text())
+            self.assertEqual(directory_payload(out / "data/assets/mvc/index.html")["files"][0][0], "<picture>.png")
             self.assertFalse((out / "js").exists())
             self.assertFalse((out / "data/transactions/mvc/2026-W50/123" / (txid + ".json")).exists())
 
@@ -54,10 +60,9 @@ class ArchiveBrowseTests(unittest.TestCase):
             build([old, canonical, next_block], out, "johnrigler/chisel_2026", "b" * 40,
                   {old: 11, canonical: 22, next_block: 33})
             mvc = out / "data/transactions/mvc"
-            self.assertIn("202/index.html", (mvc / "index.html").read_text())
-            self.assertIn("203/index.html", (mvc / "index.html").read_text())
+            self.assertEqual([r[0] for r in directory_payload(mvc / "index.html")["dirs"]], ["202", "203"])
             html = (mvc / "202/202999/index.html").read_text()
-            self.assertIn(canonical, html)
+            self.assertEqual(directory_payload(mvc / "202/202999/index.html")["files"], [[txid + ".json", 22, None]])
             self.assertNotIn(old, html)
             self.assertIn('data-bytes="22"', html)
             self.assertTrue((mvc / "203/203000/index.html").exists())
@@ -79,10 +84,10 @@ class ArchiveBrowseTests(unittest.TestCase):
             html = (folder / "index.html").read_text()
             self.assertIn('data-bytes="100"', html)
             self.assertIn('data-pages="2"', html)
-            self.assertIn("Size ↓", html)
-            self.assertIn("Directory summary", html)
-            self.assertIn("block.json", html.split("<aside")[1])
-            self.assertNotIn("block.json", html.split("<aside")[0])
+            self.assertIn("Size ↓", (out / "directory.js").read_text())
+            self.assertIn("Directory summary", (out / "directory.js").read_text())
+            self.assertEqual(directory_payload(folder / "index.html")["inventory"], inventory)
+            self.assertNotIn("block.json", [r[0] for r in directory_payload(folder / "index.html")["files"]])
             self.assertFalse((folder / "size-largest.html").exists())
             root = json.loads((out / "summary.json").read_text())
             self.assertEqual(root["preservedRecords"],205)
@@ -91,7 +96,7 @@ class ArchiveBrowseTests(unittest.TestCase):
             self.assertEqual(root["currencies"]["mvc"]["preservedRecords"],205)
             self.assertEqual(json.loads((folder.parent / "summary.json").read_text())["preservedRecords"],205)
             self.assertIn("Download original", (out / "json.html").read_text())
-            self.assertTrue((out / "directory-sort.js").exists())
+            self.assertTrue((out / "directory.js").exists())
 
     @unittest.skipUnless(shutil.which("node"), "Node unavailable")
     def test_json_format_preserves_tokens(self):
@@ -127,8 +132,8 @@ assert.deepEqual(JSON.parse(formatted), JSON.parse(raw));
             build([f"data/transactions/bsv/{n}/record.json" for n in range(205)],
                   out, "johnrigler/chisel_2019", "a" * 40)
             folder = out / "data/transactions/bsv"
-            self.assertIn("page-2.html", (folder / "index.html").read_text())
-            self.assertIn("204/index.html", (folder / "page-2.html").read_text())
+            self.assertEqual(len(directory_payload(folder / "index.html")["dirs"]), 205)
+            self.assertIn("index.html?page=2", (folder / "page-2.html").read_text())
 
 if __name__ == "__main__":
     unittest.main()

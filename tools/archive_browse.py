@@ -160,51 +160,120 @@ download.addEventListener('click', () => {
 load();
 """
 
-SORT_JS = """'use strict';
-const list = document.getElementById('entries');
-const controls = document.getElementById('sortControls');
-if (list && controls) {
-  const status = document.getElementById('sortStatus');
-  let all = null, ordered = [], page = 0, active = false;
-  const next = document.getElementById('sortNext'), prev = document.getElementById('sortPrev');
+DIRECTORY_JS = r"""'use strict';
+(() => {
+  const data = JSON.parse(document.getElementById('directory-data').textContent);
+  const info = data.info, parts = info.path ? info.path.split('/') : [];
+  const root = new URL('./', document.currentScript.src);
+  const enc = p => p.split('/').map(encodeURIComponent).join('/');
+  const site = p => new URL(enc(p), root).href;
+  const rawBase = 'https://raw.githubusercontent.com/' + info.repository + '/' + info.sourceRevision + '/';
+  const raw = p => data.portable ? site(p) : rawBase + enc(p);
+  const core = 'https://johnrigler.github.io/chisel/';
+  const fmt = n => typeof n === 'number' ? n.toLocaleString('en-US') : n;
+  const add = (parent, tag, value, cls) => {
+    const el = document.createElement(tag);
+    if (value !== undefined) el.textContent = value;
+    if (cls) el.className = cls;
+    parent.append(el); return el;
+  };
+  const link = (parent, href, label, cls) => {
+    const a = add(parent, 'a', label, cls); a.href = href; return a;
+  };
+  const sep = parent => parent.append(' · ');
+  const viewer = (p, summary=false) => site('json.html') + '?' + new URLSearchParams({
+    path:p, ...(summary ? {summary:'1'} : {parent:info.path})
+  });
+  const home = document.getElementById('directory');
+  let nav = add(home,'nav');
+  link(nav,site('index.html'),info.repository.split('/')[1]);
+  parts.forEach((part,i) => {
+    nav.append(' / ');
+    if (i === parts.length-1) nav.append(part);
+    else link(nav,site(parts.slice(0,i+1).join('/')+'/index.html'),part);
+  });
+  nav = add(home,'nav');
+  link(nav,core,'Open Chisel'); sep(nav);
+  // A displayed partition may combine several legacy physical directories.
+  link(nav,'https://github.com/'+info.repository+'/tree/'+info.sourceRevision+
+    (data.sourceFolder ? '/'+enc(data.sourceFolder) : ''),'GitHub source');
+  if (parts.length) {
+    const parent = parts.slice(0,-1).join('/');
+    link(add(home,'p'),site((parent ? parent+'/' : '')+'index.html'),'../ Parent');
+  }
+  add(home,'h1',info.repository.split('/')[1]+(info.path?'/'+info.path:'')+'/');
+  if (!parts.length) {
+    add(home,'p','Static archive of committed ledger data. Select a directory to drill down.');
+    const chains = add(home,'nav');
+    for (const coin of Object.keys(info.currencies || {})) link(chains,site('data/transactions/'+coin+'/index.html'),coin);
+  }
+  const layout = add(home,'div',undefined,'directory-layout');
+  const section = add(layout,'section');
+  add(section,'p',fmt(info.directories)+' directories · '+fmt(info.directFiles)+' files');
+  const controls = add(section,'nav');
+  const name = add(controls,'button','Name'), largest = add(controls,'button','Size ↓'), smallest = add(controls,'button','Size ↑');
+  const pager = add(section,'nav');
+  const prev = add(pager,'button','Previous'), label = add(pager,'span'), next = add(pager,'button','Next');
+  const header = add(section,'div',undefined,'entry');
+  add(header,'strong','Name'); add(header,'strong','Bytes','size');
+  const list = add(section,'ul'); list.id='entries';
+  const entries = [...data.dirs.map(row=>({row,dir:true})), ...data.files.map(row=>({row,dir:false}))];
+  let order = entries, page = Math.max(0,Math.floor(Number(new URLSearchParams(location.search).get('page'))||1)-1);
+  const size = 200;
   function draw() {
-    list.replaceChildren(...ordered.slice(page*200,(page+1)*200));
-    prev.disabled = page === 0;
-    next.disabled = (page+1)*200 >= ordered.length;
-    status.textContent = 'Sorted page ' + (page+1) + ' of ' + Math.max(1,Math.ceil(ordered.length/200));
-  }
-  async function sort(desc) {
-    if (active) return;
-    active = true;
-    try {
-      if (!all) {
-        status.textContent = 'Loading directory entries…';
-        const nodes = [], count = Number(list.dataset.pages);
-        for (let i=0; i<count; i++) {
-          const name = i===0 ? 'index.html' : 'page-'+(i+1)+'.html';
-          const response = await fetch(name);
-          if (!response.ok) throw Error('HTTP '+response.status);
-          const doc = new DOMParser().parseFromString(await response.text(),'text/html');
-          nodes.push(...Array.from(doc.querySelectorAll('#entries > li'), n=>document.importNode(n,true)));
-        }
-        all = nodes;
+    page = Math.min(page,Math.max(0,Math.ceil(order.length/size)-1));
+    list.replaceChildren();
+    for (const {row,dir} of order.slice(page*size,(page+1)*size)) {
+      const [filename,bytes,extra] = row;
+      const li = add(list,'li',undefined,'entry');
+      const cell = add(li,'span');
+      const path = (info.path?info.path+'/':'')+filename;
+      if (dir) {
+        link(cell,site(path+'/index.html'),filename+'/');
+        if (extra) add(cell,'small',' · '+fmt(extra)+' records');
+      } else {
+        const source = extra || path;
+        const isJSON = filename.toLowerCase().endsWith('.json');
+        const tx = parts[0]==='data' && parts[1]==='transactions' && /^(?:0x)?[a-f0-9]{64}\.json$/i.test(filename);
+        const wire = parts[0]==='data' && parts[1]==='transactions' && parts[2]==='mvc' && /^[a-f0-9]{64}\.tx$/.test(filename);
+        link(cell,isJSON ? viewer(source) : wire ? site('mvc.html')+'?'+new URLSearchParams({path:source,parent:info.path}) : raw(source),filename,tx||wire?'record':undefined);
+        if (isJSON || wire) {sep(cell);link(cell,raw(source),isJSON?'Raw JSON':'Raw binary');}
+        if (tx) {sep(cell);link(cell,core+'?'+new URLSearchParams({mode:'portal',coin:parts[2],txid:filename.slice(0,-5),data:rawBase+enc(source)}),'View in Chisel');}
       }
-      ordered = [...all].sort((a,b) => {
-        const x = a.dataset.bytes, y = b.dataset.bytes;
-        if (x === '' || y === '') return x === y ? 0 : x === '' ? 1 : -1;
-        return desc ? Number(y)-Number(x) : Number(x)-Number(y);
-      });
-      document.querySelectorAll('.namePager').forEach(el=>el.hidden=true);
-      document.getElementById('sortedPager').hidden=false;
-      page=0; draw();
-    } catch(e) { status.textContent='Sort unavailable: '+e.message; }
-    finally {active=false;}
+      add(li,'span',bytes===null?'—':fmt(bytes),'size');
+    }
+    label.textContent='Page '+(page+1)+' of '+Math.max(1,Math.ceil(order.length/size));
+    prev.disabled=page===0;next.disabled=(page+1)*size>=order.length;
+    pager.hidden=order.length<=size;controls.hidden=entries.length<2;
   }
-  document.getElementById('largest').onclick=()=>sort(true);
-  document.getElementById('smallest').onclick=()=>sort(false);
-  prev.onclick=()=>{if(page>0){page--;draw();}};
-  next.onclick=()=>{if((page+1)*200<ordered.length){page++;draw();}};
-}
+  function sort(desc) {
+    order=[...entries].sort((a,b)=>{
+      const x=a.row[1],y=b.row[1];
+      if(x===null||y===null)return x===y?0:x===null?1:-1;
+      return desc?y-x:x-y;
+    });page=0;draw();
+  }
+  name.onclick=()=>{order=entries;page=0;draw();};
+  largest.onclick=()=>sort(true);smallest.onclick=()=>sort(false);
+  prev.onclick=()=>{page--;draw();};next.onclick=()=>{page++;draw();};
+  const aside = add(layout,'aside',undefined,'summary');
+  add(aside,'h2','Directory summary');
+  const dl=add(aside,'dl');
+  for(const [key,title] of [['coin','Blockchain'],['week','ISO week'],['blockRange','Block range'],['height','Block height'],['directories','Directories (direct)'],['files','Files (recursive)'],['preservedRecords','Preserved transaction files'],['blockInventories','Block inventories'],['archiveBytes','Archive bytes'],['unknownSizes','Files without size']]) {
+    if(info[key]===undefined || (key==='unknownSizes'&&!info[key])) continue;
+    add(dl,'dt',title);add(dl,'dd',fmt(info[key]));
+  }
+  add(add(aside,'p'),'small','Counts describe preserved files, not complete ledger coverage. Bytes exclude metadata files.');
+  const summaryPath=(info.path?info.path+'/':'')+'summary.json';
+  let p=add(aside,'p');add(p,'strong','summary.json');p.append(document.createElement('br'));
+  link(p,viewer(summaryPath,true),'Pretty print');sep(p);link(p,site(summaryPath),'Raw');sep(p);link(p,site(summaryPath),'Download').download='summary.json';
+  if(data.inventory) {
+    p=add(aside,'p');add(p,'strong','block.json');p.append(document.createElement('br'));
+    link(p,viewer(data.inventory),'Pretty print');sep(p);link(p,raw(data.inventory),'Raw');sep(p);link(p,viewer(data.inventory),'Download via viewer');
+  }
+  add(add(home,'footer'),'small','Snapshot '+info.sourceRevision.slice(0,12));
+  draw();
+})();
 """
 
 def transaction_name(name):
@@ -239,32 +308,6 @@ def summary_for(folder, children, files, sizes, rollups, repo, revision):
     elif "block.json" in names and folder.name.isdecimal():
         info["height"] = int(folder.name)
     return info
-
-def render_summary(info, folder, root, raw, portable, inventory_source):
-    fields = [("Directories (direct)", "directories"), ("Files (recursive)", "files"),
-              ("Preserved transaction files", "preservedRecords"),
-              ("Block inventories", "blockInventories"), ("Archive bytes", "archiveBytes")]
-    if info["unknownSizes"]:
-        fields.append(("Files without size", "unknownSizes"))
-    for key,label in (("coin","Blockchain"),("week","ISO week"),("blockRange","Block range"),("height","Block height")):
-        if key in info:
-            fields.insert(0,(label,key))
-    body = '<aside class="summary"><h2>Directory summary</h2><dl>'
-    for label,key in fields:
-        value = info[key]
-        body += "<dt>" + escape(label) + "</dt><dd>" + escape(f"{value:,}" if isinstance(value,int) else value) + "</dd>"
-    body += "</dl><p><small>Counts describe preserved files, not complete ledger coverage. Bytes exclude metadata files.</small></p>"
-    summary = folder / "summary.json"
-    viewer = local(folder, root / "json.html") + "?"
-    body += "<p><strong>summary.json</strong><br>" + anchor(viewer + urlencode({"path":str(summary),"summary":"1"}), "Pretty print")
-    body += ' · ' + anchor("summary.json", "Raw") + ' · <a href="summary.json" download>Download</a></p>'
-    if inventory_source:
-        path = inventory_source
-        url = local(folder,path) if portable else raw + quote(str(path),safe="/")
-        link = viewer + urlencode({"path":str(path), "parent":str(folder)})
-        body += "<p><strong>block.json</strong><br>" + anchor(link, "Pretty print")
-        body += " · " + anchor(url,"Raw") + " · " + anchor(link, "Download via viewer") + "</p>"
-    return body + "</aside>"
 
 def mvc_display_path(path):
     """Present MVC blocks in height//1000 partitions, regardless of custody layout."""
@@ -325,6 +368,7 @@ def build(paths, output, repo, revision, sizes=None, portable=False):
     sizes = {str(p): sizes[str(source)] for p, source in source_paths.items() if str(source) in sizes}
     raw = "https://raw.githubusercontent.com/" + repo + "/" + revision + "/"
     dirs = {root} | set(children) | set(files)
+    virtual_dirs = {parent for p, source in source_paths.items() if p != source for parent in p.parents}
     rollups = {}
     for folder in sorted(dirs, key=lambda p: (-len(p.parts),str(p))):
         rollups[folder] = summary_for(folder, children, files, sizes, rollups, repo, revision)
@@ -346,81 +390,40 @@ def build(paths, output, repo, revision, sizes=None, portable=False):
         path.write_text(content, encoding="utf-8")
     for folder in sorted(dirs, key=str):
         info = rollups[folder]
-        write(output / folder / "summary.json", json.dumps(info, indent=2) + "\n")
+        # Retain machine-readable summaries for existing Chisel consumers.
+        write(output / folder / "summary.json", json.dumps(info, separators=(",", ":")) + "\n")
         title = repo.split("/")[1] + ("/" + str(folder) if folder != root else "")
-        crumbs = [anchor(local(folder, root / "index.html"), repo.split("/")[1])]
-        for parent in reversed(list(folder.parents)):
-            if parent != root:
-                crumbs.append(anchor(local(folder, parent / "index.html"), parent.name))
-        if folder != root:
-            crumbs.append(escape(folder.name))
-        nav = "<nav>" + " / ".join(crumbs) + "</nav>"
-        nav += "<nav>" + anchor(CORE, "Open Chisel") + " " + anchor(
-            "https://github.com/" + repo + "/tree/" + revision +
-            ("/" + quote(str(folder), safe="/") if folder != root else ""), "GitHub source") + "</nav>"
-        if folder != root:
-            nav += "<p>" + anchor(local(folder, folder.parent / "index.html"), "../ Parent") + "</p>"
-        directories, records = [], []
+        directories = []
         for child in sorted_names(children[folder]):
             sub = rollups[folder / child]
-            label = anchor(quote(child, safe="") + "/index.html", child + "/")
-            if sub["preservedRecords"]:
-                label += f' <small>· {sub["preservedRecords"]:,} records</small>'
-            directories.append((label, sub["archiveBytes"] if not sub["unknownSizes"] else None))
+            directories.append([child, sub["archiveBytes"] if not sub["unknownSizes"] else None,
+                                sub["preservedRecords"]])
+        records = []
         for name in sorted_names(files[folder]):
             if name in ("summary.json", "block.json"):
                 continue
             p = folder / name
             source = source_paths[p]
-            url = local(folder,source) if portable else raw + quote(str(source), safe="/")
-            is_json = p.suffix.lower() == ".json"
-            viewer = local(folder, root / "json.html") + "?" + urlencode({"path": str(source), "parent": str(folder)})
-            row = anchor(viewer if is_json else url, name, "record" if re.fullmatch(r"(?:0x)?[a-fA-F0-9]{64}\.json", name) else "")
-            if is_json:
-                row += " · " + anchor(url, "Raw JSON")
-            if (len(p.parts) >= 4 and p.parts[:2] == ("data", "transactions")
-                and re.fullmatch(r"(?:0x)?[a-fA-F0-9]{64}\.json", name)):
-                query = urlencode({"mode": "portal", "coin": p.parts[2], "txid": p.stem, "data": raw + quote(str(source), safe="/")})
-                row += " · " + anchor(CORE + "?" + query, "View in Chisel")
-            records.append((row, sizes.get(str(p))))
-        rows = directories + records
-        pages = max(1, (len(rows) + PAGE_SIZE - 1) // PAGE_SIZE)
-        def filename(i):
-            return "index.html" if i == 0 else f"page-{i+1}.html"
-        for i in range(pages):
-            body = nav + "<h1>" + escape(title) + "/</h1>"
-            if folder == root:
-                body += "<p>Static archive of committed ledger data. Select a directory to drill down.</p>"
-                chains = children[PurePosixPath("data/transactions")]
-                if chains:
-                    body += "<nav>" + " ".join(anchor("data/transactions/" + quote(c, safe="") +
-                        "/index.html", c) for c in sorted_names(chains)) + "</nav>"
-            body += '<div class="directory-layout"><section>'
-            body += f"<p>{info['directories']:,} directories · {info['directFiles']:,} files</p>"
-            if pages > 1:
-                pager = []
-                if i:
-                    pager.append(anchor(filename(i-1), "Previous"))
-                pager.append(f"Page {i+1} of {pages}")
-                if i+1 < pages:
-                    pager.append(anchor(filename(i+1), "Next"))
-                body += '<nav class="namePager">' + " · ".join(pager) + "</nav>"
-            if len(rows) > 1:
-                body += '<nav id="sortControls"><a href="index.html">Name</a> <button id="largest">Size ↓</button> <button id="smallest">Size ↑</button></nav><p id="sortStatus" role="status"></p>'
-            body += '<div id="sortedPager" hidden><button id="sortPrev">Previous</button> <button id="sortNext">Next</button></div>'
-            body += '<div class="entry"><strong>Name</strong><strong class="size">Bytes</strong></div><ul id="entries" data-pages="' + str(pages) + '"> '
-            for row, size in rows[i*PAGE_SIZE:(i+1)*PAGE_SIZE]:
-                display = f"{size:,}" if size is not None else "—"
-                body += '<li class="entry" data-bytes="' + (str(size) if size is not None else "") + '"><span>' + row + '</span><span class="size">' + display + '</span></li>'
-            body += "</ul>"
-            if pages > 1:
-                body += '<nav class="namePager">' + " · ".join(pager) + "</nav>"
-            body += "</section>" + render_summary(info, folder, root, raw, portable, source_paths.get(folder / "block.json")) + "</div>"
-            body += "<footer><small>Snapshot " + escape(revision[:12]) + "</small></footer>"
-            extra = LEGACY if folder == root and i == 0 else ""
-            if len(rows) > 1:
-                extra += '<script defer src="' + local(folder,root / "directory-sort.js") + '"></script>'
-            write(output / folder / filename(i), render(title, body, extra, local(folder, root / "archive.css")))
+            records.append([name, sizes.get(str(p)), str(source) if source != p else None])
+        inventory = source_paths.get(folder / "block.json")
+        physical = {source_paths[folder / name].parent for name in files[folder]}
+        source_folder = next(iter(physical)) if len(physical) == 1 else (folder if not physical and folder not in virtual_dirs else None)
+        payload = {"info": info, "dirs": directories, "files": records, "portable": portable,
+                   "inventory": str(inventory) if inventory else None,
+                   "sourceFolder": str(source_folder) if source_folder is not None and source_folder != root else ""}
+        body = '<main id="directory"><noscript>Enable JavaScript to browse this archive.</noscript></main>'
+        # JSON script data must not contain literal HTML tag delimiters.
+        encoded = json.dumps(payload, ensure_ascii=True, separators=(",", ":")).replace("<", "\\u003c")
+        extra = LEGACY if folder == root else ""
+        extra += '<script type="application/json" id="directory-data">' + encoded + '</script>'
+        extra += '<script src="' + local(folder, root / "directory.js") + '"></script>'
+        write(output / folder / "index.html", render(title, body, extra, local(folder, root / "archive.css")))
+        # Preserve old bookmarks, without duplicating directory inventories.
+        for i in range(1, (len(directories) + len(records) + PAGE_SIZE - 1) // PAGE_SIZE):
+            href = "index.html?page=" + str(i + 1)
+            write(output / folder / f"page-{i+1}.html", render("Directory page",
+                  '<meta http-equiv="refresh" content="0;url=' + href + '">' + anchor(href, "Open directory page"),
+                  stylesheet=local(folder, root / "archive.css")))
     for folder, target in sorted(aliases.items(), key=lambda item: str(item[0])):
         if folder in dirs:
             continue
@@ -432,7 +435,7 @@ def build(paths, output, repo, revision, sizes=None, portable=False):
     write(output / "json.html", render("JSON viewer", VIEWER,
           '<script>const RAW_BASE = ' + json.dumps("./" if portable else raw) + ';</script><script src="json-viewer.js"></script>'))
     write(output / "json-viewer.js", VIEWER_JS)
-    write(output / "directory-sort.js", SORT_JS)
+    write(output / "directory.js", DIRECTORY_JS)
     # Preserve existing entry points without shipping another Chisel copy.
     write(output / "portal.html", render("Chisel", "<h1>Chisel</h1><p>" + anchor(CORE, "Open current Chisel") +
           "</p><p>" + anchor("index.html", "Archive directory") + "</p>", LEGACY))
