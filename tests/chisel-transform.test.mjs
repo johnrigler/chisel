@@ -10,7 +10,7 @@ const context = vm.createContext({window:{},TextDecoder,TextEncoder,URL});
 for(const source of sources) vm.runInContext(source,context);
 const api = context.window.CHISEL_TRANSFORM;
 const id = 'a'.repeat(64);
-function push(hex){return (hex.length/2).toString(16).padStart(2,'0')+hex;}
+function push(hex){const n=hex.length/2; if(n<=75)return n.toString(16).padStart(2,'0')+hex; if(n<=255)return '4c'+n.toString(16).padStart(2,'0')+hex; if(n<=65535)return '4d'+(n&255).toString(16).padStart(2,'0')+(n>>8).toString(16).padStart(2,'0')+hex; throw Error('fixture too large');}
 function tx(script){return {txid:id,vout:[{n:0,scriptPubKey:{hex:script}}]};}
 function str(text){return Buffer.from(text).toString('hex');}
 
