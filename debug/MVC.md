@@ -20,7 +20,17 @@ The worker runs one bounded scan slice at a time, using the archive's normal
 Git checkpoint and push. It stops on errors (including a rejected push), and
 the remote scheduled workflow is unaffected. Stop is cooperative; it finishes
 the current slice. Ctrl+C while following the transcript stops only tail.
-Each start creates a fresh .ts transcript in
-${XDG_STATE_HOME:-$HOME/.local/state}/chisel/mvc (override with CHISEL_MVC_STATE).
-The lock prevents duplicate workers on this host/state directory. No logs are
-automatically committed or uploaded; copy a transcript to debug/ if desired.
+Each start creates a fresh timestamped .ts transcript directly in Chisel's
+debug/ directory, ready for Git sharing. Worker lock, stop marker and latest-log
+pointer remain in ${XDG_STATE_HOME:-$HOME/.local/state}/chisel/mvc
+(override with CHISEL_MVC_STATE); these are not tracked.
+
+To publish the current transcript from the Chisel root:
+
+    git add -- "$(bash debug/mvc-local.sh log)"
+    git commit -m "MVC ingestion debug transcript"
+    git push origin main
+
+Stop the worker first for a complete transcript, or commit a snapshot while it
+runs. Review the transcript for credentials or other sensitive output before
+pushing it. No automatic log commits or pushes.

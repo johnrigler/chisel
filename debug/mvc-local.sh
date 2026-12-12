@@ -7,6 +7,7 @@ archive=$(realpath -m -- "$core/../chisel_2026")
 state="${CHISEL_MVC_STATE:-${XDG_STATE_HOME:-$HOME/.local/state}/chisel/mvc}"
 mkdir -p -- "$state"
 state=$(cd -- "$state" && pwd -P)
+logdir="$core/debug"
 umask 077
 lock="$state/worker.lock"
 stop="$state/stop"
@@ -29,7 +30,7 @@ case "${1:-start}" in
             exit 0
         fi
         rm -f -- "$stop"
-        log=$(mktemp "$state/mvc-$(date -u +%Y%m%dT%H%M%SZ)-XXXXXX.ts")
+        log=$(mktemp "$logdir/mvc-$(date -u +%Y%m%dT%H%M%SZ)-XXXXXX.ts")
         printf '%s\n' "$log" > "$latest"
         # The detached supervisor inherits fd 9, keeping the lock for
         # the full lifetime of the terminal recording.
