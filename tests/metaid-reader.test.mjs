@@ -65,3 +65,18 @@ test('MVC discovery keeps the complete PIN and selects the explicit explorer rou
  const box=doc.createElement('div');api.appendText(doc,box,'Open metaapp://'+pin);
  assert.equal(box.children[1].href,app);
 });
+
+test('protocol inventory counts unique MVC transactions, not file or duplicate row counts',()=>{
+ const a='a'.repeat(64), b='b'.repeat(64), c='c'.repeat(64);
+ const row=(txid,files)=>({coin:'mvc',txid,summary:{files}});
+ const file=name=>({protocol:'MetaID',name});
+ const r=api.inventory([row(a,[file('/protocols/simplegroupchat'),file('/protocols/simplegroupchat'),file('owner:/info/chatskills')]),row(a,[file('/protocols/simplegroupchat')]),row(b,[file('/protocols/metaapp')]),row(c,[]),{...row(b,[file('/info/name')]),coin:'bsv'},{...row(c,[file('/info/name')]),draftRecord:true}]);
+ assert.equal(r.total,3);assert.equal(r.recognized,2);assert.equal(r.unclassified,1);
+ assert.equal(r.paths.find(p=>p.path==='/protocols/simplegroupchat').count,1);
+ assert.equal(r.paths.find(p=>p.path==='/info/chatskills').samples[0],a);
+ assert.equal(api.protocolPath('owner:/protocols/skill/version'),'/protocols/skill/version');
+ assert.equal(api.protocolPath('/other'), '');
+ assert.equal(api.identityReference('metaid://idq1mv82s602gs65yj3uzcqn6ksjplvsg4aj6834y3').id,'idq1mv82s602gs65yj3uzcqn6ksjplvsg4aj6834y3');
+ assert.equal(api.identityReference(pin),null);
+ assert.equal(api.simpleBuzz({content:'deadbeef',encryption:'aes'},'/protocols/simplebuzz'),null);
+});

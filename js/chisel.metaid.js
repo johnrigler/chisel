@@ -49,6 +49,11 @@
     input.addEventListener("input",clear);
     form.addEventListener("submit",event=>{
       event.preventDefault(); clear();
+      const identity=identityReference(input.value);
+      if (identity) {
+        status.textContent="Identity URI (syntax only): "+identity.uri+" · copy into Agent Browser. Not a transaction ID.";
+        return;
+      }
       const result=lookupReference(input.value);
       if (!result) {status.textContent="Enter a complete PIN or supported HTTPS explorer link.";return;}
       status.textContent="PIN: "+result.pin+" · MVC assumed";
@@ -59,9 +64,62 @@
       });
     });
   }
+  // Identity URIs are distinct from PINs and transaction hashes.
+  // Syntax recognition alone does not validate a Global MetaID checksum.
+  function identityReference(value) {
+    const match = /^(?:metaid:\/\/)?(idq1[023456789acdefghjklmnpqrstuvwxyz]{6,90})$/i.exec(String(value||"").trim());
+    if (!match) return null;
+    const id=match[1].toLowerCase();
+    return {id,uri:"metaid://"+id};
+  }
+  // Count unique selected transactions per exact observed protocol path.
+  // Catalog-derived, not a protocol registry or a full-chain census.
+  function inventory(rows) {
+    const seen = new Map(), groups = new Map();
+    for (const row of Array.isArray(rows)?rows:[]) {
+      if (!row || row.draftRecord || row.coin !== "mvc" || !/^[0-9a-f]{64}$/i.test(String(row.txid||""))) continue;
+      const txid=row.txid.toLowerCase(), summary=row.summary||{};
+      if (!seen.has(txid)) seen.set(txid,new Set());
+      const known=seen.get(txid);
+      for (const file of Array.isArray(summary.files)?summary.files:[]) {
+        if (!file || file.protocol !== "MetaID") continue;
+        const source=String(file.path||file.name||"");
+        const path=protocolPath(source)||"(unclassified MetaID path)";
+        if (known.has(path)) continue;
+        known.add(path);
+        if (!groups.has(path)) groups.set(path,{path,count:0,samples:[]});
+        const g=groups.get(path);g.count++;
+        if (g.samples.length<3) g.samples.push(txid);
+      }
+    }
+    const recognized=Array.from(seen.values()).filter(set=>set.size>0).length;
+    return {total:seen.size,recognized,unclassified:seen.size-recognized,
+      paths:Array.from(groups.values()).sort((a,b)=>b.count-a.count||a.path.localeCompare(b.path))};
+  }
+  function renderInventory(doc,target,model,recordHref) {
+    target.textContent="";
+    const table=doc.createElement("table");
+    const header=doc.createElement("tr");
+    for(const label of ["Observed path","Transactions","Examples"]) {
+      const th=doc.createElement("th");th.textContent=label;header.appendChild(th);
+    }
+    table.appendChild(header);
+    for(const group of model.paths) {
+      const tr=doc.createElement("tr");
+      const path=doc.createElement("td");path.textContent=group.path;tr.appendChild(path);
+      const count=doc.createElement("td");count.textContent=String(group.count);tr.appendChild(count);
+      const examples=doc.createElement("td");
+      group.samples.forEach((txid,i)=>{
+        if(i) examples.appendChild(doc.createTextNode(" · "));
+        examples.appendChild(link(doc,txid.slice(0,12)+"…",recordHref(txid)));
+      });
+      tr.appendChild(examples);table.appendChild(tr);
+    }
+    target.appendChild(table);
+  }
   // Qualified paths preserve the owner in source metadata, not in the short heading.
   function protocolPath(value) {
-    const match = /(?:^|:)\/(protocols\/[a-z0-9][a-z0-9_-]*|file)$/i.exec(String(value || ""));
+    const match = /(?:^|:)\/(protocols\/[a-z0-9][a-z0-9_-]*(?:\/[a-z0-9][a-z0-9_-]*)*|info\/[a-z0-9][a-z0-9_-]*(?:\/[a-z0-9][a-z0-9_-]*)*|file|protocols)$/i.exec(String(value || ""));
     return match ? "/" + match[1].toLowerCase() : "";
   }
   function presentation(summary) {
@@ -70,7 +128,7 @@
     if (!file) return null;
     const path = protocolPath(file.name || file.path);
     const name = path.split("/").pop();
-    const labels = {simplebuzz:"SimpleBuzz", simpleanswer:"SimpleAnswer", paylike:"PayLike", paycomment:"PayComment", metaapp:"MetaApp"};
+    const labels = {simplebuzz:"SimpleBuzz", simpleanswer:"SimpleAnswer", paylike:"PayLike", paycomment:"PayComment", metaapp:"MetaApp", simplegroupchat:"SimpleGroupChat"};
     const mime = String(file.mime || "");
     const title = name === "file" ? (/^image\//i.test(mime) ? "MetaFile · " + mime.split("/")[1].toUpperCase() : "MetaFile" + (mime ? " · " + mime : "")) : (labels[name] || name);
     let text = "";
@@ -78,7 +136,7 @@
     if (name === "simplebuzz" || name === "simpleanswer") {
       try {
         const value = JSON.parse(saved);
-        if (value && typeof value.content === "string" && (!value.contentType || /^text\/plain(?:\s*;|$)/i.test(value.contentType))) text = value.content;
+        if (value && (!value.encryption || value.encryption === "0" || value.encryption === "none") && typeof value.content === "string" && (!value.contentType || /^text\/plain(?:\s*;|$)/i.test(value.contentType))) text = value.content;
       } catch (_) {}
     }
     return {title, path, text, file};
@@ -93,7 +151,7 @@
   }
   function simpleBuzz(value, path) {
     if (protocolPath(path) !== "/protocols/simplebuzz" || !value || typeof value !== "object" ||
-        Array.isArray(value) || typeof value.content !== "string") return null;
+        Array.isArray(value) || typeof value.content !== "string" || (value.encryption && !["0","none"].includes(value.encryption))) return null;
     const mime = typeof value.contentType === "string" ? value.contentType : "";
     if (mime && !/^text\/plain(?:\s*;|$)/i.test(mime)) return null;
     return {content:value.content, contentType:mime,
@@ -185,6 +243,6 @@
     section.appendChild(metadata);
     return section;
   }
-  root.CHISEL_METAID=Object.freeze({reference,lookupReference,protocolPath,presentation,imageReferences,simpleBuzz,appendText,render});
+  root.CHISEL_METAID=Object.freeze({reference,lookupReference,identityReference,inventory,renderInventory,protocolPath,presentation,imageReferences,simpleBuzz,appendText,render});
   if (typeof document !== "undefined") bindDiscovery(document);
 })(typeof window!=="undefined"?window:globalThis);

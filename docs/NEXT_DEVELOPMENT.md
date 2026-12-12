@@ -1,8 +1,8 @@
 # Chisel: Next Development Sequence
 
-## Deferred: MetaApp / Open Agent Internet interoperability
+## Active: MVC protocol inventory and read-only agent discovery
 
-The [tools/metaapp proposal](../tools/metaapp/README.md) preserves the example PIN, portable reader and upstream pull request strategy. This is not an active development task; resume only on John's explicit instruction. The archive priorities below remain unchanged.
+The [tools/metaapp proposal](../tools/metaapp/README.md) preserves the example PIN, portable reader and upstream pull request strategy. Read-only discovery resumed 2026-12-12. First inventory uses loaded MVC records and preserves native custody unchanged. Next: independently verify actual identity/app PINs, inspect exact protocol definitions and derive provenance-bearing relationships from native records. Upstream pull requests and app execution remain deferred.
 
 ## Current archive ingestion priority: December 9, 2026
 
