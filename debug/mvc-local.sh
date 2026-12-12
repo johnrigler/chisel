@@ -47,11 +47,19 @@ case "${1:-start}" in
         trap 'echo "Worker exit: $(date -Is)"' EXIT
         echo "MVC worker started: $(date -Is)"
         echo "Archive: $archive"
+        delay=15
         while [[ ! -e "$stop" ]]; do
             echo "MVC scan slice: $(date -Is)"
-            python3 -u "$archive/run_mvc_local.py" --scanner "$core" --blocks 1 --seconds 60
-            # Avoid hammering the upstream API if a slice makes no progress.
-            for ((i=0;i<15;i++)); do
+            if python3 -u "$archive/run_mvc_local.py" --scanner "$core" --blocks 1 --seconds 60; then
+                delay=15
+            else
+                rc=$?
+                if [[ "$rc" != 75 ]]; then exit "$rc"; fi
+                delay=$((delay * 2))
+                if ((delay > 900)); then delay=900; fi
+                echo "MVC checkpoint stalled; retrying in ${delay}s."
+            fi
+            for ((i=0;i<delay;i++)); do
                 [[ ! -e "$stop" ]] || break
                 sleep 1
             done
