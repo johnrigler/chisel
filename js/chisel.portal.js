@@ -9377,7 +9377,7 @@
     api.listIndexes().forEach(function (entry) {
       const option = document.createElement("option");
       option.value = entry.name;
-      option.textContent = (entry.ticker || entry.coin || entry.name) + " explorer profile";
+      option.textContent = entry.label || (entry.ticker || entry.coin || entry.name) + " explorer profile";
       select.appendChild(option);
     });
 
@@ -9603,9 +9603,11 @@ function getPortalFirstCharacter() {
   async function ensureGeneratedGeneralIndexes() {
     const api = getThunderwords();
     if (!api || typeof api.buildGeneratedIndexes !== "function") return [];
-    const existing = api.listIndexes().filter(function (entry) { return entry.generated; });
-    if (existing.length) return existing;
-    try { return await api.buildGeneratedIndexes(); }
+    try {
+      if(typeof api.prepareIndexes==="function"){await api.prepareIndexes();renderThunderwordOptions();return api.listIndexes().filter(entry=>entry.generated);}
+      const existing = api.listIndexes().filter(function (entry) { return entry.generated; });
+      return existing.length?existing:await api.buildGeneratedIndexes();
+    }
     catch (error) {
       setStatus("Generated index scan failed: " + (error.message || String(error)), true);
       return [];
@@ -10620,6 +10622,8 @@ function getPortalFirstCharacter() {
     loadPortalAnnotations();
     window.addEventListener("pagehide", function () { snapshotRecentPortalSummaries(); });
     renderThunderwordOptions();
+    window.addEventListener("chisel:thunderwords-changed",renderThunderwordOptions);
+    if(typeof getThunderwords()?.prepareIndexes==="function")getThunderwords().prepareIndexes().then(renderThunderwordOptions).catch(()=>{});
     state.urlMainThunderwordRequest = mainThunderwordRequestFromUrl();
     window.addEventListener("chisel:main-account", receiveMainThunderwordAccount);
     // js/app.js may finish the identity handoff before DOMContentLoaded binds

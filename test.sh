@@ -30,6 +30,8 @@ case "${1:-all}" in
     node --check js/chisel.js
     node --check js/chisel.litecoin.js
     node --check js/chisel.networks.js
+    node --check js/chisel.bitcoin.js
+    node --check js/chisel.thunderwords.ui.js
     node --check js/chisel.networks.ui.js
     node --check js/chisel.secp256k1.js
     node --check js/chisel.secp256k1.noble.js

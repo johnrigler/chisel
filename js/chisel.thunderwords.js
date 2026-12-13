@@ -436,11 +436,12 @@
     for (let i = 0; i < coins.length; i += 1) {
       const coin = coins[i];
       const first = coin.UNSPENDABLE_PREFIX || coin.unspendablePrefix;
-      if (!first || coin.NAME === "digibyte" || coin.NAME === "ravencoin" || coin.NAME === "litecoin" || coin.NAME === "litecoinTestnet") continue;
+      if (!first || listIndexes().some(entry=>entry.coin===coin.NAME&&entry.group==="general"&&entry.address)) continue;
 
       try {
         const stem = String(first).repeat(DEFAULT_INDEX_STEM_LEN);
         const address = await window.CHISEL_UNSPENDABLE.generate(stem, "");
+        await validateIndexAddress(coin.NAME,address);
         const fetchConfig = getGeneratedFetchConfig(coin.NAME);
         rows.push(installIndex(coin.NAME + "Generated", Object.assign({
           label: coin.DISPLAY_NAME + " generated general index",
@@ -559,12 +560,27 @@
     note: "First-pass eCash feed adapter. Address history comes from explorer.e.cash JSON. Full transaction hydration is intentionally deferred until Chisel has a native Chronik/protobuf adapter."
   });
 
+  // Zero HASH160, valid Base58Check: the longest standard all-ones P2PKH marker.
+  // BTC/BSV/MVC share bytes, not balances or transaction histories.
+  const BTC_MARKER = "1111111111111111111114oLvT2";
+  installIndex("bitcoinGeneral", {
+    label:"Bitcoin general thunderword", group:"general", coin:"bitcoin", ticker:"BTC",
+    address:BTC_MARKER, sourceType:"electrs", canFetchAddress:true, canFetchTx:true,
+    electrsBaseUrl:"https://mempool.space/api", addressUrlTemplate:"https://mempool.space/address/{address}",
+    txUrlTemplate:"https://mempool.space/tx/{txid}", burnAmount:"0.00000600",
+    note:"Zero HASH160 public index marker; no known spending key."
+  });
+  installIndex("mvcGeneral", {
+    label:"MVC general thunderword", group:"general", coin:"mvc", ticker:"SPACE",
+    address:BTC_MARKER, sourceType:"explorer-link", addressUrlTemplate:"https://www.mvcscan.com/address/{address}",
+    txUrlTemplate:"https://www.mvcscan.com/tx/{txid}", note:"Same P2PKH marker as Bitcoin, independent MVC history."
+  });
   installIndex("bsvGeneral", {
-    label: "BSV public history",
+    label: "BSV general thunderword",
     group: "general",
     coin: "bsv",
     ticker: "BSV",
-    address: "",
+    address: BTC_MARKER,
     sourceType: "explorer-json",
     canFetchAddress: false,
     canFetchTx: true,
@@ -578,7 +594,7 @@
     label: "Polygon / EVM general thunderword contract",
     group: "general",
     coin: "polygon",
-    ticker: "MATIC",
+    ticker: "POL",
     address: "0x1111111111111111111111111111111111111111",
     kind: "evm-address",
     sourceType: "explorer-link",
@@ -589,6 +605,53 @@
     note: "EVM index form. Polygonscan pages are useful to humans, but browser JSON generally needs an API key or a separate provider."
   });
 
+  const CUSTOM_KEY="chisel.thunderwords.custom.v1";
+  function listSendIndexes(coin){
+    return listIndexes().filter(entry=>entry.coin===coin&&entry.address&&(entry.group==="general"||entry.group==="custom"));
+  }
+  async function validateIndexAddress(coinName,address){
+    if(coinName==="polygon"){
+      if(!/^0x[0-9a-fA-F]{40}$/.test(address))throw Error("Expected a public Polygon address.");
+      return address.toLowerCase();
+    }
+    const C=window.CHISEL,coin=C.coins[coinName];
+    // MVC uses the same version-zero P2PKH encoding, even without a wallet adapter.
+    const prefix=coinName==="mvc"?0:coin?.P2PKH_PREFIX;
+    if(!Number.isInteger(prefix))throw Error("No P2PKH address validator for this currency.");
+    if(!/^[1-9A-HJ-NP-Za-km-z]{26,35}$/.test(address))throw Error("Expected a public P2PKH address.");
+    const bytes=await C.base58CheckDecode(address);
+    if(bytes.length!==21||bytes[0]!==prefix)throw Error("Address version does not match the selected currency.");
+    return address;
+  }
+  function publicCustomRows(){
+    try{const rows=JSON.parse(window.localStorage.getItem(CUSTOM_KEY)||"[]");return Array.isArray(rows)?rows.slice(0,200):[];}catch(_){return [];}
+  }
+  async function addCustomIndex(coin,address,label,persist=true){
+    const clean=await validateIndexAddress(coin,String(address||"").trim());
+    const existing=listSendIndexes(coin).find(entry=>entry.address===clean);
+    if(existing)return existing;
+    const base=listIndexes().find(entry=>entry.coin===coin&&entry.group!=="custom")||{};
+    const name="custom:"+coin+":"+clean;
+    const entry=Object.assign({},base,{coin,address:clean,group:"custom",generated:false,
+      label:String(label||coin+" custom index").slice(0,80),note:"User-supplied public marker; spendability unknown."});
+    if(persist){
+      const rows=publicCustomRows();
+      if(rows.length>=200)throw Error("Local registry limit reached.");
+      rows.push({coin,address:clean,label:entry.label});
+      window.localStorage.setItem(CUSTOM_KEY,JSON.stringify(rows));
+    }
+    return installIndex(name,entry);
+  }
+  let preparing=null;
+  function prepareIndexes(){
+    if(!preparing)preparing=(async()=>{
+      await buildGeneratedIndexes();
+      for(const row of publicCustomRows()){
+        try{await addCustomIndex(row.coin,row.address,row.label,false);}catch(_){}
+      }
+    })().catch(error=>{preparing=null;throw error;});
+    return preparing;
+  }
   window.CHISEL_THUNDERWORDS = {
     registry: registry,
     installIndex: installIndex,
@@ -603,6 +666,8 @@
     fetchAddressTransactions: fetchAddressTransactions,
     fetchTransaction: fetchTransaction,
     buildGeneratedIndexes: buildGeneratedIndexes,
+    prepareIndexes: prepareIndexes, listSendIndexes: listSendIndexes, addCustomIndex: addCustomIndex,
+    validateIndexAddress: validateIndexAddress,
     state: state
   };
 

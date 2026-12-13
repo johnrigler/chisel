@@ -2492,7 +2492,7 @@
     </div>
   </section>
 
-  <script src="js/chisel.version.js?rev=20261212-pathfinder-v29109"></script>
+  <script src="js/chisel.version.js?rev=20261212-btc-thunder-v29110"></script>
   <main inert>
     <section class="panel">
       <div class="modeNav" aria-label="Chisel modes">
@@ -2793,12 +2793,10 @@
 
           <div class="suggestionBar">
             <select id="commonAddressSelect">
-              <option value="">Common Chisel address...</option>
-              <option value="RRRRRRRRRRRRRRRRRRRRRRRRRRRRTvmrjL" data-amount="0.002">Ravencoin</option>
-              <option value="LLLLLLLLLLLLLLLLLLLLLLLLLLLLXgkk2V" data-amount="0.002">Litecoin</option>
-	      <option value="DDDDDDDDDDDDDDDDDDDDDDDDDDDD5SVJPi" data-amount="0.0006">Digibyte</option>
+              <option value="">Select this currency's Thunderword…</option>
             </select>
             <button id="addCommonAddressButton" class="secondaryButton" type="button">ADD SUGGESTED</button>
+            <button class="secondaryButton" type="button" data-mode-target="tools">THUNDERWORD REGISTRY (TOOLS)</button>
           </div>
 
           <div class="help">Optional fixed outputs. Unspendable rows are intentional burn/index outputs, not normal recipients. Change still returns to the sender after recipients and fee are subtracted.</div>
@@ -3426,6 +3424,16 @@
           </a>
         </div>
 
+        <h3 id="thunderwordRegistry">Thunderword registry</h3>
+        <p class="muted">General index markers are chain-specific, even when two chains share an address encoding. Custom markers are public addresses saved in this browser; they are not necessarily unspendable.</p>
+        <div class="grid">
+          <label for="thunderRegistryCurrency">Currency</label><select id="thunderRegistryCurrency"></select>
+          <label for="thunderRegistryAddress">Additional public index address</label><input id="thunderRegistryAddress" type="text" autocomplete="off" autocorrect="off" spellcheck="false" placeholder="Public address only">
+          <label for="thunderRegistryLabel">Label</label><input id="thunderRegistryLabel" maxlength="80" placeholder="Optional label">
+        </div>
+        <div class="actions"><button id="thunderRegistryAdd" type="button" class="secondaryButton">ADD LOCAL INDEX</button></div>
+        <p id="thunderRegistryStatus" class="help" role="status"></p>
+        <div id="thunderRegistryList" class="grid"></div>
         <h3>General tools</h3>
         <div class="toolGrid">
           <a class="toolCard" href="tools/data-check.html?rev=20261124-files-v2877"><strong>Data connectivity / BSV status</strong><span>Check static files, currency directories, saved record counts, scanner progress and FileProxy from this browser.</span></a>
@@ -3772,7 +3780,8 @@
   <script src="js/chisel.digibyte.js?rev=20261017-security1"></script>
   <script src="js/chisel.litecoin.js?rev=layout-receipt-v2992"></script>
   <script src="js/chisel.networks.js?rev=20261209-shared-keys-v2982"></script>
-  <script src="js/chisel.thunderwords.js?rev=20261122-bsv-scan-v2867"></script>
+  <script src="js/chisel.bitcoin.js?rev=20261212-btc-thunder-v29110"></script>
+  <script src="js/chisel.thunderwords.js?rev=20261212-btc-thunder-v29110"></script>
   <script src="js/chisel.portal.cache.js?rev=20261127-thumbnail-cache-v2933"></script>
 <script src="js/chisel.utxo.wire.js?rev=shared-wire-v1"></script>
 <script src="js/chisel.portal.static-data.js?rev=shared-wire-v1"></script>
@@ -3794,7 +3803,7 @@
   <script src="js/chisel.interactions.ui.js?rev=20261126-compact-comments-v28106"></script>
   <script src="js/chisel.portal.json.js?rev=20261127-json-formats-v2930"></script>
   <script src="js/chisel.metaid.js?rev=simplenote-v29106"></script>
-  <script src="js/chisel.portal.js?rev=20261212-polygon-identity-v29108"></script>
+  <script src="js/chisel.portal.js?rev=20261212-btc-thunder-v29110"></script>
   <script src="js/chisel.record-preview.js?rev=20261031-publication-v2813"></script>
   <script src="js/chisel.portal.publication.js?rev=20261118-send-confirm-v2851"></script>
   <script src="fixtures/etch/etch-fixtures.js?rev=20261012S"></script>
@@ -3813,7 +3822,8 @@
   <script src="js/chisel.youtube.ui.js?rev=20261204-publish-choice-v2977"></script>
   <script src="js/chisel.send.registry.js?rev=20261126-send-registry-v295"></script>
   <script src="js/chisel.bsv.write.js?rev=20261126-send-registry-v295"></script>
-  <script src="js/app.js?rev=20261212-polygon-identity-v29108" fetchpriority="high"></script>
+  <script src="js/app.js?rev=20261212-btc-thunder-v29110" fetchpriority="high"></script>
+  <script src="js/chisel.thunderwords.ui.js?rev=20261212-btc-thunder-v29110"></script>
   <script src="js/chisel.send.workspace.js?rev=20261126-send-registry-v295"></script>
   <script src="vendor/ethers-6.6.0.umd.min.js"></script>
   <script src="js/chisel.evm.contracts.js?rev=20261105-chisel-write"></script>

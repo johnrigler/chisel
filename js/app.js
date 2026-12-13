@@ -686,18 +686,41 @@ function addSpendableRecipientFromTool() {
   if (elems.spendableAmount) elems.spendableAmount.value = "";
 }
 
+async function setCommonAddressOptions() {
+  const select=elems.commonAddressSelect,api=window.CHISEL_THUNDERWORDS;
+  if(!select||!api)return;
+  const currency=getSelectedCurrencyKey(), previous=select.value;
+  select.innerHTML="";
+  const placeholder=document.createElement("option");placeholder.value="";placeholder.textContent="Choose "+currency+" Thunderword…";select.append(placeholder);
+  if(elems.addCommonAddressButton)elems.addCommonAddressButton.disabled=true;
+  try{await api.prepareIndexes();}catch(_){}
+  if(currency!==getSelectedCurrencyKey())return;
+  const coin=getCoin();
+  for(const entry of api.listSendIndexes(currency)){
+    try{await api.validateIndexAddress(currency,entry.address);}catch(_){continue;}
+    if(currency!==getSelectedCurrencyKey())return;
+    const option=document.createElement("option");option.value=entry.address;
+    option.textContent=entry.label+" · "+entry.address;
+    const defaults={ravencoin:"0.002",litecoin:"0.002",digibyte:"0.0006"};
+    option.setAttribute("data-amount",entry.burnAmount||defaults[currency]||getDefaultUnspendableAmount());
+    option.setAttribute("data-custom",entry.group==="custom"?"1":"0");
+    select.append(option);
+  }
+  if(Array.from(select.options).some(o=>o.value===previous))select.value=previous;
+  if(elems.addCommonAddressButton)elems.addCommonAddressButton.disabled=coin.CAN_SEND===false||select.options.length<=1;
+}
+
 function addCommonAddressFromTool() {
   const select = elems.commonAddressSelect;
   const option = select && select.options ? select.options[select.selectedIndex] : null;
   const address = select ? select.value : "";
   const amount = option ? option.getAttribute("data-amount") || getDefaultUnspendableAmount() : getDefaultUnspendableAmount();
 
-  if (!address) {
-    throw new Error("Choose a suggested address first.");
-  }
-
+  if (!address) throw new Error("Choose a suggested address first.");
+  const coin=getCoin(), api=window.CHISEL_THUNDERWORDS;
+  if(coin.CAN_SEND===false||!api||!api.listSendIndexes(coin.NAME).some(entry=>entry.address===address))throw Error("Choose a Thunderword belonging to the active Send currency.");
   addRecipientRow(address, amount, {
-    outputType: "unspendable",
+    outputType: option?.getAttribute("data-custom")==="1"?"standard":"unspendable",
     note: option ? option.textContent : "suggested address"
   });
 }
@@ -986,6 +1009,7 @@ function setCurrencyForm() {
 
   setUnspendableKindOptions();
   setDefaultUnspendableAmount(true);
+  setCommonAddressOptions();
   updateRecipientCostPreview();
   render();
 }
@@ -3316,6 +3340,7 @@ function init() {
     };
     elems.currency.onchange = onChangeCurrency;
     elems.currency.addEventListener("change", setUnspendableKindOptions);
+    window.addEventListener("chisel:thunderwords-changed",setCommonAddressOptions);
     elems.opReturnAscii.oninput = onInputOpReturnAscii;
     // Pasting a complete YouTube URL directly into Chisel follows the same
     // resolution path as a link handed off by the Android share shim.
