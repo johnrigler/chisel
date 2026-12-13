@@ -9,3 +9,4 @@ view	chisel_08.ts
 view	chisel_09.ts
 script	mvc-local.sh
 script	health-backfill.sh
+script	health-check.sh
