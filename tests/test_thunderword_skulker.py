@@ -1,38 +1,51 @@
-import json
-from pathlib import Path
 import sys
+from pathlib import Path
 import tempfile
 import unittest
 sys.path.insert(0,str(Path(__file__).resolve().parents[1]/"tools"))
-from thunderword_skulker import *
+import thunderword_skulker as t
 
-def raw(witness=False):
-    body=b"\x01"+b"\x22"*32+b"\x00"*4+b"\x00"+b"\xff"*4+b"\x02"
-    body+=(600).to_bytes(8,"little")+bytes([len(MARKER)])+MARKER
-    body+=b"\x00"*8+b"\x04\x6a\x02hi"
-    return b"\x02\x00\x00\x00"+(b"\x00\x01" if witness else b"")+body+(b"\x01\x01\x01" if witness else b"")+b"\x00"*4
+def fixture(witness=False):
+    vin=bytes.fromhex("01"+"11"*32+"0000000000ffffffff")
+    outs=bytes.fromhex("02"+"580200000000000019"+t.MARKER+"0000000000000000046a026869")
+    stripped=b"\x02\0\0\0"+vin+outs+b"\0"*4
+    raw=b"\x02\0\0\0\0\x01"+vin+outs+b"\x01\x01\x01"+b"\0"*4 if witness else stripped
+    return raw,t.dsha(stripped)[::-1].hex()
 
-class TestThunderword(unittest.TestCase):
-    def test_witness_txid(self):
-        a,b=decode_btc(raw()),decode_btc(raw(True))
-        self.assertEqual(a["txid"],b["txid"])
-        self.assertNotEqual(dsha(raw(True))[::-1].hex(),b["txid"])
-        self.assertEqual(b["vin"][0]["txinwitness"],["01"])
-    def test_archive_and_cursor(self):
+class Tests(unittest.TestCase):
+    def test_wire(self):
+        for witness in (False,True):
+            raw,txid=fixture(witness)
+            tx=t.decode(raw)
+            self.assertEqual(tx["txid"],txid)
+            self.assertEqual(tx["segwit"],witness)
+            self.assertEqual(tx["vout"][0]["scriptPubKey"]["hex"],t.MARKER)
+            self.assertEqual(tx["vout"][1]["scriptPubKey"]["asm"],"OP_RETURN 6869")
+    def test_ingest_and_resume(self):
+        raw,txid=fixture(True)
+        row={"txid":txid,"status":{"confirmed":True,"block_height":979463,"block_time":1796819920,"block_hash":"a"*64}}
+        class API:
+            def page(self,after): return [] if after else [row]
+            def get(self,path,raw=False): return wire
+        wire=raw
         with tempfile.TemporaryDirectory() as tmp:
-            root=Path(tmp)/"chisel_2026"
-            atomic(root/"data/index/portal.index.json",{"version":1,"transactions":[]})
-            atomic(root/"data/manifest.json",{"records":0})
-            txid=decode_btc(raw())["txid"]
-            class Fake:
-                def page(self,after):
-                    return [] if after else [{"txid":txid,"status":{"confirmed":True,"block_time":1796000000,"block_height":1,"block_hash":"ab"*32}}]
-                def raw(self,txid):return raw()
-            result=scan(root,Fake())
-            self.assertEqual(result["written"],1)
-            rows=json.loads((root/"data/index/portal.index.json").read_text())["transactions"]
-            self.assertEqual(rows[0]["summary"]["opReturnText"],"hi")
-            self.assertTrue((root/"data"/rows[0]["rawPath"]).is_file())
-            self.assertEqual(scan(root,Fake())["written"],0)
-            self.assertEqual(scan(root,Fake(),"head")["written"],0)
-if __name__=="__main__":unittest.main()
+            root=Path(tmp)/"chisel_2026";root.mkdir()
+            api=API()
+            self.assertEqual(t.scan(root,api,apply=True,limit=1)["added"],1)
+            self.assertEqual(t.scan(root,api,apply=True,limit=1)["added"],0)
+            index=t.read(root/"data/index/portal.index.json",{})
+            self.assertEqual(index["transactions"][0]["summary"]["opReturnText"],"hi")
+            self.assertEqual(len(list((root/"data/transactions").rglob("*.json"))),1)
+            self.assertTrue(t.read(root/"data/coverage/bitcoin/thunderword.json",{})["backfillDone"])
+    def test_failure_does_not_advance(self):
+        wire,txid=fixture()
+        class API:
+            def page(self,after): return [{"txid":txid,"status":{"confirmed":True,"block_height":1,"block_time":1796819920,"block_hash":"a"*64}}]
+            def get(self,path,raw=False): return wire[:-1]
+        with tempfile.TemporaryDirectory() as tmp:
+            root=Path(tmp)/"chisel_2026";root.mkdir()
+            r=t.scan(root,API(),apply=True)
+            self.assertEqual(r["examined"],0)
+            self.assertFalse((root/"data/coverage/bitcoin/thunderword.json").exists())
+
+if __name__=="__main__": unittest.main()
