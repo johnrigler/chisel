@@ -4375,6 +4375,7 @@
   function portalRowMatchesSearch(row) {
     const needle = getPortalSearchText();
     if (!needle) return true;
+    if (needle==="thunderword:zero") return !!window.CHISEL_PORTAL_EXPLORE?.zeroMarkerEvidence(row);
     if (needle.startsWith("skulker:")) {
       const ids = skulkerFinds.get(needle);
       return sourceIdForRow(row) === "bsv" && !!ids && ids.includes(row.txid);
@@ -4701,6 +4702,8 @@
     if (!portalContentOnly) return true;
     const query = getPortalSearchText();
     if (query && exactPortalSearchId(query) === String(row.txid || "").replace(/^0x/i,"").toLowerCase()) return true;
+    // Explicit ZERO searches include native transfers with no readable payload.
+    if (query==="thunderword:zero" && window.CHISEL_PORTAL_EXPLORE?.zeroMarkerEvidence(row)) return true;
     // Explicit address histories and rabbit-trail address searches may reveal payments.
     const search = $("#portalEvmWordSearch")?.value.trim() || "";
     const trail = state.mainThunderword?.source === "rabbit-trail" ? state.mainThunderword.address : "";
@@ -4740,6 +4743,17 @@
     }
     label.append(select);
     anchor.before(label);
+    const zeroButton=document.createElement("button");
+    zeroButton.type="button";zeroButton.className="secondaryButton";
+    zeroButton.textContent="ZERO";
+    zeroButton.title="Find native zero-HASH160 marker outputs in loaded BTC, BSV and MVC catalogs";
+    zeroButton.onclick=function(){
+      const box=$("#portalEvmWordSearch");
+      if(!box)return;
+      box.value="thunderword:zero";
+      box.dispatchEvent(new Event("input",{bubbles:true}));
+    };
+    anchor.before(zeroButton);
     const sizeLabel = document.createElement("label");
     sizeLabel.className = "inlineOption compactOption";
     sizeLabel.textContent = "Min bytes ";

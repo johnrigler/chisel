@@ -25,3 +25,21 @@ test('address facet is case-sensitive and limited to the current ledger',()=>{
  assert.equal(api.matchesFacet(row,{kind:'address',value:signer}),true);
  assert.equal(api.matchesFacet({coin:'bsv',summary:{metadata}},{kind:'address',value:signer}),true);
 });
+
+test('ZERO is exact native output evidence, independent of text and ledger',()=>{
+ const address='1111111111111111111114oLvT2';
+ const hex='76a914'+'0'.repeat(40)+'88ac';
+ for(const coin of ['bitcoin','bsv','mvc']){
+   const row={coin,txid:'c'.repeat(64),raw:{vout:[{n:0,scriptPubKey:{hex}}]}};
+   assert.equal(api.zeroMarkerEvidence(row),'locking script');
+   assert.equal(api.matchesFacet(row,{kind:'zero',value:'zero'}),true);
+   const marker=api.facts(row).addresses.find(a=>a.address===address);
+   assert.equal(marker.zeroMarker,true);
+   assert.equal(marker.roles[0],'output 0');
+   assert.equal(api.zeroMarkerEvidence({coin,summary:{thunderword:address}}),'archive summary');
+   assert.equal(api.zeroMarkerEvidence({coin,summary:{opReturnText:address}}),'');
+   assert.equal(api.zeroMarkerEvidence({coin,raw:{vout:[{scriptPubKey:{hex:'6a'+hex}}]}}),'');
+   assert.equal(api.zeroMarkerEvidence({coin,raw:{vout:[{scriptPubKey:{hex:'76a914'+'1'.repeat(40)+'88ac'}}]},summary:{thunderword:address}}),'');
+ }
+ assert.equal(api.zeroMarkerEvidence({coin:'bsvTestnet',raw:{vout:[{scriptPubKey:{hex}}]}}),'');
+});

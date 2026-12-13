@@ -17,6 +17,22 @@
   const recordFacts=new WeakMap();
   const list=v=>Array.isArray(v)?v:[];
   const norm=v=>String(v||"").trim().toLowerCase();
+  const ZERO_ADDRESS="1111111111111111111114oLvT2";
+  const ZERO_SCRIPT="76a914"+"0".repeat(40)+"88ac";
+  function zeroSupported(coin) { return ["bitcoin","bsv","mvc"].includes(coin); }
+  function zeroOutput(output) {
+    const script=output&&(output.scriptPubKey||output.script);
+    return String(typeof script==="string"?script:script&&script.hex||output&&output.scriptpubkey||"").toLowerCase()===ZERO_SCRIPT;
+  }
+  // Exact native P2PKH marker, not an inferred token burn or text mention.
+  function zeroMarkerEvidence(row) {
+    if(!row||!zeroSupported(store().canonicalCoinForRow(row)))return "";
+    const raw=row.raw&&(row.raw.tx||row.raw)||{};
+    const outputs=list(raw.vout||raw.outputs);
+    if(outputs.some(zeroOutput))return "locking script";
+    if(outputs.length)return "";
+    return row.summary&&row.summary.thunderword===ZERO_ADDRESS?"archive summary":"";
+  }
   // Addresses are case-sensitive. Provider-reported destinations and asserted
   // AIP signers are evidence, not proof of ownership or spendability.
   function addressTrails(raw, metadataRecords, coin) {
@@ -25,7 +41,7 @@
     const pattern=testnet?/^[mn2][1-9A-HJ-NP-Za-km-z]{25,34}$/:/^[13][1-9A-HJ-NP-Za-km-z]{25,34}$/;
     function add(value,role) {
       if(typeof value!=="string"||!pattern.test(value))return;
-      if(!result.has(value))result.set(value,{address:value,roles:[],wordCandidate:!testnet&&/^1[A-E]x/.test(value)});
+      if(!result.has(value))result.set(value,{address:value,roles:[],wordCandidate:!testnet&&/^1[A-E]x/.test(value),zeroMarker:zeroSupported(coin)&&value===ZERO_ADDRESS});
       const roles=result.get(value).roles;if(!roles.includes(role))roles.push(role);
     }
     function reported(entry,role) {
@@ -37,7 +53,11 @@
       reported(input,"input "+i+" (reported)");
       reported(input&&input.prevout,"input "+i+" prevout");
     });
-    list(tx.vout||tx.outputs).forEach((output,i)=>reported(output,"output "+(output&&Number.isInteger(output.n)?output.n:i)));
+    list(tx.vout||tx.outputs).forEach((output,i)=>{
+      const role="output "+(output&&Number.isInteger(output.n)?output.n:i);
+      reported(output,role);
+      if(zeroSupported(coin)&&zeroOutput(output))add(ZERO_ADDRESS,role);
+    });
     list(metadataRecords).filter(m=>m&&m.protocol==="AIP").forEach(m=>list(m.fields).filter(f=>f&&f.key==="signing address").forEach(f=>add(f.value,"AIP signer (unverified)")));
     return Array.from(result.values());
   }
@@ -86,7 +106,10 @@
     menu.append(summary,actions,meta);container.appendChild(menu);return menu;
   }
   function facts(row) {
-    if (!/^bsv(?::|Testnet|$)/.test(scope(row))) return {apps:[],collections:[],parents:[],addresses:[],name:""};
+    if (!/^bsv(?::|Testnet|$)/.test(scope(row))) {
+      const coin=store().canonicalCoinForRow(row);
+      return {apps:[],collections:[],parents:[],addresses:zeroSupported(coin)?addressTrails(row.raw,[],coin):[],name:""};
+    }
     const summary=row.summary||{}, raw=row.raw, cached=recordFacts.get(row);
     if(cached && cached.raw===raw && cached.summary===summary) return cached.value;
     const api=root.CHISEL_BSV_MEDIA;
@@ -207,6 +230,7 @@
     if(facet.kind==="collection")return f.collections.some(a=>norm(a)===value);
     if(facet.kind==="parent")return norm(row.txid)===value||f.parents.some(p=>p.txid===value);
     if(facet.kind==="address")return f.addresses.some(a=>a.address===facet.value);
+    if(facet.kind==="zero")return !!zeroMarkerEvidence(row);
     return false;
   }
   function interpretationLines(row) {
@@ -310,6 +334,14 @@
         const a=doc.createElement("a");a.className="secondaryButton";a.textContent="BananaBlocks";
         a.href="https://bananablocks.com/tx/"+current.txid;a.target="_blank";a.rel="noopener noreferrer";facetPanel.appendChild(a);
       }
+      const zeroEvidence=zeroMarkerEvidence(current);
+      if(zeroEvidence){
+        add("zero","zero","Explore ZERO on this ledger");
+        const a=doc.createElement("a");a.className="secondaryButton";a.textContent="ZERO · all ledgers";
+        a.href="?mode=portal&q=thunderword%3Azero&content=all";
+        a.title="Exact native zero-HASH160 matches in loaded BTC, BSV and MVC catalogs";
+        facetPanel.appendChild(a);
+      }
       if(f.addresses.length){
         const details=doc.createElement("details");details.style.width="100%";
         const title=doc.createElement("summary");title.textContent="Address rabbit trails ("+f.addresses.length+")";details.appendChild(title);
@@ -317,7 +349,7 @@
         const note=doc.createElement("p");note.className="muted";note.textContent="Local catalog matches exact addresses. External links inspect separate ledgers; equal address text does not establish shared activity or ownership. Word candidates and AIP signers are not verified.";details.appendChild(note);
         f.addresses.forEach(trail=>{
           const line=doc.createElement("div");line.className="portalRecordFile";
-          const label=doc.createElement("p");label.textContent=trail.address+" · "+trail.roles.join(" · ")+(trail.wordCandidate?" · Thunderword-pattern candidate":"");label.style.overflowWrap="anywhere";line.appendChild(label);
+          const label=doc.createElement("p");label.textContent=trail.address+" · "+trail.roles.join(" · ")+(trail.zeroMarker?" · ZERO subject marker":trail.wordCandidate?" · Thunderword-pattern candidate":"");label.style.overflowWrap="anywhere";line.appendChild(label);
           const b=doc.createElement("button");b.type="button";b.className="secondaryButton";b.textContent="Explore loaded address history";
           b.setAttribute("aria-pressed",String(!!facet&&facet.kind==="address"&&facet.value===trail.address));
           b.onclick=()=>{facet={kind:"address",value:trail.address};query.value="";type.value="all";block.value="all";renderFacets();renderResults();};
@@ -506,5 +538,5 @@
       if (!checkedServices) { checkedServices = true; services(); }
     }, clear: function () { clearFiles(); current = null; facet=null; facetPanel.replaceChildren(); postHero.replaceChildren();postHero.hidden=true;heroStamp=""; }};
   }
-  root.CHISEL_PORTAL_EXPLORE = {scope: scope, fileList: fileList, imageRow: imageRow, facts: facts, twetchForRow:twetchForRow, twetchTitle:twetchTitle, appendTwetchMenu:appendTwetchMenu, addressTrails: addressTrails, addressExplorerLinks: addressExplorerLinks, ordinalTitle: ordinalTitle, appendInlineBsvMedia: appendInlineBsvMedia, interpretationLines: interpretationLines, matchesFacet: matchesFacet, search: search, createController: createController};
+  root.CHISEL_PORTAL_EXPLORE = {scope: scope, fileList: fileList, imageRow: imageRow, facts: facts, twetchForRow:twetchForRow, twetchTitle:twetchTitle, appendTwetchMenu:appendTwetchMenu, addressTrails: addressTrails, zeroMarkerEvidence:zeroMarkerEvidence, addressExplorerLinks: addressExplorerLinks, ordinalTitle: ordinalTitle, appendInlineBsvMedia: appendInlineBsvMedia, interpretationLines: interpretationLines, matchesFacet: matchesFacet, search: search, createController: createController};
 })(window);
