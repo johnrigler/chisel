@@ -105,3 +105,16 @@ test('observed MVC SimpleNote 1.0.1 envelope preserves native JSON and version',
  assert.equal(result.text,JSON.stringify(value));
  assert.equal(result.kind,'json');
 });
+
+ test('Bitcom B and MetaID recognition is independent of ledger',()=>{
+  const raw=tx('006a'+push(str('19HxigV4QyBv3tHpQVcUEQyq1pzZVdoAut'))+push(str('hello from Bitcom'))+push(str('text/plain')));
+  for(const coin of ['mvc','bsv']){
+    const result=api.classifyRecord(raw,coin);
+    assert.equal(result.text,'hello from Bitcom');
+    assert.equal(result.files[0].protocol,'B');
+    const meta=tx('006a'+['metaid','create','/test','0','1.0','text/plain','hello'].map(s=>push(str(s))).join(''));
+    assert.equal(api.classifyRecord(meta,coin).text,'hello');
+    const encrypted=tx('006a'+['metaid','create','/test','1','1.0','text/plain','secret'].map(s=>push(str(s))).join(''));
+    assert.equal(api.classifyRecord(encrypted,coin).text,'');
+  }
+});

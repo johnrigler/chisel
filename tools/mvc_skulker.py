@@ -94,7 +94,7 @@ def reasons(tx,minimum):
     scripts=[bytes.fromhex(v["scriptPubKey"]["hex"]) for v in tx["vout"]]
     if any(s.startswith((b"\x6a",b"\x00\x6a")) for s in scripts): result.append("data-output")
     scripts += [bytes.fromhex(v["scriptSig"]["hex"]) for v in tx["vin"]]
-    if any(p.lower() in (b"metaid",b"metaid.io",b"ord",b"mvc") for s in scripts for p in pushes(s)):
+    if any(p.lower() in (b"metaid",b"metaid.io",b"ord",b"mvc",b"19hxigv4qybv3thpqvcueqyq1pzzvdoaut") for s in scripts for p in pushes(s)):
         result.append("protocol-marker-candidate")
     return result
 

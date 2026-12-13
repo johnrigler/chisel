@@ -41,8 +41,22 @@
     });
   }
 
+  // A protocol marker reserves its output even if the version or encryption
+  // is unsupported: never reinterpret that envelope as plaintext or a file.
+  function metaIdOutputs(raw) {
+    const tx = raw.tx || raw, outputs = tx.vout || tx.outputs || [];
+    return new Set(outputs.flatMap((output,i)=>{
+      const script = output.scriptPubKey || output.script || {};
+      const first = media().pushes(typeof script === "string" ? script : script.hex)[0];
+      if (!first || !first.complete || first.bytes !== 6) return [];
+      return new TextDecoder().decode(first.data).toLowerCase() === "metaid" ? [output.n == null ? i : output.n] : [];
+    }));
+  }
+
   function filesForRecord(raw,coin) {
-    return coin === "mvc" ? mvcFiles(raw) : media().files(raw);
+    const meta = mvcFiles(raw);
+    const reserved = metaIdOutputs(raw);
+    return meta.concat(media().files(raw).filter(file => !reserved.has(file.output)));
   }
 
   function thumbnailFile(raw,coin) {
@@ -91,13 +105,16 @@
     if (!/^[0-9a-f]{64}$/.test(txid)) throw Error("Expected 64-character transaction ID");
     if (!["bsv","bsvTestnet","mvc"].includes(coin)) throw Error("Unsupported transform ledger");
     const api = media(), files = filesForRecord(raw,coin), candidate = files.find(isRaster);
-    const summary = coin === "mvc" ? {files:files.map(({data,...file})=>file), metadata:[], parentInputs:api.parentInputs(raw), recordType:files.length?{id:"metaid-v1",name:"MetaID · "+files[0].name}:null} : summarizeBsv(raw);
+    const meta = files.find(file=>file.protocol==="MetaID");
+    const summary = summarizeBsv(raw);
+    summary.files = files.map(({data,...file})=>file);
+    if (meta) summary.recordType = {id:"metaid-v1",name:"MetaID · "+meta.name};
     const messages = files.map(textFile).filter(Boolean);
-    const covered = new Set(files.map(file=>file.output));
+    const covered = new Set([...files.map(file=>file.output), ...metaIdOutputs(raw)]);
     const outputs = tx.vout || tx.outputs || [];
     // Unrecognized OP_RETURN: use the existing shared payload decoder.
     // Never interpret a recognized binary/encrypted payload as free text.
-    if (coin !== "mvc" && Array.isArray(outputs) && root.CHISEL_PORTAL_PAYLOAD) {
+    if (Array.isArray(outputs) && root.CHISEL_PORTAL_PAYLOAD) {
       outputs.forEach((output,i)=>{
         if (!output) return;
         const n = output.n == null ? i : output.n;
