@@ -1324,6 +1324,9 @@
       color: #17212b;
     }
     dialog.portalSourceFilterDialog::backdrop { background: rgba(0,0,0,.55); }
+    .portalContentFilter { border: 1px solid var(--border); border-radius: 8px; padding: 8px; margin: 0 0 12px; }
+    .portalContentFilter label { display: flex; align-items: center; gap: 8px; min-height: 34px; cursor: pointer; }
+    .portalContentFilter .help { margin: 6px 0 0; }
     .portalSourceFilterDialog h2 { font-size: 1.1rem; margin: 0 0 12px; }
     .portalSourceFilterActions { display: flex; flex-wrap: wrap; gap: 8px; margin: 10px 0; }
     .portalSourceFilterGrid { display: grid; grid-template-columns: repeat(2,minmax(0,1fr)); gap: 6px; margin: 12px 0; }
@@ -2525,7 +2528,7 @@
     </div>
   </section>
 
-  <script src="js/chisel.version.js?rev=20261212-source-modal-v29115"></script>
+  <script src="js/chisel.version.js?rev=20261212-content-filter-v29116"></script>
   <main inert>
     <section class="panel">
       <div class="modeNav" aria-label="Chisel modes">
@@ -3197,6 +3200,12 @@
           </div>
           <dialog id="portalSourceFilterDialog" class="portalSourceFilterDialog" aria-labelledby="portalSourceFilterTitle">
             <h2 id="portalSourceFilterTitle">Currencies and sources</h2>
+            <fieldset class="portalContentFilter">
+              <legend>Show transactions</legend>
+              <label><input type="radio" name="portalContentMode" id="portalContentOnly" value="content" checked> Content only</label>
+              <label><input type="radio" name="portalContentMode" id="portalContentAll" value="all"> All transactions</label>
+              <p class="help">Hide ordinary payments and unrecognized binary data. Archived records are not deleted.</p>
+            </fieldset>
             <div class="portalSourceFilterActions">
               <button id="portalShowAllSourcesButton" class="secondaryButton" type="button">Select all</button>
               <button id="portalUnselectAllSourcesButton" class="secondaryButton" type="button">Unselect all</button>
@@ -3865,7 +3874,7 @@
   <script src="js/chisel.interactions.ui.js?rev=20261126-compact-comments-v28106"></script>
   <script src="js/chisel.portal.json.js?rev=20261127-json-formats-v2930"></script>
   <script src="js/chisel.metaid.js?rev=simplenote-v29106"></script>
-  <script src="js/chisel.portal.js?rev=20261212-source-modal-v29115"></script>
+  <script src="js/chisel.portal.js?rev=20261212-content-filter-v29116"></script>
   <script src="js/chisel.record-preview.js?rev=20261031-publication-v2813"></script>
   <script src="js/chisel.portal.publication.js?rev=20261118-send-confirm-v2851"></script>
   <script src="fixtures/etch/etch-fixtures.js?rev=20261212-chain-context-v29111"></script>

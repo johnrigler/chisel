@@ -4293,7 +4293,10 @@
     const button = $("#portalSourceFilterButton");
     if (!button) return;
     const count = PORTAL_FILTER_IDS.filter(getPortalFilterValue).length;
-    button.textContent = "Currencies: " + (count === PORTAL_FILTER_IDS.length ? "All" : count + " / " + PORTAL_FILTER_IDS.length);
+    button.textContent = "Currencies: " + (count === PORTAL_FILTER_IDS.length ? "All" : count + " / " + PORTAL_FILTER_IDS.length) + (portalContentOnly ? " · Content" : " · All tx");
+    const content = $("#portalContentOnly"), all = $("#portalContentAll");
+    if (content) content.checked = portalContentOnly;
+    if (all) all.checked = !portalContentOnly;
   }
 
   function selectPortalSources(ids) {
@@ -4395,12 +4398,14 @@
 
   const initialPortalFilters = new URLSearchParams(window.location.search);
   let portalFiltersReady = false;
+  let portalContentOnly = initialPortalFilters.get("content") !== "all";
   let portalMinBytes = Math.max(0, Number(initialPortalFilters.get("minBytes")) || 0);
   let portalArchiveYear = "";
   function syncPortalFilterUrl() {
     if (!portalFiltersReady) return;
     const url = new URL(window.location.href);
     const set = (key, value) => value ? url.searchParams.set(key, value) : url.searchParams.delete(key);
+    set("content", portalContentOnly ? "" : "all");
     set("year", portalArchiveYear);
     set("minBytes", portalMinBytes);
     set("q", $("#portalEvmWordSearch")?.value.trim());
@@ -4652,6 +4657,59 @@
     }
   }
 
+  // Classify display evidence, not financial value or generic record titles.
+  // A hidden row remains in the archive and in the loaded row store.
+  function readablePortalContent(value) {
+    if (typeof value !== "string") return false;
+    const text = value.trim();
+    if (!text || /[\u0000-\u0008\u000b\u000c\u000e-\u001f\u007f-\u009f\ufffd]/u.test(text)) return false;
+    if (/^(?:0x)?[0-9a-f]{8,}$/i.test(text) || /^(?:binary OP_RETURN|malformed OP_RETURN|truncated OP_RETURN|OP_RETURN data|(?:bitcoin|mvc|evm|bsv)?\s*transaction(?:\s|$)|Bitcoin Main Thunderword)/i.test(text)) return false;
+    return /[\p{L}\p{N}\p{S}]/u.test(text);
+  }
+
+  function portalRowHasContent(row) {
+    const s = row.summary || {};
+    const d = rawDecodedForRow(row) || {};
+    if (row.draftRecord || row.publication || metaIdPresentation(row)) return true;
+    if (safeArray(s.files).some(file => file && (file.mime || file.protocol || file.encrypted)) ||
+        s.recordType?.id || s.artifactId || s.imageCount || s.imageLines || s.ipfsCount ||
+        s.imageAssetPath || s.thumbnailUrl || d.image ||
+        safeArray(s.mediaCards).length || safeArray(d.mediaCards).length) return true;
+    if ([s.originalText, s.opReturnText, s.cleanText, d.message, d.text, d.body, d.artifact]
+        .some(readablePortalContent)) return true;
+    if (safeArray(s.evmWords).concat(safeArray(d.words)).some(readablePortalContent)) return true;
+    if (s.primaryUrl || safeArray(s.opReturnUrls).length) return true;
+    if (!row.raw) return false;
+    // Decode the native output, including provider JSON and OP_FALSE OP_RETURN.
+    const outputs = extractOutputs(row.raw);
+    if (outputs.some(out => {
+      const p = out.opReturnPayload;
+      if (!p) return false;
+      if (/^(?:00)?6a5d/i.test(p.scriptHex || "")) return false; // Runes
+      if (/^(ascii|utf8)$/.test(p.kind) && readablePortalContent(p.text)) return true;
+      return /^(?:89504e470d0a1a0a|ffd8ff|474946383[79]61|255044462d)/i.test(p.hex || "");
+    })) return true;
+    // Retain the existing Chisel address-based language and IPFS encoding.
+    return extractLines(row.raw).filter(looksLikeAddressLine).some(line => {
+      const record = classifyAddressLine(line, 0);
+      return /^(person|transport|subject|free-verse|artifact-index|image-chord-line|ipfs-v0-first-half|ipfs-v0-second-half)$/.test(record.kind)
+        && !!String(record.displayText || record.payloadText || record.artifactId || "").trim();
+    });
+  }
+
+  function portalContentAllows(row) {
+    if (!portalContentOnly) return true;
+    const query = getPortalSearchText();
+    if (query && exactPortalSearchId(query) === String(row.txid || "").replace(/^0x/i,"").toLowerCase()) return true;
+    // Explicit address histories and rabbit-trail address searches may reveal payments.
+    const search = $("#portalEvmWordSearch")?.value.trim() || "";
+    const trail = state.mainThunderword?.source === "rabbit-trail" ? state.mainThunderword.address : "";
+    if (trail && portalRowAddresses(row).some(address => canonicalMainThunderwordAddress(address) === canonicalMainThunderwordAddress(trail))) return true;
+    if (search && isPublicMainThunderwordAddress(search) &&
+        portalRowAddresses(row).some(address => canonicalMainThunderwordAddress(address) === canonicalMainThunderwordAddress(search))) return true;
+    return portalRowHasContent(row);
+  }
+
   function portalRowIsVisible(row) {
     const bytes = Number(row.summary?.transactionBytes || row.raw?.size || row.raw?.tx?.size || 0);
     if (portalMinBytes && bytes < portalMinBytes) return false;
@@ -4660,7 +4718,7 @@
       const year = stamp > 0 ? new Date(stamp * 1000).getUTCFullYear() : 0;
       if (!year || (portalArchiveYear === "Legacy" ? year >= 2019 : year !== Number(portalArchiveYear))) return false;
     }
-    return getPortalFilterValue(sourceIdForRow(row)) && portalRowMatchesSearch(row);
+    return getPortalFilterValue(sourceIdForRow(row)) && portalRowMatchesSearch(row) && portalContentAllows(row);
   }
 
   function installPortalYearFilter() {
@@ -4755,6 +4813,7 @@
     return {
       search: getPortalSearchText(),
       filters: filters,
+      contentOnly: portalContentOnly,
       page: state.portalPage || 1,
       expandedRowKeys: Object.keys(state.expandedRowKeys || {}),
       selectedRowKey: state.selectedRowKey || "",
@@ -4777,6 +4836,8 @@
         : true;
       setPortalFilterValue(id,value);
     });
+    portalContentOnly = snapshot.contentOnly !== false;
+    updatePortalSourceFilterButton();
     state.portalPage = Math.max(1,Number(snapshot.page) || 1);
     state.expandedRowKeys = Object.create(null);
     safeArray(snapshot.expandedRowKeys).forEach(function (key) {
@@ -7971,7 +8032,7 @@
     if (!filteredRows.length) {
       streamList.clear();
       list.classList.add("muted");
-      list.textContent = "◷ Looking for matching ThunderWords…";
+      list.textContent = portalContentOnly ? "No matching content in loaded records. Select All transactions in the Currencies filter to include payments and unclassified records." : "◷ Looking for matching ThunderWords…";
       setText("#portalExplorerCount", "◷ 0 shown · " + state.portalRows.length + " loaded");
       renderPortalPageControls(filteredRows);
       schedulePortalDiscovery();
@@ -10866,6 +10927,15 @@ function getPortalFirstCharacter() {
     if (showAll) showAll.onclick = function () { selectPortalSources(PORTAL_FILTER_IDS); };
     const unselectAll = $("#portalUnselectAllSourcesButton");
     if (unselectAll) unselectAll.onclick = function () { selectPortalSources([]); };
+    const contentOnly = $("#portalContentOnly"), contentAll = $("#portalContentAll");
+    const changeContentMode = function (only) {
+      portalContentOnly = only;
+      state.portalPage = 1;
+      updatePortalSourceFilterButton();
+      requestPortalRender();
+    };
+    if (contentOnly) contentOnly.onchange = () => { if (contentOnly.checked) changeContentMode(true); };
+    if (contentAll) contentAll.onchange = () => { if (contentAll.checked) changeContentMode(false); };
     const sourceFilterButton = $("#portalSourceFilterButton");
     const sourceFilterDialog = $("#portalSourceFilterDialog");
     if (sourceFilterButton && sourceFilterDialog) {
