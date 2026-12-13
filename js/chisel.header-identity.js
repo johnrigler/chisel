@@ -30,6 +30,10 @@
       const address = document.getElementById("polygonSendAddress")?.value.trim();
       return address ? {address, ticker:"POL"} : null;
     }
+    if(document.body?.dataset.mode==="send"){
+      const current=window.CHISEL_SEND_IDENTITY?.();
+      return current?{address:current.address,ticker:current.ticker}:null;
+    }
     const active = window.CHISEL_ACTIVE_ACCOUNT;
     if (active && active.accountOnly && sendSelect.value === active.currency) {
       return { address:active.address, ticker:active.ticker };
@@ -53,6 +57,15 @@
       badge.title = "Active Send network: Polygon mainnet (137)";
       sendSelect.hidden = true;
       if (qrButton) qrButton.disabled = !addressContext() || typeof window.QRCode !== "function";
+      return;
+    }
+    if(document.body?.dataset.mode==="send"){
+      const current=window.CHISEL_SEND_IDENTITY?.();
+      badge.textContent=current?.ticker||"";
+      badge.hidden=!current;
+      badge.title=current?(current.unlocked?"Signing key loaded locally":"Public address only; signing key locked"):"";
+      sendSelect.hidden=false;
+      if(qrButton)qrButton.disabled=!current||typeof window.QRCode!=="function";
       return;
     }
     const active = window.CHISEL_ACTIVE_ACCOUNT;

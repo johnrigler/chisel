@@ -166,6 +166,7 @@
     sendPayload: null,
     sendResult: null,
     manualContext: null,
+    expectedSendAccount: null,
     identityPrivateKeyHex: "",
     identityCompressed: true,
     identityAccounts: [],
@@ -1513,6 +1514,10 @@ function clearOutputs() {
     elems.sendButton.title = accountOnly ? "Receiving and balance checks are available. Sending is a later phase." : "";
     const hasSenderAddress = Boolean(elems.senderAddress && elems.senderAddress.value.trim());
     const hasSenderWif = Boolean(elems.senderWif && elems.senderWif.value.trim());
+    const identity=publicSendIdentity();
+    const identityState=document.getElementById("sendIdentityState");
+    if(identityState)identityState.textContent=identity?(identity.unlocked?"Signing key loaded locally.":"Public identity only. Unlock matching key to sign."):"No signing identity loaded.";
+    if(identity&&!hasSenderWif)elems.sendButton.disabled=true;
     if (elems.saveCredentialButton) {
       elems.saveCredentialButton.disabled = state.isLoading || !hasSenderAddress || !hasSenderWif;
     }
@@ -1773,6 +1778,7 @@ function getMinimumRequiredFeeUnits(coin, values) {
     const imported = await CHISEL.keys.accountFromKey(values.senderWif, coin);
     values.senderWif = imported.wif;
     const account = imported.account;
+    assertSendAccount(coin,account);
 
     setAccountData({
       currency: coin.NAME,
@@ -2152,6 +2158,7 @@ function getMinimumRequiredFeeUnits(coin, values) {
     const imported = await CHISEL.keys.accountFromKey(values.senderWif, coin);
     values.senderWif = imported.wif;
     const account = imported.account;
+    assertSendAccount(coin,account);
     setAccountData({
       currency: coin.NAME,
       ticker: coin.TICKER,
@@ -2300,7 +2307,14 @@ return;
       return;
     }
     document.body.dataset.sendNetwork = "utxo";
+    const changed=state.lastUtxoCurrency!==elems.currency.value;
     state.lastUtxoCurrency = elems.currency.value || DEFAULT_CURRENCY_KEY;
+    if(changed){
+      state.expectedSendAccount=null;elems.senderWif.value="";
+      clearRecipientRows();state.manualContext=null;
+      lastSentTransactionId="";
+      const receipt=document.getElementById("sendConfirmation");if(receipt)receipt.textContent="";
+    }
     if (["polygon","send"].includes(document.body.dataset.mode)) setGuiMode("send");
     clearOutputs();
     setStatusMessage(STATUS_IDLE, false);
@@ -2530,6 +2544,11 @@ function onClickAddCommonAddressButton() {
 
     buttons.forEach(function bindModeButton(button) {
       button.onclick = function onModeButtonClick() {
+        const card=document.getElementById("portalPersonalAccount");
+        const address=document.getElementById("portalPersonalAccountAddress")?.textContent.trim();
+        if(button.dataset.modeTarget==="send"&&document.body.dataset.mode==="portal"&&!card?.hidden&&address&&CHISEL.coins[card?.dataset.currency]){
+          openSendForPublicAccount(card.dataset.currency,address);return;
+        }
         setGuiMode(button.dataset.modeTarget);
       };
     });
@@ -2544,6 +2563,61 @@ function onClickAddCommonAddressButton() {
     elems.senderWif.value = wif;
     elems.senderWif.dispatchEvent(new Event("input", { bubbles: true }));
     elems.senderWif.dispatchEvent(new Event("change", { bubbles: true }));
+  }
+
+  function publicSendIdentity(){
+    const coin=getCoin(),expected=state.expectedSendAccount,active=window.CHISEL_ACTIVE_ACCOUNT;
+    const account=expected?.currency===coin.NAME?expected:active?.currency===coin.NAME?active:null;
+    if(!account?.address)return null;
+    return {currency:coin.NAME,ticker:coin.TICKER,address:account.address,
+      unlocked:Boolean(state.identityPrivateKeyHex&&elems.senderWif.value.trim()&&elems.senderAddress.value===account.address)};
+  }
+  function assertSendAccount(coin,account){
+    const expected=state.expectedSendAccount;
+    if(expected&&expected.currency===coin.NAME&&account.address!==expected.address)throw Error("The key does not match the selected public identity. Choose its saved credential or switch identity.");
+  }
+  async function openSendForPublicAccount(currency,address){
+    if(!CHISEL.coins[currency]||!address)return false;
+    if(state.isLoading)return false;
+    const changed=elems.currency.value!==currency;
+    if(changed){
+      elems.currency.value=currency;state.lastUtxoCurrency=currency;
+      clearRecipientRows();state.manualContext=null;
+    }
+    document.body.dataset.sendNetwork="utxo";
+    state.expectedSendAccount={currency,address};
+    clearOutputs();elems.senderWif.value="";
+    setCurrencyForm();
+    setInputValue(elems.senderAddress,address);
+    setGuiMode("send");
+    render();
+    try{
+      if(state.identityPrivateKeyHex&&await applyIdentityToSelectedCurrency())return true;
+    }catch(_){}
+    if(state.expectedSendAccount?.address===address&&getCoin().NAME===currency){
+      setInputValue(elems.senderAddress,address);
+      setStatusMessage("Public identity loaded. Unlock its matching saved key to sign.",false);
+      startReceiveMonitor();
+      window.dispatchEvent(new CustomEvent("chisel:active-account",{detail:{currency,address}}));
+    }
+    return true;
+  }
+  async function restoreSendCredential(){
+    const expected=state.expectedSendAccount,coin=getCoin();
+    if(!window.PasswordCredential||!navigator.credentials?.get){
+      elems.senderWif.focus();setStatusMessage("Select the saved WIF in the password field. Direct credential selection is unavailable.",false);return;
+    }
+    try{
+      const credential=await navigator.credentials.get({password:true,mediation:"required"});
+      if(!credential)return;
+      if(getCoin().NAME!==coin.NAME||state.expectedSendAccount!==expected)return;
+      const imported=await CHISEL.keys.accountFromKey(credential.password,coin);
+      if(imported.account.address!==credential.id)throw Error("Credential address mismatch.");
+      assertSendAccount(coin,imported.account);
+      if(getCoin().NAME!==coin.NAME||state.expectedSendAccount!==expected)return;
+      elems.senderWif.value=imported.wif;
+      await promoteEnteredWifToPortal();
+    }catch(_){setStatusMessage("Saved key does not match this identity, or credential selection was cancelled.",true);}
   }
 
   function announcePortalPublicAccount(coin, account, options) {
@@ -2578,7 +2652,9 @@ function onClickAddCommonAddressButton() {
       const imported = await CHISEL.accountFromSharedWif(wif, coin);
       const account = imported.account;
       if (!elems.senderWif || elems.senderWif.value.trim() !== wif || getCoin().NAME !== coin.NAME) return;
+      assertSendAccount(coin,account);
       elems.senderWif.value = imported.wif;
+      state.expectedSendAccount={currency:coin.NAME,address:account.address};
       state.identityPrivateKeyHex = account.privateKeyHex || state.identityPrivateKeyHex;
       state.identityCompressed = account.compressed !== false;
       setInputValue(elems.senderAddress, account.address);
@@ -2671,7 +2747,8 @@ function onClickAddCommonAddressButton() {
     const account = await coin.wifToAccount(wif);
 
     if (getCoin().NAME !== coin.NAME || state.identityPrivateKeyHex !== privateKeyHex) return false;
-
+    assertSendAccount(coin,account);
+    state.expectedSendAccount={currency:coin.NAME,address:account.address};
     elems.senderWif.value = wif;
     setInputValue(elems.senderAddress, account.address);
     setAccountData({
@@ -2756,6 +2833,7 @@ function onClickAddCommonAddressButton() {
       return false;
     }
 
+    state.expectedSendAccount=null;
     if (payload.privateKeyHex) {
       state.identityPrivateKeyHex = CHISEL.keys.validate(payload.privateKeyHex);
       state.identityCompressed = payload.compressed !== false;
@@ -3314,6 +3392,7 @@ function init() {
       switchIdentityButton.onclick = function () {
         stopReceiveMonitor();
         state.identityPrivateKeyHex = "";
+        state.expectedSendAccount = null;
         state.identityAccounts = [];
         state.identityCompressed = true;
         window.CHISEL_PUBLIC_ACCOUNTS = [];
@@ -3334,6 +3413,8 @@ function init() {
     elems.senderWif.onkeydown = onKeydownSenderWif;
     const loadIdentityButton = document.getElementById("loadIdentityButton");
     if (loadIdentityButton) loadIdentityButton.onclick = promoteEnteredWifToPortal;
+    const restore=document.getElementById("restoreSenderCredential");
+    if(restore)restore.onclick=restoreSendCredential;
     elems.senderWif.onchange = function onSenderWifChange() {
       stopReceiveMonitor();
       promoteEnteredWifToPortal();
@@ -3529,6 +3610,8 @@ function init() {
 
   window.setGuiMode = setGuiMode;
   window.openPolygonSend = openPolygonSend;
+  window.openSendForPublicAccount = openSendForPublicAccount;
+  window.CHISEL_SEND_IDENTITY = publicSendIdentity;
   window.getCoin = getCoin;
   window.getCoinName = getCoinName;
   window.runBuildSignDecodeSend = runBuildSignDecodeSend;

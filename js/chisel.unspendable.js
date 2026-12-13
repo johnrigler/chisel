@@ -718,6 +718,17 @@
 
     const versionBytes = getVersionBytes(normalizedPrefix);
     const stem28 = message.padEnd(28, "z");
+    // Base58 already decodes leading 1s as zero bytes. Do not pad twice.
+    if (versionBytes[0] === 0) {
+      if (/^1{28}$/.test(message)) return base58CheckEncode(new Uint8Array(20),versionBytes);
+      for(let length=34;length>=28;length--){
+        const decoded=base58ToBytes(stem28.padEnd(length,"X"));
+        if(decoded.length!==25||decoded[0]!==0)continue;
+        const address=await base58CheckEncode(decoded.slice(1,21),versionBytes);
+        if(address.startsWith(stem28))return address;
+      }
+      throw Error("No valid Bitcoin P2PKH address preserves the requested stem.");
+    }
     const fakeAddress = stem28.padEnd(34, "X");
     const payloadBytes = base58DecodeUnchecked(fakeAddress, versionBytes);
 

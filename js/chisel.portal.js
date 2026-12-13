@@ -10207,6 +10207,7 @@ function getPortalFirstCharacter() {
       addRecord.disabled = clean.accountOnly && !polygonAccount;
       addRecord.onclick = function () {
         if (polygonAccount) window.openPolygonSend({expectedAddress:clean.address});
+        else if(window.openSendForPublicAccount)window.openSendForPublicAccount(clean.coin,clean.address);
         else window.setGuiMode("send");
       };
     }
@@ -10642,6 +10643,9 @@ function getPortalFirstCharacter() {
     }
     if (state.personalAccount) {
       const prepared = populatePersonalAccountFields(state.personalAccount);
+      if(prepared&&document.body.dataset.mode==="send"&&document.body.dataset.sendNetwork!=="polygon"&&document.getElementById("currency")?.value===prepared.account.coin&&!window.CHISEL_ACTIVE_ACCOUNT?.address){
+        window.openSendForPublicAccount?.(prepared.account.coin,prepared.account.address);
+      }
       if (prepared && !prepared.account.accountOnly && !state.urlMainThunderwordRequest) restorePersonalTxCache(prepared.account, prepared.entry);
     }
     window.addEventListener("chisel:identity-accounts", function (event) {

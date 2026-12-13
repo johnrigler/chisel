@@ -10,8 +10,8 @@
     },
     {
       "path": "js/chisel.unspendable.js",
-      "sha256": "c5359a3552addfafae21b23bacab6b0cd86b941c2627eb16fd755b750652969f",
-      "bytes": 21749
+      "sha256": "2d15d6441e9fe55533598dddc3a38812561bb7abfab73e7966d27a8c3a40d7e8",
+      "bytes": 22349
     },
     {
       "path": "js/chisel.sign.js",
@@ -60,8 +60,8 @@
     },
     {
       "path": "js/chisel.litecoin.js",
-      "sha256": "5dd22f74677ed0aee61336d1027bf5c6fecb67fef0dfa16b90ab9fc5014924df",
-      "bytes": 8210
+      "sha256": "aca2c7c0d833b394fadf20d9eebf59854f8c39a2c6eea1b5965075894fa05369",
+      "bytes": 8291
     },
     {
       "path": "js/chisel.networks.js",
@@ -93,7 +93,7 @@
     "public-provider": "Driver uses one or more public provider APIs for UTXOs, transaction lookup, and broadcast."
   },
   "keyPrintTool": "tools/keyPrint/index.html",
-  "sha256": "2f6b28170f796977bb838195887016288f44e5494e3116f6993e50800b7b993e",
-  "bytes": 324277,
+  "sha256": "cc15128df1b3dbc69516c332e7404a890022cd9a5b46d6557a7ada4639b92dd8",
+  "bytes": 324877,
   "externalRuntimeDependencies": []
 }

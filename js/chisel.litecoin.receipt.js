@@ -68,7 +68,7 @@
 
     const sendConfirmation = document.getElementById("sendConfirmation");
     const sendResult = document.getElementById("sendResultJson");
-    const host = sendConfirmation || (sendResult && sendResult.parentNode);
+    const host = (sendConfirmation && sendConfirmation.parentNode) || (sendResult && sendResult.parentNode);
     if (!host) return null;
 
     panel = document.createElement("div");
@@ -80,9 +80,16 @@
     return panel;
   }
 
+  const latest={};
   function render(receipt) {
-    const panel = ensurePanel();
-    if (!panel || !receipt) return;
+    if(receipt)latest[receipt.network==="testnet"?"testnet":"mainnet"]=receipt;
+    const selected=document.getElementById("currency")?.value;
+    const network=document.body?.dataset.sendNetwork==="polygon"?"":selected==="litecoin"?"mainnet":selected==="litecoinTestnet"?"testnet":"";
+    const panel=ensurePanel();
+    if(!panel)return;
+    receipt=network?latest[network]:null;
+    panel.hidden=!receipt;
+    if(!receipt){panel.textContent="";return;}
 
     const urls = receipt.urls || explorerUrls(receipt.network, receipt.txid, receipt.blockHash, receipt.blockHeight);
     const lines = [
@@ -250,6 +257,9 @@
   }
 
   function resume() {
+    document.getElementById("currency")?.addEventListener("change",()=>render());
+    window.addEventListener("chisel:mode",()=>render());
+    window.addEventListener("chisel:polygon-send",()=>render());
     const pending = load(WATCH_KEY);
     if (pending && pending.txid) {
       start(pending.txid, pending.network || "mainnet");
