@@ -1,0 +1,25 @@
+<!doctype html>
+<html lang="en"><head><meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'self' file:; style-src 'unsafe-inline'; connect-src 'none'; form-action 'none'; base-uri 'none'; object-src 'none'">
+<title data-chisel-release-title="Derivation finder">Chisel Bitcoin derivation finder</title>
+<style>
+:root{color-scheme:dark}*{box-sizing:border-box}body{margin:0;background:#0b0d10;color:#e6edf3;font:16px/1.5 ui-monospace,monospace}main{max-width:780px;margin:auto;padding:20px;display:grid;gap:16px}section{border:1px solid #2c3642;border-radius:12px;background:#11161c;padding:16px;display:grid;gap:12px}h1,h2,p{margin:0}label{display:grid;gap:4px}input,button{font:inherit;color:inherit;background:#171d24;border:1px solid #3b4653;border-radius:8px;padding:10px;min-width:0}button{cursor:pointer;font-weight:700}button:disabled{opacity:.45;cursor:default}a{color:#a9bfff}code{color:#c5f467;overflow-wrap:anywhere}progress{width:100%}.warning{color:#ffd166}.muted{color:#91a4b7}.grid{display:grid;grid-template-columns:1fr 1fr;gap:8px}.actions{display:flex;gap:8px;flex-wrap:wrap}[hidden]{display:none!important}
+</style></head><body><main>
+<section><h1>Bitcoin derivation finder</h1><p>Find the BIP32 path for a known public Bitcoin address. Searches BIP84, BIP44 and BIP49, including hardened account branches and receive/change indexes.</p><p class="warning">For real recovery words, use a trusted local checkout offline. Disconnect the network before entering words. Disable keyboard prediction or use a trusted physical keyboard. The page blocks network requests and does not store recovery words.</p><p id="offlineStatus" role="status"></p><a href="identity.html">Back to Chisel identity</a></section>
+<section><label>Known Bitcoin address<input id="target" type="text" autocomplete="off" autocapitalize="none" autocorrect="off" spellcheck="false" placeholder="bc1q… or 1… or 3…"></label>
+<label>BIP39 recovery words<input id="mnemonic" type="password" autocomplete="off" autocapitalize="none" autocorrect="off" spellcheck="false" disabled></label>
+<label>Optional BIP39 passphrase<input id="passphrase" type="password" autocomplete="off" autocapitalize="none" autocorrect="off" spellcheck="false" disabled></label>
+<div class="grid"><label>First account<input id="accountStart" type="number" min="0" max="9999" value="0"></label><label>Last account<input id="accountEnd" type="number" min="0" max="9999" value="49"></label><label>First address index<input id="indexStart" type="number" min="0" max="9999" value="0"></label><label>Last address index<input id="indexEnd" type="number" min="0" max="9999" value="9"></label></div>
+<label style="display:block"><input id="includeChange" type="checkbox" checked> Include internal/change branch</label>
+<p class="muted">Inclusive ranges; at most 30,000 paths per run. Searches the standard purpose for your address type first, then alternate purposes. Taproot, multisig and nonstandard paths are not covered.</p>
+<div class="actions"><button id="find" disabled>FIND PATH</button><button id="stop" disabled>STOP</button><button id="clear">CLEAR</button></div>
+<progress id="progress" value="0" max="1"></progress><p id="status" role="status" aria-live="polite">Enter a public address and go offline.</p></section>
+<section id="result" hidden><h2>Exact address match</h2><label>Derivation path<code id="path"></code></label><label>Matched address<code id="matched"></code></label><label>Same-key legacy P2PKH address<code id="legacy"></code></label><label>Same-key native SegWit address<code id="segwit"></code></label><p class="muted">Only public information is shown. Use the exact path in a trusted offline wallet to recover the key. Finding a path does not sign or broadcast a transaction.</p></section>
+</main>
+<script src="js/chisel.version.js?rev=20261212-pathfinder-v29109"></script>
+<script src="vendor/ethers-6.6.0.umd.min.js"></script>
+<script src="js/chisel.sign.js?rev=20261209-shared-keys-v2982"></script>
+<script src="js/chisel.wallet.js?rev=20261212-pathfinder-v29109"></script>
+<script src="js/chisel.derivation.ui.js?rev=20261212-pathfinder-v29109"></script>
+</body></html>

@@ -21,6 +21,8 @@ case "${1:-all}" in
     node tools/build-driver.mjs --check
     node --check js/chisel.sign.js
     node --check js/chisel.identity.js
+    node --check js/chisel.wallet.js
+    node --check js/chisel.derivation.ui.js
     node --check js/chisel.sign.backend.js
     node --check js/chisel.safety.js
     node --check js/chisel.ravencoin.js
