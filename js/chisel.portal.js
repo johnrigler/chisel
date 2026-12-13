@@ -9310,7 +9310,127 @@
     }
   }
 
+
+  // A small read-only head reader. The annual workers own durable custody.
+  // Never block the initial render or mistake this bounded sample for coverage.
+  const liveBlockReaders = {
+    mvc: {base:"https://api.microvisionchain.com/open-api-mvc", tipPath:"/block/info", blocks:new Map(), tip:0},
+    bsv: {base:"https://api.whatsonchain.com/v1/bsv/main", tipPath:"/chain/info", blocks:new Map(), tip:0}
+  };
+  let liveBlockBusy = false, liveBlockTimer = null;
+
+  async function liveBlockJson(url, limit=2*1024*1024) {
+    const controller = new AbortController();
+    const timer = window.setTimeout(()=>controller.abort(), 12000);
+    try {
+      const response = await fetch(url,{signal:controller.signal,cache:"no-store",credentials:"omit"});
+      if (!response.ok) throw Error("HTTP "+response.status);
+      const reader = response.body.getReader();
+      const chunks=[]; let total=0;
+      while (true) {
+        const part=await reader.read();
+        if(part.done) break;
+        total+=part.value.length;
+        if(total>limit){controller.abort();throw Error("Live preview exceeds byte budget");}
+        chunks.push(part.value);
+      }
+      const bytes=new Uint8Array(total);let offset=0;
+      for(const part of chunks){bytes.set(part,offset);offset+=part.length;}
+      return JSON.parse(new TextDecoder().decode(bytes));
+    } finally { window.clearTimeout(timer); }
+  }
+
+  async function liveBlockInventory(coin, reader, height) {
+    const b=await liveBlockJson(reader.base+(coin==="mvc"?"/block/":"/block/height/")+height);
+    const hash=coin==="mvc"?b.blockHash:b.hash;
+    const count=Number(coin==="mvc"?b.txCount:b.txcount??b.num_tx??b.nTx);
+    const stamp=Number(coin==="mvc"?b.timestamp/1000:b.time);
+    if(Number(b.height)!==height || !/^[0-9a-f]{64}$/i.test(hash) ||
+        !Number.isSafeInteger(count)||count<1||!Number.isFinite(stamp)||stamp<=0) throw Error("Invalid live block metadata");
+    const previous=reader.blocks.get(height);
+    if(previous && previous.hash===hash) return previous;
+    const block={height,hash,count,stamp,offset:0,ids:[],done:false};
+    if(coin==="bsv" && Array.isArray(b.tx)) block.ids=b.tx;
+    if(coin==="mvc" && count===1) block.ids=[b.merkleRoot];
+    reader.blocks.set(height,block);
+    return block;
+  }
+
+  async function liveBlockIds(coin, reader, block) {
+    if(block.offset<block.ids.length) return;
+    if(coin==="mvc"){
+      const response=await liveBlockJson(reader.base+"/block/"+block.height+"/tx?cursor="+block.offset+"&size=50");
+      if(response.code!==0 || !Array.isArray(response.data?.tx)) throw Error("MVC transaction inventory unavailable");
+      block.ids=block.ids.slice(0,block.offset).concat(response.data.tx);
+    } else {
+      // WhatsOnChain exposes individual transaction positions for paged blocks.
+      const response=await liveBlockJson(reader.base+"/block/height/"+block.height+"/txindex/"+block.offset);
+      const id=typeof response==="string"?response:response.txid||response.txId;
+      block.ids[block.offset]=id;
+    }
+    if(!block.ids[block.offset]) throw Error("Live block inventory incomplete");
+  }
+
+  async function readLiveBlockSlice(coin, reader) {
+    const tip=await liveBlockJson(reader.base+reader.tipPath);
+    const height=Number(tip.blocks);
+    if(tip.chain!=="main"||!Number.isSafeInteger(height)||height<1) throw Error("Invalid mainnet tip");
+    reader.tip=height;
+    // Newest first, then recent unexamined blocks. Bound browser work to a
+    // rolling 12-block window; archival workers handle historical gaps.
+    for(const h of reader.blocks.keys()) if(h<height-11||h>height) reader.blocks.delete(h);
+    const candidates=Array.from({length:Math.min(12,height)},(_,i)=>height-i);
+    const h=candidates.find(n=>!reader.blocks.get(n)?.done) ?? height;
+    const block=await liveBlockInventory(coin,reader,h);
+    if(block.done) return;
+    for(let i=0;i<8&&block.offset<block.count;i++){
+      await liveBlockIds(coin,reader,block);
+      const id=String(block.ids[block.offset]||"").toLowerCase();
+      if(!/^[0-9a-f]{64}$/.test(id)) throw Error("Invalid live transaction ID");
+      const key=rowKey({coin,txid:id});
+      if(!state.portalRowKeys[key]){
+        let raw;
+        if(coin==="mvc"){
+          const value=await liveBlockJson(reader.base+"/tx/"+id+"/raw");
+          if(!/^(?:[0-9a-f]{2})+$/i.test(value.hex||"")) throw Error("Invalid MVC transaction bytes");
+          raw=await window.CHISEL_UTXO_WIRE.decodeTransaction(Uint8Array.from(value.hex.match(/../g),x=>parseInt(x,16)),coin);
+          if(raw.txid!==id) throw Error("MVC transaction ID mismatch");
+        }else{
+          raw=await liveBlockJson(reader.base+"/tx/hash/"+id);
+          if(String(raw.txid||"").toLowerCase()!==id) throw Error("BSV transaction ID mismatch");
+        }
+        raw=Object.assign({},raw,{coin,blockHeight:h,blockHash:block.hash,blockTime:block.stamp});
+        const entry=indexEntryForCoin(coin,null);
+        const row={coin,index:entry,txid:id,raw,summary:extractSummary(raw,entry),blockTime:block.stamp,confirmed:true,
+          streamLabel:"Live block "+h,discoverySource:"live-block-preview"};
+        upsertPortalRow(row,{silent:true,deferSort:true,ledgerObserved:true});
+      }
+      block.offset++;
+    }
+    block.done=block.offset>=block.count;
+    requestPortalRender();
+  }
+
+  async function refreshLiveBlockHeads() {
+    if(liveBlockBusy||document.hidden||document.body.dataset.mode!=="portal"||
+      (recordView&&recordView.active())) return;
+    liveBlockBusy=true;
+    try {
+      await Promise.allSettled(Object.entries(liveBlockReaders).map(async ([coin,reader])=>{
+        if(!getPortalFilterValue(coin))return;
+        try{await readLiveBlockSlice(coin,reader);}catch(error){console.warn("Live "+coin+" block preview:",error);}
+      }));
+    } finally {liveBlockBusy=false;requestPortalRender();}
+  }
+
+  function startLiveBlockPolling() {
+    if(liveBlockTimer!==null)return;
+    window.setTimeout(refreshLiveBlockHeads,1500);
+    liveBlockTimer=window.setInterval(refreshLiveBlockHeads,60000);
+  }
+
   function startLiveLedgerPolling() {
+    startLiveBlockPolling();
     if (state.liveLedgerTimer) window.clearInterval(state.liveLedgerTimer);
     state.liveLedgerTimer = null;
     if (!configBool("liveLedgerRefresh", true)) return;
