@@ -4286,6 +4286,20 @@
     state.portalSourceFilters[id] = !!value;
     const box = portalFilterCheckbox(id);
     if (box) box.checked = !!value;
+    updatePortalSourceFilterButton();
+  }
+
+  function updatePortalSourceFilterButton() {
+    const button = $("#portalSourceFilterButton");
+    if (!button) return;
+    const count = PORTAL_FILTER_IDS.filter(getPortalFilterValue).length;
+    button.textContent = "Currencies: " + (count === PORTAL_FILTER_IDS.length ? "All" : count + " / " + PORTAL_FILTER_IDS.length);
+  }
+
+  function selectPortalSources(ids) {
+    PORTAL_FILTER_IDS.forEach(id => setPortalFilterValue(id, ids.includes(id)));
+    state.portalPage = 1;
+    requestPortalRender();
   }
 
   function clearPortalSearch() {
@@ -4650,7 +4664,7 @@
   }
 
   function installPortalYearFilter() {
-    const anchor = $("#portalFocusBsvButton");
+    const anchor = $("#portalSourceFilterButton") || $("#portalFocusBsvButton");
     if (!anchor || $("#portalArchiveYear")) return;
     const label = document.createElement("label");
     label.className = "inlineOption compactOption";
@@ -10792,6 +10806,7 @@ function getPortalFirstCharacter() {
       if (!box) return;
       box.onchange = function () {
         state.portalSourceFilters[id] = !!box.checked;
+        updatePortalSourceFilterButton();
         state.portalPage = 1;
         requestPortalRender();
       };
@@ -10848,7 +10863,17 @@ function getPortalFirstCharacter() {
       });
     };
     const showAll = $("#portalShowAllSourcesButton");
-    if (showAll) showAll.onclick = function () { focusPortalSources(PORTAL_FILTER_IDS.slice()); };
+    if (showAll) showAll.onclick = function () { selectPortalSources(PORTAL_FILTER_IDS); };
+    const unselectAll = $("#portalUnselectAllSourcesButton");
+    if (unselectAll) unselectAll.onclick = function () { selectPortalSources([]); };
+    const sourceFilterButton = $("#portalSourceFilterButton");
+    const sourceFilterDialog = $("#portalSourceFilterDialog");
+    if (sourceFilterButton && sourceFilterDialog) {
+      sourceFilterButton.onclick = function () {
+        if (!sourceFilterDialog.open) sourceFilterDialog.showModal();
+      };
+    }
+    updatePortalSourceFilterButton();
 
     const saveBundle = $("#portalSaveBundleButton");
     if (saveBundle) saveBundle.onclick = function () {

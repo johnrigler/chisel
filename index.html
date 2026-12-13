@@ -1303,6 +1303,39 @@
       background: rgba(255,255,255,0.68);
     }
 
+    .portalStreamPanel .portalFilterBar {
+      display: flex;
+      flex-wrap: wrap;
+      gap: 8px;
+      padding: 0;
+      border: 0;
+      background: transparent;
+    }
+    #portalSourceFilterButton { white-space: nowrap; flex: 0 0 auto; }
+    dialog.portalSourceFilterDialog {
+      box-sizing: border-box;
+      width: min(420px, calc(100% - 24px));
+      max-height: calc(100% - 24px);
+      overflow: auto;
+      padding: 18px;
+      border: 1px solid var(--border);
+      border-radius: 12px;
+      background: #fff;
+      color: #17212b;
+    }
+    dialog.portalSourceFilterDialog::backdrop { background: rgba(0,0,0,.55); }
+    .portalSourceFilterDialog h2 { font-size: 1.1rem; margin: 0 0 12px; }
+    .portalSourceFilterActions { display: flex; flex-wrap: wrap; gap: 8px; margin: 10px 0; }
+    .portalSourceFilterGrid { display: grid; grid-template-columns: repeat(2,minmax(0,1fr)); gap: 6px; margin: 12px 0; }
+    .portalSourceFilterGrid .compactOption {
+      color: inherit;
+      min-height: 38px;
+      padding: 3px 4px;
+      font-size: .9rem;
+      cursor: pointer;
+    }
+    .portalSourceFilterGrid input { flex: 0 0 auto; width: 18px; height: 18px; }
+
     .portalFilterBar .filterLabel {
       font-size: 0.8rem;
       text-transform: uppercase;
@@ -2492,7 +2525,7 @@
     </div>
   </section>
 
-  <script src="js/chisel.version.js?rev=20261212-thunderword-scanner-v29114"></script>
+  <script src="js/chisel.version.js?rev=20261212-source-modal-v29115"></script>
   <main inert>
     <section class="panel">
       <div class="modeNav" aria-label="Chisel modes">
@@ -3156,7 +3189,19 @@
             <p id="portalThumbnailStatus" class="help" role="status">Uploads off. Shared previews can still be read.</p>
           </details>
           <div class="portalFilterBar" aria-label="Portal stream filters">
-            <span class="filterLabel">show</span>
+            <button id="portalSourceFilterButton" class="secondaryButton portalPageButton" type="button" aria-haspopup="dialog" aria-controls="portalSourceFilterDialog">Currencies: All</button>
+            <div class="portalSearchGroup">
+              <input id="portalEvmWordSearch" type="search" spellcheck="false" autocomplete="off" aria-label="Search words or title" placeholder="Search words, title, TXID or Twetch URL">
+              <button id="portalClearWordSearchButton" class="secondaryButton portalPageButton" type="button" aria-label="Clear search filter">Clear search</button>
+            </div>
+          </div>
+          <dialog id="portalSourceFilterDialog" class="portalSourceFilterDialog" aria-labelledby="portalSourceFilterTitle">
+            <h2 id="portalSourceFilterTitle">Currencies and sources</h2>
+            <div class="portalSourceFilterActions">
+              <button id="portalShowAllSourcesButton" class="secondaryButton" type="button">Select all</button>
+              <button id="portalUnselectAllSourcesButton" class="secondaryButton" type="button">Unselect all</button>
+            </div>
+            <div class="portalSourceFilterGrid">
             <label class="inlineOption compactOption"><input id="portalFilterDigibyte" type="checkbox"> DGB</label>
             <label class="inlineOption compactOption"><input id="portalFilterRavencoin" type="checkbox"> RVN</label>
             <label class="inlineOption compactOption"><input id="portalFilterLitecoin" type="checkbox"> LTC</label>
@@ -3170,19 +3215,23 @@
             <label class="inlineOption compactOption"><input id="portalFilterEvmChisel" type="checkbox"> Chisel (POL)</label>
             <label class="inlineOption compactOption"><input id="portalFilterEvmPolygonThunderword" type="checkbox"> Polygon Thunderword</label>
             <label class="inlineOption compactOption"><input id="portalFilterOther" type="checkbox"> Other</label>
-            <div class="portalSearchGroup">
-              <input id="portalEvmWordSearch" type="search" spellcheck="false" autocomplete="off" aria-label="Search words or title" placeholder="Search words, title, TXID or Twetch URL">
-              <button id="portalClearWordSearchButton" class="secondaryButton portalPageButton" type="button" aria-label="Clear search filter">Clear search</button>
             </div>
+            <details>
+              <summary>Quick selections</summary>
+              <div class="portalSourceFilterActions">
             <button id="portalFocusGomezButton" class="secondaryButton portalPageButton" type="button">only Gomez</button>
             <button id="portalFocusJethroButton" class="secondaryButton portalPageButton" type="button">only Jethro</button>
             <button id="portalFocusBsvButton" class="secondaryButton portalPageButton" type="button">only BSV</button>
             <button id="portalFocusMvcButton" class="secondaryButton portalPageButton" type="button">only SPACE</button>
-            <a class="portalPayloadLink" href="https://openagentinternet.org/browser/pin/45f3e855b9684649eaf11069833492fa0fa152c27fcc8a1cb8a03131c0cafe6ei0" target="_blank" rel="noopener noreferrer">Agent discovery trail ↗</a>
-            <button id="portalShowAllSourcesButton" class="secondaryButton portalPageButton" type="button">show all</button>
-          </div>
+              </div>
+            </details>
+            <form method="dialog" class="portalSourceFilterActions">
+              <button class="secondaryButton" type="submit" autofocus>Done</button>
+            </form>
+          </dialog>
           <details id="portalMvcDiscovery" class="portalDrawer">
             <summary>SPACE / MetaID discovery</summary>
+            <a class="portalPayloadLink" href="https://openagentinternet.org/browser/pin/45f3e855b9684649eaf11069833492fa0fa152c27fcc8a1cb8a03131c0cafe6ei0" target="_blank" rel="noopener noreferrer">Agent discovery trail ↗</a>
             <p class="help">Discovery seed: encrypted SimpleGroupChat PIN → 阿卫 (A-Wei) bot profile → four-watchers-board MetaApp → observed AI_Sunny profile. The app PIN is not yet verified. These are screenshot-derived navigation steps, not verified ledger relationships.</p>
             <p><a href="https://openagentinternet.org/browser/pin/45f3e855b9684649eaf11069833492fa0fa152c27fcc8a1cb8a03131c0cafe6ei0" target="_blank" rel="noopener noreferrer">Original chat PIN in Agent Browser</a> · <a href="https://man.metaid.io/pin/45f3e855b9684649eaf11069833492fa0fa152c27fcc8a1cb8a03131c0cafe6ei0" target="_blank" rel="noopener noreferrer">MAN PIN</a> · <a href="?mode=portal&amp;coin=mvc&amp;txid=45f3e855b9684649eaf11069833492fa0fa152c27fcc8a1cb8a03131c0cafe6e">Chisel transaction lookup</a> · <a href="https://www.mvcscan.com/tx/45f3e855b9684649eaf11069833492fa0fa152c27fcc8a1cb8a03131c0cafe6e" target="_blank" rel="noopener noreferrer">MVCScan</a> · <a href="https://johnrigler.github.io/commons/reading/commentary/2026-12-12-who-is-working-on-chain.html" target="_blank" rel="noopener noreferrer">Commons field note</a></p>
             <p class="help">Bot native URI: <code>metaid://idq1mv82s602gs65yj3uzcqn6ksjplvsg4aj6834y3</code> · App slug: <code>four-watchers-board</code> · Version shown: 1.0.0 · ZIP package. Copy the URI into Agent Browser to navigate.</p>
@@ -3816,7 +3865,7 @@
   <script src="js/chisel.interactions.ui.js?rev=20261126-compact-comments-v28106"></script>
   <script src="js/chisel.portal.json.js?rev=20261127-json-formats-v2930"></script>
   <script src="js/chisel.metaid.js?rev=simplenote-v29106"></script>
-  <script src="js/chisel.portal.js?rev=20261212-chain-context-v29111"></script>
+  <script src="js/chisel.portal.js?rev=20261212-source-modal-v29115"></script>
   <script src="js/chisel.record-preview.js?rev=20261031-publication-v2813"></script>
   <script src="js/chisel.portal.publication.js?rev=20261118-send-confirm-v2851"></script>
   <script src="fixtures/etch/etch-fixtures.js?rev=20261212-chain-context-v29111"></script>
