@@ -149,7 +149,7 @@ code { overflow-wrap: anywhere; color: #c5f467; }
   </section>
 </main>
 
-<script src="js/chisel.version.js?rev=20261212-wallet-v29107"></script>
+<script src="js/chisel.version.js?rev=20261212-polygon-identity-v29108"></script>
 <script src="vendor/ethers-6.6.0.umd.min.js"></script>
 <script src="js/chisel.js?rev=20261017-security1"></script>
 <script src="js/chisel.sign.js?rev=20261209-shared-keys-v2982"></script>
@@ -295,7 +295,7 @@ code { overflow-wrap: anywhere; color: #c5f467; }
       continueButton.textContent = "SIGN & RETURN";
     } else {
       signRequest.classList.add("hidden");
-      continueButton.textContent = requestParams.get("return") ? "RETURN WITH THIS IDENTITY" : "OPEN CHISEL WITH THIS IDENTITY";
+      continueButton.textContent = requestParams.get("return") ? "RETURN WITH THIS IDENTITY" : addressNetwork.value === "polygon" ? "OPEN POLYGON SEND WITH THIS IDENTITY" : "OPEN CHISEL WITH THIS IDENTITY";
     }
     result.classList.remove("hidden");
     if(scroll) result.scrollIntoView({ behavior: "smooth", block: "start" });
@@ -454,6 +454,19 @@ code { overflow-wrap: anywhere; color: #c5f467; }
   function openChiselWithIdentity() {
     if (!currentPrivateKey) return;
     const currency = addressNetwork.value;
+    if (currency === "polygon") {
+      try {
+        // Same one-time, same-tab handoff as the Polygon QR scanner.
+        sessionStorage.setItem("chisel.pendingPolygonQrKey", JSON.stringify({
+          privateKeyHex: currentPrivateKey, createdAt: Date.now(), source: "identity"
+        }));
+      } catch (_) {
+        alert("Could not transfer the identity in this browser session.");
+        return;
+      }
+      location.href = "index.html?mode=send&coin=polygon&chain=137&qrKey=1&rev=20261212-polygon-identity-v29108";
+      return;
+    }
     if (!["litecoin", "bitcoin", "digibyte", "ravencoin"].includes(currency)) {
       alert("This format is available for address preview. Opening Portal with this network is not supported here yet.");
       return;

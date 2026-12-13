@@ -1634,6 +1634,12 @@ function clearOutputs() {
 
   // Read-only balance lookup for the account shown in the header. No signing or broadcasting.
   window.CHISEL_LOOKUP_BALANCE = async function (currencyKey, address) {
+    if (currencyKey === "evm" || currencyKey === "polygon") {
+      if (!window.ethers || !window.CHISEL_EVM_LOCAL || !window.ethers.isAddress(address)) throw new Error("Polygon balance provider or address unavailable");
+      const reader = window.CHISEL_EVM_LOCAL.createLocalWallet(window.ethers);
+      const amount = await reader.request({method:"eth_getBalance",params:[address,"latest"]});
+      return {amount:window.ethers.formatEther(BigInt(amount)),ticker:"POL",chain:137,network:"polygon-mainnet"};
+    }
     const coin = CHISEL.getCoin(currencyKey);
     if (!coin || (typeof coin.getAddressUtxos !== "function" && typeof coin.getAddressBalance !== "function")) throw new Error("Balance provider unavailable");
     if (!address || address.length < 24) throw new Error("No complete public address");

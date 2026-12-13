@@ -10200,11 +10200,19 @@ function getPortalFirstCharacter() {
     const refresh = $("#portalLoadPersonalAccountButton");
     if (refresh) refresh.disabled = clean.accountOnly;
     const addRecord = card && card.querySelector('[data-mode-target="send"]');
-    if (addRecord) addRecord.disabled = clean.accountOnly;
+    const polygonAccount = clean.accountOnly && clean.coin === "evm";
+    if (addRecord) {
+      addRecord.disabled = clean.accountOnly && !polygonAccount;
+      addRecord.onclick = function () {
+        if (polygonAccount) window.openPolygonSend({expectedAddress:clean.address});
+        else window.setGuiMode("send");
+      };
+    }
     setText("#portalPersonalAccountLabel",clean.label);
     setText("#portalPersonalAccountCoin",clean.ticker || tickerForCoin(clean.coin) || clean.coin.toUpperCase());
     setText("#portalPersonalAccountAddress",clean.address);
     setText("#portalPersonalAccountMeta",
+      polygonAccount ? "Polygon mainnet public account. Use ADD RECORD to open Polygon Send. Personal transaction history is not indexed here yet. No private key material is stored in Portal." :
       clean.accountOnly ? "Public address and balance supported. Portal transaction history and sending are not yet available for this network. Private key material is not stored here." :
       "Public account context is remembered in this browser and its address stream is also offered to the configured rigler.org fileProxy. WIF/private material is not stored here."
     );
@@ -10213,7 +10221,8 @@ function getPortalFirstCharacter() {
     if (explorer) {
       const plugin = clean.accountOnly && window.CHISEL && window.CHISEL.coins && window.CHISEL.coins[clean.coin];
       const base = plugin && plugin.DEFAULT_EXPLORER_URL;
-      const href = clean.accountOnly ? (base && /\/tx\/$/.test(base) ? base.replace(/\/tx\/$/, "/address/") + encodeURIComponent(clean.address) : "") :
+      const href = polygonAccount ? "https://polygonscan.com/address/" + encodeURIComponent(clean.address) :
+        clean.accountOnly ? (base && /\/tx\/$/.test(base) ? base.replace(/\/tx\/$/, "/address/") + encodeURIComponent(clean.address) : "") :
         (getThunderwords() && entry ? getThunderwords().getAddressUrl(entry,clean.address) : "");
       if (href) {
         setSafeHref(explorer, href);

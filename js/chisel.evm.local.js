@@ -149,7 +149,7 @@
         }
       } finally { sending = false; }
     }
-    const reads = new Set(["eth_getCode","eth_call","eth_estimateGas","eth_getTransactionReceipt","eth_getTransactionByHash"]);
+    const reads = new Set(["eth_getCode","eth_call","eth_estimateGas","eth_getTransactionReceipt","eth_getTransactionByHash","eth_getBalance"]);
     async function request({method,params=[]}) {
       if (method==="eth_accounts" || method==="eth_requestAccounts") return wallet?[wallet.address]:[];
       if (method==="eth_chainId") return chain();

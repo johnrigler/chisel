@@ -192,6 +192,16 @@
   root.addEventListener("chisel:polygon-send", event => {
     sync();
     takeDraft(event.detail.text || $("opReturnAscii").value);
+    // A Portal public identity must never silently use a different UTXO key.
+    const expected = event.detail.expectedAddress;
+    if (expected) {
+      if (provider && address.value.toLowerCase() !== expected.toLowerCase()) {
+        disconnect();
+        key.value = "";
+      }
+      if (!provider) message("Load the key for this Polygon address before reviewing a record.");
+      return;
+    }
     if (!provider && $("senderWif").value.trim()) {
       try { loadSecret($("senderWif").value.trim()); } catch (_) { message("Load a valid Polygon key."); }
     }
@@ -294,6 +304,15 @@
       const pending = JSON.parse(raw || "null"), age = pending ? Date.now()-pending.createdAt : Infinity;
       if (!pending || age < 0 || age >= 120000 || !/^[0-9a-f]{64}$/i.test(pending.privateKeyHex)) throw Error("Scanned key expired or unavailable. Scan again.");
       loadSecret(pending.privateKeyHex);
+      if (pending.source === "identity") {
+        // Only public metadata crosses into Portal; its existing account card
+        // remembers public context, not the signer or the mnemonic.
+        const account = {currency:"evm", coin:"evm", ticker:"POL",
+          network:"polygon-mainnet", address:address.value, accountOnly:true, label:"Polygon account"};
+        root.CHISEL_ACTIVE_ACCOUNT = account;
+        root.dispatchEvent(new CustomEvent("chisel:active-account", {detail:account}));
+        root.dispatchEvent(new CustomEvent("chisel:main-account", {detail:account}));
+      }
     } catch(error) { message(error.message, true); }
     url.searchParams.delete("qrKey");
     root.history.replaceState(root.history.state,"",url.href);
