@@ -48,12 +48,14 @@
         release: diagnosticSnapshot.release || "unknown",
         eventCount: diagnosticSnapshot.events && diagnosticSnapshot.events.length || 0,
         recentEvents: recentEvents,
+        recentErrors: diagnosticSnapshot.events.filter(e => e.level === "error" || e.level === "warn" || e.httpStatus >= 400 || e.metrics?.failed || e.metrics?.status >= 400).slice(-50),
+        network: diagnosticSnapshot.network || null,
         share: diagnosticSnapshot.share || null,
         pwa: diagnosticSnapshot.pwa || null,
         environment: diagnosticSnapshot.environment || null,
         runtimeAssets: (diagnosticSnapshot.assetManifest || []).filter(asset => /chisel\.(debug|share-diagnostics|pwa|ai-context|version)/.test(asset.file || "")).slice(0, 12)
       } : null,
-      privacy: "Manual read-only handoff. Includes up to 100 sanitized runtime events plus share/PWA status. No keys, identity, recipient, transaction body, or network upload."
+      privacy: "Manual read-only handoff. Includes up to 100 sanitized runtime events, a separate error window, network failure metadata and share/PWA status. No keys, identity, recipient, transaction body, or network upload."
     };
   }
 

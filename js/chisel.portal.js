@@ -8969,7 +8969,7 @@
     const key = JSON.stringify([getFileProxyUrl(), profile.id, profile.chainId, profile.contractName, profile.contractAddress]);
     if (state.evmCatalogRequests[key]) return state.evmCatalogRequests[key];
     const saved = evmCatalogRecent.get(key);
-    if (!(opts && opts.force) && saved && Date.now() - saved.at < 15000) return Promise.resolve(saved.result);
+    if (!(opts && opts.force) && saved && Date.now() - saved.at < 45000) return Promise.resolve(saved.result);
     const request = (async function () {
       // EVM catalogs summarize hundreds of split JSON records on FileProxy;
       // the general 2-second read timeout is too short for these endpoints.
@@ -9326,6 +9326,13 @@
     return directPolygonRefresh;
   }
 
+  function scheduledPortalJob(name, work) {
+    if (document.hidden) return;
+    const diagnostics = window.CHISEL_NETWORK_DIAGNOSTICS;
+    const job = diagnostics ? diagnostics.background(name, work) : Promise.resolve().then(work);
+    return job.catch(function (error) { console.warn("Scheduled Portal job failed:", error); });
+  }
+
   function startIndexedChiselPolling() {
     if (state.indexedChiselTimer) window.clearInterval(state.indexedChiselTimer);
     const ms = Number(configValue("indexedChiselRefreshMs", 30000));
@@ -9333,9 +9340,8 @@
     refreshDirectPolygon();
     refreshOptionalFileProxy();
     state.indexedChiselTimer = window.setInterval(function () {
-      refreshDirectPolygon();
-      refreshOptionalFileProxy();
-    }, Math.max(15000, ms));
+      scheduledPortalJob("polygon-catalog", function () { return Promise.allSettled([refreshDirectPolygon(), refreshOptionalFileProxy()]); });
+    }, Math.max(30000, ms));
   }
 
   const ETHERSCAN_V2_URL = "https://api.etherscan.io/v2/api";
@@ -9678,7 +9684,7 @@
   function startLiveBlockPolling() {
     if(liveBlockTimer!==null)return;
     window.setTimeout(refreshLiveBlockHeads,1500);
-    liveBlockTimer=window.setInterval(refreshLiveBlockHeads,60000);
+    liveBlockTimer=window.setInterval(function () { scheduledPortalJob("block-heads",refreshLiveBlockHeads); },60000);
   }
 
   function startLiveLedgerPolling() {
@@ -9687,7 +9693,7 @@
     state.liveLedgerTimer = null;
     if (!configBool("liveLedgerRefresh", true)) return;
     const ms = Math.max(15000, Number(configValue("liveLedgerRefreshMs", 120000)) || 120000);
-    state.liveLedgerTimer = window.setInterval(function () { refreshLiveLedger({force: true}); }, ms);
+    state.liveLedgerTimer = window.setInterval(function () { scheduledPortalJob("ledger-history", function () { return refreshLiveLedger({force: true}); }); }, ms);
   }
 
   async function discoverLocalAssets(txid, semantics) {

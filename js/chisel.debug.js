@@ -172,7 +172,8 @@
       pwa:window.CHISEL_PWA_DIAGNOSTICS && typeof window.CHISEL_PWA_DIAGNOSTICS.snapshot === "function" ? window.CHISEL_PWA_DIAGNOSTICS.snapshot() : null,
       assetManifest:scripts(),viewportMeta:document.querySelector('meta[name="viewport"]')?.content||null,
       historyNote:"events may span multiple reloads in this browser tab; use boot timestamps to separate sessions",
-      layout:overflow(),events:events.slice()
+      layout:overflow(),events:events.slice(),
+      network:window.CHISEL_NETWORK_DIAGNOSTICS?.snapshot() || null
     };
   }
   function download() {
@@ -185,7 +186,7 @@
     document.body.appendChild(a);a.click();a.remove();
     setTimeout(()=>URL.revokeObjectURL(url),30000);
   }
-  window.CHISEL_DIAGNOSTICS={record:record,metric:metric,error:recordError,clean:clean,endpoint:endpoint,snapshot:snapshot,download:download,clear:function(){events=[];try{sessionStorage.removeItem(KEY)}catch(_){};try{if(window.CHISEL_SHARE_DIAGNOSTICS&&typeof window.CHISEL_SHARE_DIAGNOSTICS.clear==="function")window.CHISEL_SHARE_DIAGNOSTICS.clear()}catch(_){}}};
+  window.CHISEL_DIAGNOSTICS={record:record,metric:metric,error:recordError,clean:clean,endpoint:endpoint,snapshot:snapshot,download:download,clear:function(){events=[];window.CHISEL_NETWORK_DIAGNOSTICS?.clear();try{sessionStorage.removeItem(KEY)}catch(_){};try{if(window.CHISEL_SHARE_DIAGNOSTICS&&typeof window.CHISEL_SHARE_DIAGNOSTICS.clear==="function")window.CHISEL_SHARE_DIAGNOSTICS.clear()}catch(_){}}};
   window.addEventListener("error",function(e){
     const target=e.target, tag=String(target && target.tagName || "").toUpperCase();
     // Resource error events have no runtime message, filename or stack.

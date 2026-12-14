@@ -2496,6 +2496,8 @@
             <div class="activityControls"><button type="button" class="secondaryButton" id="shareApiTest">TEST SYSTEM SHARE</button><button type="button" class="secondaryButton" id="shareApiCopy">COPY SHARE TRACE</button></div>
             <pre id="shareApiTrace" role="status" aria-live="polite" style="white-space:pre-wrap;overflow-wrap:anywhere;font-size:12px;color:#b8c7d6;margin:0">Share API: not tested</pre>
             <div class="activityControls"><button type="button" class="secondaryButton" id="downloadDebugJson">DOWNLOAD DEBUG JSON</button><button type="button" class="secondaryButton" id="clearDebugJson">CLEAR DEBUG HISTORY</button><button type="button" class="secondaryButton" id="copyAiContext">COPY WORK MODE CONTEXT</button></div>
+            <div class="activityControls"><button type="button" class="secondaryButton" id="copyConsoleLog">COPY CONSOLE LOG</button><button type="button" class="secondaryButton" id="downloadConsoleLog">DOWNLOAD CONSOLE LOG</button><button type="button" class="secondaryButton" id="clearConsoleLog">CLEAR CONSOLE LOG</button></div>
+            <p id="consoleExportStatus" role="status">Page console text only; review before sharing. Browser/network failures are in Debug JSON.</p>
             <p class="help" id="aiContextStatus" role="status" aria-live="polite">Copies sanitized runtime logs and PWA/share status for ChatGPT Work Mode. Nothing is sent automatically.</p>
             <textarea id="aiContextPreview" class="aiContextPreview" aria-label="Work Mode context for manual copying" readonly hidden rows="8"></textarea>
             <strong>Identity and pages</strong>
@@ -2528,7 +2530,7 @@
     </div>
   </section>
 
-  <script src="js/chisel.version.js?rev=20261214-annual-first-v2105"></script>
+  <script src="js/chisel.version.js?rev=20261214-network-diagnostics-v2106"></script>
   <main inert>
     <section class="panel">
       <div class="modeNav" aria-label="Chisel modes">
@@ -3835,8 +3837,9 @@
   </script>
 <script src="js/chisel.stickers.js?rev=20261119-simple-labels-v2865"></script>
 <script src="js/chisel.activity-monitor.js?rev=20261213-stabilization-v2100"></script>
-  <script src="js/chisel.debug.js?rev=20261213-stabilization-v2101"></script>
-  <script src="js/chisel.ai-context.js?rev=20261117-unified-diag-v2844"></script>
+  <script src="js/chisel.debug.js?rev=20261214-network-diagnostics-v2106"></script>
+  <script src="js/chisel.network-diagnostics.js?rev=20261214-network-diagnostics-v2106"></script>
+  <script src="js/chisel.ai-context.js?rev=20261214-network-diagnostics-v2106"></script>
   <script src="vendor/qrcode.min.js?rev=20261212-chain-context-v29111"></script>
   <script src="vendor/html5-qrcode.min.js?rev=20261212-chain-context-v29111"></script>
   <script src="js/chisel.js?rev=20261017-security1"></script>
@@ -3874,7 +3877,7 @@
   <script src="js/chisel.interactions.ui.js?rev=20261126-compact-comments-v28106"></script>
   <script src="js/chisel.portal.json.js?rev=20261127-json-formats-v2930"></script>
   <script src="js/chisel.metaid.js?rev=simplenote-v29106"></script>
-  <script src="js/chisel.portal.js?rev=20261214-annual-first-v2105"></script>
+  <script src="js/chisel.portal.js?rev=20261214-network-diagnostics-v2106"></script>
   <script src="js/chisel.record-preview.js?rev=20261031-publication-v2813"></script>
   <script src="js/chisel.portal.publication.js?rev=20261118-send-confirm-v2851"></script>
   <script src="fixtures/etch/etch-fixtures.js?rev=20261212-chain-context-v29111"></script>
