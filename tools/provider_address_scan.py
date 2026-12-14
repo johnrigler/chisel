@@ -29,19 +29,45 @@ def git(repo, *args):
     return subprocess.check_output(["git", "-C", str(repo), *args], text=True).strip()
 
 
+def check_publish_worktree(repo):
+    if git(repo, "branch", "--show-current") != "main":
+        raise ValueError("Expected main branch: " + repo.name)
+    # Never consume the operator's staged changes. Unrelated unstaged files
+    # and untracked files outside the archive data tree are not ours to publish.
+    staged = git(repo, "diff", "--cached", "--name-status")
+    if staged:
+        raise ValueError("Existing staged changes: " + staged[:1500])
+    data_changes = git(repo, "status", "--porcelain", "--untracked-files=normal", "--", "data")
+    if data_changes:
+        raise ValueError("Existing archive data changes: " + data_changes[:1500])
+    unrelated = git(repo, "status", "--porcelain", "--untracked-files=normal")
+    if unrelated:
+        print(json.dumps({"archive": repo.name, "preservingLocalChanges": unrelated[:1500]}), flush=True)
+
+
 def preflight(repo, publish):
     if git(repo, "rev-parse", "--show-toplevel") != str(repo):
         raise ValueError("Not an independent archive checkout")
     if not publish:
-        return
-    if git(repo, "branch", "--show-current") != "main" or git(repo, "status", "--porcelain", "--untracked-files=normal"):
-        raise ValueError("Use a clean main checkout before --push: " + repo.name)
+        return False
+    check_publish_worktree(repo)
     remote = git(repo, "remote", "get-url", "origin")
     if not re.fullmatch(r"(?:https://github\.com/|git@github\.com:|ssh://git@github\.com/)johnrigler/" + re.escape(repo.name) + r"(?:\.git)?/?", remote, re.I):
         raise ValueError("Unexpected archive origin: " + repo.name)
     git(repo, "fetch", "origin", "main")
-    if git(repo, "rev-parse", "HEAD") != git(repo, "rev-parse", "origin/main"):
-        raise ValueError("Sync archive and rebuild its local SQLite catalog first: " + repo.name)
+    head, upstream = git(repo, "rev-parse", "HEAD"), git(repo, "rev-parse", "origin/main")
+    if head == upstream:
+        return False
+    local_only, remote_only = map(int, git(repo, "rev-list", "--left-right", "--count", "HEAD...origin/main").split())
+    if local_only:
+        raise ValueError(f"Local commits ahead={local_only}, behind={remote_only}; review before publishing: {repo.name}")
+    # Fast-forward only. Git itself refuses overwriting local modifications.
+    archive_changed = bool(git(repo, "diff", "--name-only", "HEAD", "origin/main", "--", "data/transactions"))
+    git(repo, "merge", "--ff-only", "origin/main")
+    check_publish_worktree(repo)
+    print(json.dumps({"archive": repo.name, "fastForwarded": remote_only,
+                      "catalogRebuildRequired": archive_changed}), flush=True)
+    return archive_changed
 
 
 def polygon_capture(raw, name, address):
@@ -218,10 +244,10 @@ def main():
             if repo.name == "data":
                 raise ValueError("Register full archive checkout rather than data directory")
             repo = repo.resolve()
-            preflight(repo, args.push)
-            # Rebuild a missing catalog only, never commit the external database.
+            archive_changed = preflight(repo, args.push)
+            # Refresh after incoming raw changes; never commit the external database.
             from fileproxy.archive_audit import transaction_catalog_path
-            if not transaction_catalog_path(repo).is_file():
+            if archive_changed or not transaction_catalog_path(repo).is_file():
                 build_archives(config, [name])
             # Restrict lookups to the correct UTC year.
             scoped = dict(config)
@@ -243,9 +269,11 @@ def main():
                         paths.add(saved["archivePath"])
                 paths.update(index_record(repo, capture, saved))
             if args.push and paths:
+                if git(repo, "diff", "--cached", "--name-only"):
+                    raise ValueError("Index changed during capture; review staged files")
                 git(repo, "add", "--", *sorted(paths))
                 if git(repo, "diff", "--cached", "--name-only"):
-                    git(repo, "commit", "-m", "Capture keyed Chisel address history")
+                    git(repo, "commit", "-m", "Capture keyed Chisel address history", "--", *sorted(paths))
                     git(repo, "push", "origin", "HEAD:main")
             report.append({"year": year, "records": len(batch), "changedPaths": len(paths),
                            "pushed": bool(args.push and paths)})
