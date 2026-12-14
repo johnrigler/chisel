@@ -5,8 +5,8 @@
   "sourceFiles": [
     {
       "path": "js/chisel.js",
-      "sha256": "4e4de61ca140906d66ed6e895362a87112a06a90d5cf6e91d998389be39d5c9e",
-      "bytes": 190797
+      "sha256": "22ce2a3e99780b80f764606c0b4eab328713a6930c4c6f812a40033e20aef2a0",
+      "bytes": 192144
     },
     {
       "path": "js/chisel.unspendable.js",
@@ -93,7 +93,7 @@
     "public-provider": "Driver uses one or more public provider APIs for UTXOs, transaction lookup, and broadcast."
   },
   "keyPrintTool": "tools/keyPrint/index.html",
-  "sha256": "cc15128df1b3dbc69516c332e7404a890022cd9a5b46d6557a7ada4639b92dd8",
-  "bytes": 324877,
+  "sha256": "531385d70344feb9515f229380c1a1c3cad2fec744a84e52c102961ba4e3a96a",
+  "bytes": 326224,
   "externalRuntimeDependencies": []
 }
