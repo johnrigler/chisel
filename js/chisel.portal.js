@@ -4806,6 +4806,12 @@
     const s = row.summary || {};
     const d = rawDecodedForRow(row) || {};
     if (row.draftRecord || row.publication || metaIdPresentation(row)) return true;
+    // Curated Bitcoin captures have native-prefix evidence in their archive
+    // summaries, even before the transaction body is hydrated. A generic
+    // title or a registry payment alone is not content evidence.
+    if (canonicalCoinForRow(row) === "bitcoin" &&
+        (row.staticRawPath || row.staticRawUrl || row.raw) &&
+        safeArray(s.protocolCandidates).some(p => /^(?:pwm1|pwid1|pwb1|pwdns1)$/.test(p))) return true;
     if (safeArray(s.files).some(file => file && (file.mime || file.protocol || file.encrypted)) ||
         s.recordType?.id || s.artifactId || s.imageCount || s.imageLines || s.ipfsCount ||
         s.imageAssetPath || s.thumbnailUrl || d.image ||

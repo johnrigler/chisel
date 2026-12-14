@@ -21,14 +21,18 @@ fi
 debug_job_start dummy "${1:-test}"
 EOF
 export XDG_STATE_HOME="$tmp/state"
-bash "$tmp/debug/dummy.sh" 'test argument' | grep -q 'Worker launched'
-bash "$tmp/debug/dummy.sh" status | grep -q 'Worker running'
-bash "$tmp/debug/dummy.sh" duplicate | grep -q 'Worker already running'
+output=$(bash "$tmp/debug/dummy.sh" 'test argument')
+grep -q 'Worker launched' <<< "$output"
+output=$(bash "$tmp/debug/dummy.sh" status)
+grep -q 'Worker running' <<< "$output"
+output=$(bash "$tmp/debug/dummy.sh" duplicate)
+grep -q 'Worker already running' <<< "$output"
 for ((i=0;i<100;i++)); do
     if [[ -s "$XDG_STATE_HOME/dummy/result" ]] && flock -n "$XDG_STATE_HOME/dummy/worker.lock" true; then break; fi
     sleep 0.1
 done
-bash "$tmp/debug/dummy.sh" status | grep -q 'Exit: 7'
+output=$(bash "$tmp/debug/dummy.sh" status)
+grep -q 'Exit: 7' <<< "$output"
 log=$(bash "$tmp/debug/dummy.sh" log)
 grep -q 'Finished: test argument' "$log"
 ! grep -q 'Finished: duplicate' "$log"
