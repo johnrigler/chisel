@@ -13,7 +13,12 @@ test('Bitcoin readable marker preserves one leading 1 and exact P2PKH payload',a
   const payload=await C.base58CheckDecode(address);
   assert.equal(payload.length,21);assert.equal(payload[0],0);
   assert.equal(await U.generate('1'.repeat(28),''),'1111111111111111111114oLvT2');
-  assert.equal(await U.generate('D'.repeat(28),''),'DDDDDDDDDDDDDDDDDDDDDDDDDDDD5SVJPi');
+  // The text generator keeps its historical payload-based selection.
+  // Explicit raw variants are separately ordered and tested below.
+  const d=await U.generate('D'.repeat(28),'');
+  assert.equal(d,'DDDDDDDDDDDDDDDDDDDDDDDDDDDDXqLcYY');
+  assert.ok((await U.findChecksumSuffixes('D'.repeat(28))).includes(d));
+  assert.equal((await C.base58CheckDecode(d))[0],30);
 });
 test('locked public identity cannot silently use another address',async()=>{
   const source=await read('js/app.js');

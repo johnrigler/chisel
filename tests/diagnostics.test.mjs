@@ -177,7 +177,11 @@ test("network failures and malformed JSON preserve their actual causes", async (
   assert.equal(event.detail,"Failed to fetch: connection refused"); assert.equal(event.endpoint.port,"7799");
   assert.equal(event.httpStatus,undefined); assert.match(event.error.stack,/connection refused/);
   const malformed=fixture(()=>({ok:true,status:200,json:async()=>{throw new SyntaxError("Unexpected token <");}}));
-  await assert.rejects(malformed.portal.loadLocalTransaction(txid,"litecoin"),/invalid JSON: Unexpected token </);
+  await assert.rejects(malformed.portal.loadLocalTransaction(txid,"litecoin"), error => {
+    assert.match(error.message,/returned invalid JSON/);
+    assert.equal(error.cause.message,"Unexpected token <");
+    return true;
+  });
   const parse=malformed.debug.snapshot().events.filter(event=>event.type==="fileproxy.request").at(-1);
   assert.equal(parse.httpStatus,200); assert.equal(parse.error.cause,"Unexpected token <");
 });

@@ -66,7 +66,7 @@ function fixture(href = "https://chisel.example/ipfs/bafyApp/?mode=portal&addres
     static revokeObjectURL() {}
   }
   const context = vm.createContext({URL: BrowserURL, URLSearchParams, TextEncoder, TextDecoder, Uint8Array, AbortController, Blob, console,
-    location: {href}, document, scrollY: 450, isSecureContext: true,
+    location: {href, get search() { return new URL(this.href).search; }}, document, scrollY: 450, isSecureContext: true,
     navigator: {clipboard: {writeText: async text => clipboard.push(text)}},
     addEventListener: (name, callback) => events.set(name, callback),
     removeEventListener: (name, callback) => { if (events.get(name) === callback) events.delete(name); },
