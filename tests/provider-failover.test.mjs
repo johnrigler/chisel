@@ -14,13 +14,14 @@ const json = (value, status = 200) => new Response(JSON.stringify(value), { stat
 
 function fixture(fetcher) {
   const calls = [], timers = new Map(); let nextTimer = 0;
-  const context = { Uint8Array, TextEncoder, TextDecoder, AbortController,
+  const context = { Uint8Array, TextEncoder, TextDecoder, AbortController, URL,
     fetch: async (url, options) => { calls.push({ url, options }); if (!fetcher) throw new Error('Unexpected network request'); return fetcher(url, options); },
     setTimeout: (fn, ms) => { const id = ++nextTimer; timers.set(id, { fn, ms }); return id; },
     clearTimeout: id => timers.delete(id),
   };
   context.window = context; vm.createContext(context); vm.runInContext(source, context); vm.runInContext(signing, context);
   const chisel = context.CHISEL;
+  chisel.setBlockchairBrowserKey('test-key-for-blockchair');
   function install(name, methods) { chisel.installProvider(name, { NAME: name, coin: 'litecoin', network: 'mainnet', ...methods }); }
   return { context, chisel, resource: chisel.litecoin, calls, timers, install,
     expire() { const [id, timer] = timers.entries().next().value || []; assert(timer, 'expected a pending provider timeout'); timers.delete(id); timer.fn(); return timer.ms; },
@@ -175,4 +176,24 @@ test('BlockCypher and Blockchair raw adapters preserve the configured provider o
   f.context.crypto = webcrypto; id = await f.chisel.transactionId(known);
   assert.equal(await f.resource.getRawTransaction(id, { providers: names }), known); assert.equal(f.calls.length, 2);
   assert.equal(await f.resource.getRawTransaction(id, { providers: [names[2]] }), known); assert.equal(f.calls.length, 3);
+});
+
+test('Blockchair is never contacted without an explicit personal browser key', async () => {
+  const f = fixture();
+  f.chisel.setBlockchairBrowserKey('');
+  await assert.rejects(f.chisel.providers.blockchairLitecoin.getTransaction(txid), /requires a personal browser key/);
+  assert.equal(f.calls.length, 0);
+});
+
+test('Blockchair attaches the session key but never puts it in diagnostic URLs or error messages', async () => {
+  const f = fixture(url => {
+    assert.equal(new URL(url).searchParams.get('key'), 'test-key-for-blockchair');
+    return json({error: 'test-key-for-blockchair'}, 403);
+  });
+  const provider = f.chisel.providers.blockchairLitecoin;
+  await assert.rejects(provider.getTransaction(txid), error => {
+    assert.doesNotMatch(error.message, /test-key-for-blockchair/);
+    return true;
+  });
+  assert.doesNotMatch(provider.lastUrl, /test-key-for-blockchair/);
 });
