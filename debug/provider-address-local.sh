@@ -9,6 +9,11 @@ debug_job_preflight() {
         return 1
     fi
 }
+debug_job_after_record() {
+    # Only the explicit resumable publish command opts into log upload.
+    grep -q '^ADDRESS CHECKPOINT RUN COMPLETE' "$1" || return 0
+    debug_job_publish_transcript "$1" "$2" "Capture resumable address scan transcript"
+}
 debug_job_control "$@"
 if [[ ${1:-} == _run ]]; then
     engine=$2; shift 2
@@ -20,6 +25,11 @@ if [[ ${1:-} == _run ]]; then
         *) exit 2 ;;
     esac
     printf 'CHISEL DEBUG COMPLETE %s exit=%s\n' "$(date -u -Is)" "$rc"
+    if [[ "$engine" == fileproxy && "$rc" == 0 ]]; then
+        for arg in "$@"; do
+            if [[ "$arg" == --resume ]]; then echo "ADDRESS CHECKPOINT RUN COMPLETE"; break; fi
+        done
+    fi
     exit "$rc"
 fi
 if [[ ${1:-} == start ]]; then shift; fi
