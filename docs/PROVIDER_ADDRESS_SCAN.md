@@ -40,8 +40,11 @@ archive must be registered as chisel_legacy if a historical BTC page reaches it.
 
 The writer uses the transaction's UTC calendar year and an existing compact
 annual SQLite catalog. Missing catalogs can be built automatically; existing
-catalogs must be current. Before push each target repository must have a clean
-main checkout equal to origin/main, with the expected GitHub remote. If a
+catalogs must be current. Before push each target repository must be on main with the expected GitHub
+remote, no staged changes and no uncommitted changes under data/. Unrelated
+unstaged or untracked files are preserved. A behind-only checkout is automatically
+fast-forwarded, and incoming raw transaction changes trigger a local catalog
+rebuild. Ahead or diverged commits are reported and require review. If a
 push fails, review the local commits or unstaged batch files and recover
 normally; the script never force-pushes or discards changes. A failure in one
 year is reported separately. Static index updates occur only where the
