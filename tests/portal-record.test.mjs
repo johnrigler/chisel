@@ -224,7 +224,7 @@ function addQueuedRows(f, count = 8) {
 
 test("a visible date lookup and record expansion share one transaction request", async () => {
   let release;
-  const f = fixture(undefined, () => new Promise(resolve => { release = resolve; }));
+  const f = fixture("https://chisel.example/?mode=portal&content=all", () => new Promise(resolve => { release = resolve; }));
   const row = addQueuedRows(f, 1)[0];
   // Paint the list, then run its scheduled visible date/amount readers.
   const paint = Array.from(f.timers).find(([, timer]) => timer.ms === 0);
@@ -680,7 +680,8 @@ test("a static image that reached its fallback source is retained when its logic
 });
 
 function bsvPaginationFixture(count, responder) {
-  const f = fixture(undefined, responder), doc = f.context.document;
+  // These synthetic transactions intentionally have no payload. Test pagination in All tx mode.
+  const f = fixture('https://chisel.example/?mode=portal&content=all', responder), doc = f.context.document;
   const controls = doc.createElement('div');
   f.nodes.set('portalPageControls', controls);
   f.nodes.set('portalExplorerCount', doc.createElement('span'));

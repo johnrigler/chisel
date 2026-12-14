@@ -32,7 +32,9 @@ test('Litecoin receipt loader resolves its sibling exactly once under arbitrary 
     vm.runInNewContext(loader, {URL, document});
     assert.equal(appended.length, 1);
     assert.equal(appended[0].async, false);
-    assert.equal(new URL(appended[0].src).href, base + 'js/chisel.litecoin.receipt.js?2.7.16');
+    const receipt = new URL(appended[0].src);
+    assert.equal(receipt.origin + receipt.pathname, base + 'js/chisel.litecoin.receipt.js');
+    assert.ok(receipt.searchParams.get('rev'), 'receipt asset must have a cache revision');
     assert.ok(existsSync(new URL('js/chisel.litecoin.receipt.js', root)));
   }
 });
