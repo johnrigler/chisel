@@ -186,3 +186,11 @@ When changing query or scanner code, audit direct calls with
 `git grep -n -i -E 'api[.]blockchair[.]com|api[.]etherscan[.]io|BLOCKCHAIR_API_KEY|ETHERSCAN_API_KEY'`.
 Distinguish explorer hyperlinks from API requests. Keep mocked tests for
 credential loading, missing-key rejection, redaction and the quota boundary.
+
+For ongoing contract and Thunderword discovery, prefer the local keyed address
+scanner over isolated TXID tests: `bash debug/address-scan.sh` previews all
+configured addresses; `bash debug/address-scan.sh --push` captures confirmed
+records and publishes to their UTC annual archive. FileProxy owns provider
+credentials, immutable capture, SQLite and scoped Git publication. No remote
+token or public paid route is necessary. See FileProxy's README for pagination
+and publication recovery. Keep the address registry aligned with Chisel.
