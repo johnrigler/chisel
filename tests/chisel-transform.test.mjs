@@ -45,7 +45,8 @@ test('Bitcom text uses actual payload rather than protocol fields',()=>{
   assert.equal(result.kind,'json');
   assert.equal(result.text,'{"message":"hello"}');
   assert.equal(result.messages.length,1);
-  assert.throws(()=>api.classifyRecord(raw,'litecoin'));
+  assert.equal(api.classifyRecord(raw,'litecoin').text,result.text);
+  assert.throws(()=>api.classifyRecord(raw,'unsupported-chain'));
 });
 
 test('partial UTF-8 text keeps its valid prefix and does not affect the next file',()=>{

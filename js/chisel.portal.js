@@ -7589,7 +7589,7 @@
   // Public archive indexing hint, not a client-provided interpretation.
   const hydrationHints = new Set();
   function contributeHydrationHint(row) {
-    if (!row || !row.raw || !configBool("contributePublicHydration", true)) return;
+    if (!row || !row.raw || !configBool("contributePublicHydration", false)) return;
     const coin = String(canonicalCoinForRow(row) || "").toLowerCase();
     const txid = String(row.txid || "").toLowerCase().replace(/^0x/,"");
     if (!["bitcoin","litecoin","digibyte","ravencoin","dogecoin","ecash","bsv","mvc","evm","litecointestnet","bsvtestnet"].includes(coin) || !TXID_RE.test(txid)) return;
