@@ -78,7 +78,7 @@
       return amount(signedBalance(confirmed+pending,false),"BCH")+" · Fulcrum";
     } catch (error) { errors.push("Fulcrum: "+failure(error)); }
     try {
-      const result = await readJson("https://api.blockchair.com/bitcoin-cash/dashboards/address/"+encodeURIComponent(value));
+      const result = await window.CHISEL.fetchBlockchairJson("https://api.blockchair.com/bitcoin-cash/dashboards/address/"+encodeURIComponent(value), {signal: AbortSignal.timeout(7000)});
       const entries = Object.values(result.data || {});
       if (result.context?.code !== 200 || entries.length !== 1) throw Error("Unexpected response");
       return amount(signedBalance(entries[0]?.address?.balance,false),"BCH")+" · Blockchair (confirmed)";
