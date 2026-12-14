@@ -23,3 +23,22 @@ test('locked public identity cannot silently use another address',async()=>{
   assert.throws(()=>context.assertSendAccount({NAME:'bitcoin'},{address:'other'}),/does not match/);
   context.assertSendAccount({NAME:'bitcoin'},{address:'expected'});
 });
+
+test('all eight fixed-width D Thunderword variants recover from any observed member',async()=>{
+  const c={crypto:webcrypto,Uint8Array,TextEncoder,TextDecoder};c.window=c;vm.createContext(c);
+  for(const p of ['js/chisel.js','js/chisel.sign.js','js/chisel.unspendable.js'])vm.runInContext(await read(p),c);
+  const stem='D'.repeat(28), suffixes=['5SVJPi','GKiAHV','PQHA71','RY4yyu','XqLcYY','hX82ua','mLzWX2','xCzcRa'];
+  const expected=suffixes.map(s=>stem+s);
+  const source=await read('js/chisel.portal.js');
+  const start=source.indexOf('  async function thunderwordVariants('),end=source.indexOf('  function makeThunderwordVariantBrowser(',start);
+  assert.ok(start>=0 && end>start);
+  vm.runInContext(source.slice(start,end),c);
+  for(const line of expected){
+    const family=await c.thunderwordVariants({line,kind:'free-verse'});
+    assert.deepEqual(Array.from(family),expected);
+    const payload=await c.CHISEL.base58CheckDecode(line);
+    assert.equal(payload[0],30);
+  }
+  assert.deepEqual(Array.from(await c.thunderwordVariants({line:stem+'111111',kind:'free-verse'})),[]);
+  assert.deepEqual(Array.from(await c.thunderwordVariants({line:expected[0],kind:'address'})),[]);
+});

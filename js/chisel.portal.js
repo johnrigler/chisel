@@ -5329,6 +5329,60 @@
     return merged;
   }
 
+  // Derive the family from an observed, checksum-valid address, never from a
+  // guessed or lowercased stem. This is the fixed-width legacy Thunderword
+  // format, not arbitrary Base58 addresses or shorter Bitcoin ZERO markers.
+  async function thunderwordVariants(record) {
+    const api = window.CHISEL_UNSPENDABLE;
+    const address = String(record && record.line || "");
+    if (!api || !record || record.kind === "address" || record.kind === "image-chord-line" ||
+        !/^[2-9A-HJ-NP-Za-km-z][1-9A-HJ-NP-Za-km-z]{33}$/.test(address)) return [];
+    const stem = address.slice(0, 28);
+    const variants = await api.findChecksumSuffixes(stem);
+    // Membership proves the observed address is in this exact family.
+    return variants.includes(address) ? variants : [];
+  }
+
+  function makeThunderwordVariantBrowser(record, entry) {
+    if (!record || record.kind === "address" || record.kind === "image-chord-line" ||
+        !/^[2-9A-HJ-NP-Za-km-z][1-9A-HJ-NP-Za-km-z]{33}$/.test(record.line || "") ||
+        !window.CHISEL_UNSPENDABLE) return null;
+    const drawer = makeInlineDrawer("Thunderword variants", false);
+    let loaded = false;
+    drawer.addEventListener("toggle", async function () {
+      if (!drawer.open || loaded) return;
+      loaded = true;
+      const status = document.createElement("div");
+      status.textContent = "Checking Base58Check family…";
+      drawer.appendChild(status);
+      try {
+        const variants = await thunderwordVariants(record);
+        if (!variants.length) {
+          status.textContent = "No verified fixed-width Thunderword family.";
+          return;
+        }
+        status.textContent = variants.length + " valid variants · " + record.line.slice(0, 28);
+        const note = document.createElement("div");
+        note.textContent = "Only the observed address is evidenced by this record; other variants are derived, not known funded destinations.";
+        drawer.appendChild(note);
+        variants.forEach(function (address, index) {
+          const item = document.createElement("div");
+          item.className = "portalLinkRow portalAddressRow";
+          const label = document.createElement("code");
+          label.textContent = index + ": " + address + (address === record.line ? " (observed)" : "");
+          const drill = makeDrillButton(address, entry, address);
+          drill.setAttribute("aria-label", "Drill into Thunderword variant " + index);
+          item.append(label, drill);
+          drawer.appendChild(item);
+        });
+      } catch (_) {
+        status.textContent = "Could not verify Thunderword variants.";
+        loaded = false;
+      }
+    });
+    return drawer;
+  }
+
   // Keep address fan-out bounded; the full set is available on demand.
   function makePortalAddressBrowser(records, indexEntry) {
     const addresses = uniqueBy(records.filter(function (record) {
@@ -5388,6 +5442,8 @@
         drill.setAttribute("aria-label", "Drill into " + record.line);
         row.append(label, drill, makeAddressExplorerLink(record.line, targetEntry));
         list.appendChild(row);
+        const variants = makeThunderwordVariantBrowser(record, indexEntry || targetEntry);
+        if (variants) list.appendChild(variants);
       });
       count.textContent = matches.length ? (start + 1) + "–" + Math.min(start + pageSize, matches.length) + " of " + matches.length : "No matching addresses";
       prev.disabled = page === 0;
