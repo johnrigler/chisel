@@ -7,9 +7,9 @@ debug_job_init() {
     core=$(cd -- "$(dirname -- "$self")/.." && pwd -P)
     state=$1
     umask 077
-    mkdir -p -- "$state"
-    chmod 700 -- "$state"
-    state=$(cd -- "$state" && pwd -P)
+    mkdir -p -- "$state" || return 1
+    chmod 700 -- "$state" || return 1
+    state=$(cd -- "$state" && pwd -P) || return 1
     lock="$state/worker.lock"
     latest="$state/latest"
     result="$state/result"
@@ -47,7 +47,7 @@ debug_job_control() {
         _record)
             shift
             debug_job_record "$@"
-            exit 0
+            exit "$?"
             ;;
     esac
 }
@@ -84,11 +84,14 @@ debug_job_record() {
         command+="$quoted"
     fi
     SHELL=/bin/bash script -q -e -f -c "$command" "$log" </dev/null >/dev/null || rc=$?
-    printf 'Exit: %s at %s\n' "$rc" "$(date -u -Is)" > "$result"
     # Publication hooks run only after the recording is closed. A failed scan
     # still retains its transcript and exit status for review.
     if declare -F debug_job_after_record >/dev/null; then
-        debug_job_after_record "$log" "$rc" || echo "Transcript publication failed; retained locally." >&2
+        if ! debug_job_after_record "$log" "$rc"; then
+            echo "Transcript publication failed; retained locally." >&2
+            if ((rc == 0)); then rc=1; fi
+        fi
     fi
+    printf 'Exit: %s at %s\n' "$rc" "$(date -u -Is)" > "$result"
     return "$rc"
 }
