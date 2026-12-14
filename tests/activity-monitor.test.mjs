@@ -32,7 +32,7 @@ function fixture() {
   context.window = context;
   vm.runInContext(source, context);
   const observer = vm.runInContext(bridgeSource + "\nobserver;", context);
-  return {nodes, trace, update(message, isError = false) {
+  return {nodes, trace, activity: (...args) => context.chiselActivity(...args), update(message, isError = false) {
     nodes.get("portalStatus").textContent = message;
     nodes.get("portalStatus").className = isError ? "error" : "muted";
     observer.callback();
@@ -68,5 +68,22 @@ test("Portal errors display their actual reason and background status respects a
   current.dataset.latched = "error";
   current.textContent = "Send: Signing failed";
   f.update("Ledger history updated. 50 transaction(s) checked.");
+  assert.equal(current.textContent, "Send: Signing failed");
+});
+
+test("optional media warnings and share cancellations are not global errors", () => {
+  const f = fixture();
+  f.activity("Media", "thumbnail failed to load", "warn");
+  assert.notEqual(f.nodes.get("activityPulse").textContent, "ERROR");
+  f.activity("Share", "Share canceled (browser AbortError)", "info");
+  assert.equal(f.nodes.get("activityPulse").textContent, "IDLE");
+  f.activity("Share", "Share failed unexpectedly", "error");
+  assert.equal(f.nodes.get("activityPulse").textContent, "ERROR");
+});
+test("optional share activity cannot displace latched signing error", () => {
+  const f = fixture(), current = f.nodes.get("activityCurrent");
+  current.dataset.latched = "error";
+  current.textContent = "Send: Signing failed";
+  f.activity("Share", "Share canceled (browser AbortError)", "info");
   assert.equal(current.textContent, "Send: Signing failed");
 });

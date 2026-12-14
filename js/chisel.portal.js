@@ -3411,7 +3411,7 @@
           setFileProxyAvailable(true, base);
         }
         return json;
-      }, Math.max(Number(timeoutOverrideMs) || 0, method === "GET" ? fileProxyReadTimeout() : 8000));
+      }, Math.max(Number(timeoutOverrideMs) || 0, method === "GET" ? fileProxyReadTimeout() : 8000), "fileproxy-json");
     } catch (error) {
       if (base === getFileProxyUrl() && (!response || /^(TimeoutError|AbortError)$/.test(error.name) || response.status >= 500 || response.status === 401 || response.status === 403)) {
         setFileProxyAvailable(false, base);
@@ -3471,7 +3471,7 @@
           setFileProxyAvailable(true, base);
         }
         return annotation;
-      }, fileProxyReadTimeout());
+      }, fileProxyReadTimeout(), "fileproxy-note");
     } catch (error) {
       if (!response || response.status >= 500 || /^(TimeoutError|AbortError)$/.test(error.name)) {
         if (base === getFileProxyUrl()) { setFileProxyAvailable(false, base); failedFileProxyBase = base; fileProxyRetryAfter = Date.now() + 30000; }
@@ -3511,7 +3511,7 @@
             if (response.status === 404) return null;
             if (!response.ok) throw new Error("Notes HTTP " + response.status);
             return notesData.parseDocument(row, await response.json());
-          }, 4000);
+          }, 4000, "static-note");
           if (loaded) { source = "HTTP"; break; }
         } catch (_) {}
       }
@@ -6325,7 +6325,7 @@
       staticTransport.request(url,{cache:"no-store"},async response=>{
         if(!response.ok)return null;
         return response.json();
-      },5000).then(result=>{
+      },5000,"notepad-status").then(result=>{
         if(!result||!result.available||getPortalAnnotation(row).updatedAt!==stamp)return;
         const next={status:result.status,sourceUpdatedAt:result.sourceUpdatedAt};
         if(JSON.stringify(next)!==JSON.stringify(row.notepadStatus)){
@@ -6658,7 +6658,7 @@
           try { result = await response.json(); } catch (_) { throw new Error("History API returned no JSON (HTTP " + response.status + ")."); }
           if (!response.ok || !result || result.ok === false) throw new Error("History API HTTP " + response.status + ": " + (result && result.error || "unavailable"));
           return result;
-        }, fileProxyReadTimeout());
+        }, fileProxyReadTimeout(), "history-api");
       }
     });
     interactionView = window.CHISEL_INTERACTIONS_UI.create({client: interactionClient, document: document,
@@ -8238,7 +8238,7 @@
       const json = await staticTransport.request(url,{cache:"no-store",credentials:"omit",referrerPolicy:"no-referrer"},async function (response) {
         if (!response.ok) throw Error("WhatsOnChain HTTP " + response.status);
         return response.json();
-      },15000);
+      },15000,"bsv-exact-lookup");
       const tx = txObject(json);
       if (extractTxid(json) !== txid || !Array.isArray(tx.vin) || !Array.isArray(tx.vout)) throw Error("WhatsOnChain transaction identity or shape mismatch.");
       loaded = {json,source:"live",coin:"bsv",url};
@@ -8793,8 +8793,12 @@
     };
   }
 
-  function fetchEvmCatalogRows(profile) {
-    if (state.evmCatalogRequests[profile.id]) return state.evmCatalogRequests[profile.id];
+  const evmCatalogRecent = new Map();
+  function fetchEvmCatalogRows(profile, opts) {
+    const key = JSON.stringify([getFileProxyUrl(), profile.id, profile.chainId, profile.contractName, profile.contractAddress]);
+    if (state.evmCatalogRequests[key]) return state.evmCatalogRequests[key];
+    const saved = evmCatalogRecent.get(key);
+    if (!(opts && opts.force) && saved && Date.now() - saved.at < 15000) return Promise.resolve(saved.result);
     const request = (async function () {
       // EVM catalogs summarize hundreds of split JSON records on FileProxy;
       // the general 2-second read timeout is too short for these endpoints.
@@ -8819,8 +8823,15 @@
         rows: safeArray(json.transactions).map(function (row) { return evmCatalogRowToPortalRow(row, profile); })
       };
     })();
-    state.evmCatalogRequests[profile.id] = request;
-    return request.finally(function () { delete state.evmCatalogRequests[profile.id]; });
+    const tracked = request.then(function (result) {
+      if (evmCatalogRecent.size >= 32) evmCatalogRecent.delete(evmCatalogRecent.keys().next().value);
+      evmCatalogRecent.set(key, {at:Date.now(),result:result});
+      return result;
+    }).finally(function () {
+      if (state.evmCatalogRequests[key] === tracked) delete state.evmCatalogRequests[key];
+    });
+    state.evmCatalogRequests[key] = tracked;
+    return tracked;
   }
 
   async function loadSelectedEvmCatalogs(opts) {
@@ -8839,7 +8850,7 @@
 
     await Promise.all(profiles.map(async function (profile) {
         try {
-          const result = await fetchEvmCatalogRows(profile);
+          const result = await fetchEvmCatalogRows(profile, {force: !!(opts && opts.force)});
           reports.push({
             profile: result.profile.label,
             count: result.rows.length,
@@ -8982,7 +8993,7 @@
       return result.rows.length;
     }).catch(function (error) {
       console.warn("Rigler Chisel catalog refresh:", error);
-      setStatus("Chisel (POL) catalog unavailable: " + (error.message || String(error)), true);
+      if (typeof window.chiselActivity === "function") window.chiselActivity("FileProxy", "Optional POL catalog unavailable; existing records retained.", "warn");
       return null;
     }).finally(function () { state.indexedChiselRefresh = null; });
     return state.indexedChiselRefresh;
@@ -9315,7 +9326,7 @@
         catch (error) { console.warn("Polygon " + profile.label + " auto-sync skipped:", error); }
       }
       if (saved) {
-        await loadSelectedEvmCatalogs({ reset: false });
+        await loadSelectedEvmCatalogs({ reset: false, force: true });
         setStatus("Captured and loaded " + saved + " new Polygon contract transaction(s).", false);
       }
       return saved;
@@ -10834,7 +10845,7 @@ function getPortalFirstCharacter() {
           return staticTransport.request(url, {cache: "no-cache"}, function (response) {
             if (!response.ok) throw new Error("Scan status HTTP " + response.status);
             return response.json();
-          }, 10000);
+          }, 10000, "scan-status");
         }
       });
     }
@@ -11040,7 +11051,7 @@ function getPortalFirstCharacter() {
     };
 
     if (loadEvmCatalog) loadEvmCatalog.onclick = async function () {
-      try { await loadSelectedEvmCatalogs({ reset: false }); }
+      try { await loadSelectedEvmCatalogs({ reset: false, force: true }); }
       catch (error) { setStatus(error.message || String(error), true); }
     };
 

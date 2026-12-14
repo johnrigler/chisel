@@ -39,7 +39,7 @@
     } catch (_) {}
   }
   // Portal telemetry is intentionally restricted to fixed event names and numbers.
-  // No URLs, transaction IDs, search terms, payloads, or signing data enter this path.
+  // Request metrics may include a sanitized route and fixed caller label. Never query values, bodies or signing data.
   const metricFields = Object.freeze({
     "portal.render":["page","pages","size","loaded","filtered","shown","firstBlock","lastBlock","durationMs"],
     "portal.request":["status","durationMs","failed"],
@@ -70,7 +70,7 @@
         rows.slice(-30).map(e => e.at.slice(11,19) + " " + e.type + " " + e.detail).join("\n");
     }, 250);
   }
-  function metric(type, values) {
+  function metric(type, values, context) {
     try {
       if (!Object.prototype.hasOwnProperty.call(metricFields,type)) return;
       const metrics = {};
@@ -81,6 +81,11 @@
       const detail = Object.entries(metrics).map(([key,value]) => key+"="+value).join(" ");
       const level = metrics.failed ? "warn" : "info";
       const entry = {at:new Date().toISOString(),type,detail,level,metrics};
+      if (type === "portal.request" && context && (metrics.failed || metrics.status >= 400)) {
+        if (context.endpoint) entry.endpoint = endpoint(context.endpoint);
+        if (context.method) entry.method = clean(context.method,12);
+        if (context.caller) entry.caller = clean(context.caller,60);
+      }
       events.push(entry); if (events.length > MAX) events.shift();
       scheduleSave(); refreshPanel();
     } catch (_) { /* Diagnostics must not interrupt portal operations. */ }

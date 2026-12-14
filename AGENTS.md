@@ -29,6 +29,13 @@ symlinks out of Git. Support direct public reads without FileProxy.
 
 Read `ARCHITECTURE.md`, `docs/NEXT_DEVELOPMENT.md`, and the relevant wire-format specification before altering a carrier, wallet path, or codec. These are project-specific constraints, **not conventional application defaults**.
 
+## 2.10 stabilization policy
+
+- Prefer reproducible bug fixes, regression tests, simplification, network efficiency and compatibility over expanding feature scope.
+- Treat optional provider/media failures and expected misses separately from core failures. Preserve real signing/broadcast errors.
+- Keep diagnostic URLs sanitized; never export query values, credentials, private data or response bodies.
+- Measure cold and warm Portal behavior against the 2.9.118 baseline. Preserve static/IPFS operation and existing native ledger formats.
+
 ## Ledger-native first: no automatic JSON wrapping
 
 - A Chisel record is fundamentally a **ledger transaction and its native fields**. Treat transaction inputs, UTXO outputs, address encoding, OP_RETURN, EVM calldata, contract events, and transaction histories as potential carriers. The destination need not store contract state for transaction data to be durable.

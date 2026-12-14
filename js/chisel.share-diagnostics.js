@@ -86,7 +86,8 @@
       }).catch(function (error) {
         const name = error && error.name || "Error";
         const message = error && error.message || "unknown";
-        log("Share failed: " + name + ": " + message, name === "AbortError" ? "warn" : "error");
+        if (name === "AbortError") log("Share canceled (browser AbortError)", "info");
+        else log("Share failed: " + name + ": " + message, "error");
       });
     } catch (error) {
       log("Share failed synchronously: " + (error && error.name || "Error") + ": " + (error && error.message || "unknown"), "error");

@@ -241,7 +241,7 @@
     const now = deps.now || Date.now;
     if (typeof fetchFn !== "function") throw new Error("Static dataset transport requires fetch.");
 
-    async function request(url, options, read, timeoutMs) {
+    async function request(url, options, read, timeoutMs, caller) {
       const Controller = deps.AbortController || root.AbortController;
       const controller = Controller ? new Controller() : null;
       const timer = deps.setTimeout || root.setTimeout && root.setTimeout.bind(root);
@@ -270,7 +270,7 @@
       } catch (error) {
         failed=1; throw error;
       } finally {
-        try { root.CHISEL_DIAGNOSTICS?.metric?.("portal.request",{status,failed,durationMs:now()-started}); } catch (_) {}
+        try { root.CHISEL_DIAGNOSTICS?.metric?.("portal.request",{status,failed,durationMs:now()-started},{endpoint:url,method:options && options.method || "GET",caller:caller || "static-transport"}); } catch (_) {}
         if (timerId !== undefined && clear) clear(timerId);
         if (external && controller) external.removeEventListener("abort", abort);
       }
@@ -318,6 +318,7 @@
         }
         if (cachedValue !== undefined && !settings.refresh && age >= 0 && age < freshMs) return reuse(false);
         const failed = failedReads.get(pendingKey);
+        if (!settings.refresh && failed && failed.error.status === 404 && now() - failed.at < 60000) throw failed.error;
         if (cachedValue !== undefined && age >= 0 && age < staleMs && !settings.refresh && failed &&
             now() - failed.at < 30000 && transient(failed.error)) return reuse(true);
         try {
@@ -329,7 +330,7 @@
             }
             if (settings.readResponse) return settings.readResponse(response);
             return response.text ? response.text() : JSON.stringify(await response.json());
-          }, settings.timeoutMs || deps.timeoutMs || 8000);
+          }, settings.timeoutMs || deps.timeoutMs || 8000, "static-" + group);
           const readMs = Math.max(0, now() - readStarted);
           let value;
           const parseStarted = now();
@@ -339,7 +340,7 @@
             const bytes = typeof root.TextEncoder === "function" ? new root.TextEncoder().encode(text).byteLength : new Blob([text]).size;
             root.CHISEL_DIAGNOSTICS?.metric?.("portal.data", {catalog: group === "catalog" ? 1 : 0, bytes, readMs, parseMs});
           } catch (_) {}
-          if (generation === readGeneration) failedReads.delete(pendingKey);
+          if (generation === readGeneration) { failedReads.delete(pendingKey); if (settings.refresh) failedReads.delete(key || group + ":" + url); }
           if (cache) {
             cache.downloaded(text);
             if (key && generation === readGeneration) await cache.put(key, text, group, epoch);

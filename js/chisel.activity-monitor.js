@@ -76,19 +76,23 @@
     proxy.textContent = value ? value.slice(0, 90) : "FileProxy: untested";
   }
 
+  function isFailure(message, level) {
+    return level ? level === "error" : /error|fail|rejected|timeout|unavailable/i.test(message);
+  }
+
   function renderEvent(source, message, level) {
     const src = String(source || "Chisel").trim();
     const msg = String(message || "").trim();
     if (!msg) return;
-    const failure = level === "error" || /error|fail|rejected|timeout|unavailable/i.test(msg);
+    const failure = isFailure(msg, level);
     const working = /start|load|check|fetch|connect|build|sign|broadcast|wait|query|index|resolv|sync|pending/i.test(msg);
     const success = /ready|initialized|updated|connected|complete|loaded|confirmed|accepted|finished/i.test(msg);
-    const nextState = failure ? "error" : working ? "busy" : success ? "ok" : null;
+    const nextState = failure ? "error" : level === "warn" || (src === "Share" && /cancel/i.test(msg)) ? "idle" : success ? "ok" : working ? "busy" : null;
 
     // Every real subsystem event replaces the generic startup label.
     current.textContent = clean(src + ": " + msg, 240);
     current.title = current.textContent;
-    current.dataset.level = failure ? "error" : working ? "busy" : "info";
+    current.dataset.level = failure ? "error" : level === "warn" ? "warn" : working && !success ? "busy" : "info";
     if (nextState) state(nextState);
     pulse();
   }
@@ -97,10 +101,10 @@
     originalActivity.apply(this, arguments);
     const src = String(source || "");
     const msg = String(message || "");
-    const failure = level === "error" || /error|fail|rejected|timeout|unavailable/i.test(msg);
+    const failure = isFailure(msg, level);
 
     // Do not erase a latched signing error with background Portal activity.
-    if (!(src === "Portal" && current.dataset.latched === "error" && !failure)) {
+    if (!(current.dataset.latched === "error" && !failure)) {
       renderEvent(src, detail || msg, level);
     }
 

@@ -153,3 +153,19 @@ test('thumbnail entries share bounded storage and are removed by the cache clear
   await f.cache.clear();
   assert.equal(await f.cache.get('thumbnail:test'),null);
 });
+
+test('missing static transaction reads are negatively cached for 60 seconds, but refresh bypasses the miss', async () => {
+  const f = fixture(), transport = f.transport(), url = root + id + '.json', row = {coin:'bsv',txid:id};
+  await assert.rejects(transport.fetchTransactionJson(url,row), /404/);
+  await assert.rejects(transport.fetchTransactionJson(url,row), /404/);
+  assert.equal(f.calls.length,1);
+  f.routes.set(url,{txid:id});
+  assert.equal((await transport.fetchTransactionJson(url,row,{refresh:true})).json.txid,id);
+  assert.equal(f.calls.length,2);
+  const otherUrl = root + other + '.json', otherRow = {coin:'bsv',txid:other};
+  await assert.rejects(transport.fetchTransactionJson(otherUrl,otherRow), /404/);
+  f.advance(60001);
+  f.routes.set(otherUrl,{txid:other});
+  assert.equal((await transport.fetchTransactionJson(otherUrl,otherRow)).json.txid,other);
+  assert.equal(f.calls.length,4);
+});
