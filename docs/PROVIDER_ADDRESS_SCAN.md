@@ -7,9 +7,21 @@ provider tokens are needed in the browser or GitHub Actions.
 ```bash
 python3 tools/provider_address_scan.py --probe
 python3 tools/provider_address_scan.py --push
-# or use the debug transcript wrapper:
+# preferred for rigler.org: detached debug transcript wrapper:
 bash debug/provider-address-local.sh --push
 ```
+
+The debug wrapper returns immediately and survives SSH disconnection. Both
+address launchers share one job lock. Reconnect and run:
+
+```bash
+bash debug/provider-address-local.sh status
+bash debug/provider-address-local.sh tail
+bash debug/provider-address-local.sh log
+```
+
+Ctrl+C during tail stops viewing, not the scan. The log stays local until
+reviewed; the scan itself can publish the annual records with --push.
 
 Probe queries one history page per address, spends provider quota, reports
 counts and writes nothing. Push repeats the address queries, captures confirmed
