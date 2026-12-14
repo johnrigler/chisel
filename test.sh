@@ -82,6 +82,7 @@ case "${1:-all}" in
     bash tests/test_debug_jobs.sh
     python3 -m unittest discover -s tests -p 'test_archive_reconcile_audit.py' -v
     python3 -m unittest discover -s tests -p 'test_archive_reconcile_publish.py' -v
+    python3 -m unittest discover -s tests -p 'test_archive_reconcile_sync.py' -v
     ;;
   recast)
     node --test tests/recast-*.test.mjs
