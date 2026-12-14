@@ -101,9 +101,25 @@
   function classifyRecord(raw,coin) {
     if (!raw || typeof raw !== "object" || Array.isArray(raw)) throw Error("Expected transaction JSON");
     const tx = raw.tx || raw;
-    const txid = String(tx.txid || raw.txid || tx.hash || raw.hash || "").toLowerCase();
+    const txid = String(tx.txid || raw.txid || tx.hash || raw.hash || "").toLowerCase().replace(/^0x/,"");
     if (!/^[0-9a-f]{64}$/.test(txid)) throw Error("Expected 64-character transaction ID");
-    if (!["bsv","bsvTestnet","mvc"].includes(coin)) throw Error("Unsupported transform ledger");
+    if (coin === "evm") {
+      const chainId = Number(raw.chainId || tx.chainId);
+      if (!Number.isSafeInteger(chainId) || chainId <= 0) throw Error("Missing EVM chain ID");
+      if (!root.CHISEL_EVM_DECODE) throw Error("Load shared EVM decoder first");
+      const input = tx.input || tx.data || "";
+      if (typeof input !== "string" || input.length > 2 * 1024 * 1024) throw Error("Unsupported EVM input");
+      const decoded = root.CHISEL_EVM_DECODE.decode(input);
+      const readable = decoded && [decoded.message, decoded.text, decoded.body, decoded.artifact].find(t =>
+        typeof t === "string" && t.trim() && !/[\x00-\x08\x0b\x0c\x0e-\x1f\x7f]/.test(t));
+      const text = readable ? readable.slice(0,TEXT_LIMIT) : "";
+      return {schema:"chisel-transform-v1",coin,chainId,txid,kind:text?"text":"unknown",
+        mime:text?"text/plain":"",title:text.split(/\r?\n/)[0].slice(0,120),text,
+        messages:text?[{kind:"text",text,complete:readable.length<=TEXT_LIMIT}]:[],
+        files:[],metadata:[],parentInputs:[],thumbnailCandidate:null,
+        protocol:decoded?decoded.kind:""};
+    }
+    if (!["bsv","bsvTestnet","bsvtestnet","mvc","bitcoin","litecoin","digibyte","ravencoin","dogecoin","ecash","litecointestnet","litecoinTestnet"].includes(coin)) throw Error("Unsupported transform ledger");
     const api = media(), files = filesForRecord(raw,coin), candidate = files.find(isRaster);
     const meta = files.find(file=>file.protocol==="MetaID");
     const summary = summarizeBsv(raw);

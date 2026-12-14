@@ -7586,6 +7586,32 @@
     }, 200);
   }
 
+  // Public archive indexing hint, not a client-provided interpretation.
+  const hydrationHints = new Set();
+  function contributeHydrationHint(row) {
+    if (!row || !row.raw || !configBool("contributePublicHydration", true)) return;
+    const coin = String(canonicalCoinForRow(row) || "").toLowerCase();
+    const txid = String(row.txid || "").toLowerCase().replace(/^0x/,"");
+    if (!["bitcoin","litecoin","digibyte","ravencoin","dogecoin","ecash","bsv","mvc","evm","litecointestnet","bsvtestnet"].includes(coin) || !TXID_RE.test(txid)) return;
+    if (!row.staticRawPath && !row.staticRawUrl && !row.archiveRoot) return;
+    const chainId = coin === "evm" ? Number(row.raw.chainId || row.raw.tx?.chainId || row.index?.chainId) : 0;
+    if (coin === "evm" && (!Number.isSafeInteger(chainId) || chainId <= 0)) return;
+    const base = getFileProxyUrl(), key = base + ":" + coin + ":" + chainId + ":" + txid;
+    if (!base || hydrationHints.has(key) || hydrationHints.size >= 200) return;
+    hydrationHints.add(key);
+    // Never block a reader, attach credentials, or change proxy health.
+    try {
+      const controller = new AbortController();
+      const timer = window.setTimeout(() => controller.abort(), 5000);
+      const body = coin === "evm" ? {coin,txid,chainId} : {coin,txid};
+      fetch(base + "/v1/hydration-candidate", {
+        method:"POST", headers:{"Content-Type":"application/json"},
+        body:JSON.stringify(body), credentials:"omit", referrerPolicy:"no-referrer",
+        signal:controller.signal, cache:"no-store"
+      }).catch(() => {}).finally(() => window.clearTimeout(timer));
+    } catch (_) {}
+  }
+
   function hydratePortalRow(key, opts) {
     const row = state.portalRowKeys[key];
     if (!row) return Promise.resolve(null);
@@ -7597,7 +7623,7 @@
     if (!row) return null;
     const generation = state.portalLoadGeneration;
     if (row.raw || state.pendingHydration[key]) {
-      if (row.raw) await cacheLiveRawPortalRowMaybe(row, opts);
+      if (row.raw) { contributeHydrationHint(row); await cacheLiveRawPortalRowMaybe(row, opts); }
       return row;
     }
 
@@ -7631,6 +7657,7 @@
           if (saved && state.portalRowKeys[key] === row) row.localPath = saved.path || row.localPath;
         });
       }
+      contributeHydrationHint(row);
       schedulePersonalCacheSnapshot();
       return row;
     } catch (error) {

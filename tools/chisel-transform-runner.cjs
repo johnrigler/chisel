@@ -7,6 +7,7 @@ const path = require("node:path");
 const root = path.resolve(__dirname,"..");
 require(path.join(root,"js/chisel.bsv.media.js"));
 require(path.join(root,"js/chisel.portal.payload.js"));
+require(path.join(root,"js/chisel.evm.decode.js"));
 require(path.join(root,"js/chisel.transform.js"));
 const MAX_INPUT = 64 * 1024 * 1024;
 
