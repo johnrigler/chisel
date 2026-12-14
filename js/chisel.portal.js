@@ -9451,6 +9451,7 @@
   }
 
   async function etherscanTxList(profile, apiKey, startBlock, page) {
+    if (!apiKey || !/^[A-Za-z0-9_-]{1,256}$/.test(apiKey)) throw new Error("Etherscan requires a personal browser API key; server keys remain in FileProxy.");
     const params = new URLSearchParams({
       chainid: "137",
       module: "account",
@@ -9468,9 +9469,11 @@
     let response;
     try {
       response = await fetch(ETHERSCAN_V2_URL + "?" + params.toString(), {
-        cache: "no-store",
+        cache: "no-store", credentials: "omit", redirect: "error", referrerPolicy: "no-referrer",
         signal: controller.signal
       });
+    } catch (_) {
+      throw new Error("Etherscan request failed.");
     } finally {
       window.clearTimeout(timeout);
     }
