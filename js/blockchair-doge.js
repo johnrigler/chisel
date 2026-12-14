@@ -8,8 +8,8 @@
     can optionally broadcast a locally signed raw Dogecoin transaction.
 
     Environment:
-        BLOCKCHAIR_KEY       required for paid/keyed requests
-        BLOCKCHAIR_API_KEY   alternate name
+        BLOCKCHAIR_API_KEY  preferred explicit override
+        BLOCKCHAIR_KEY      legacy override; otherwise read FileProxy private config
         CHISEL_FILE_PROXY    default http://127.0.0.1:7799
 
     Usage:
@@ -23,10 +23,25 @@ const argv = Bun.argv.slice(2);
 const cmd = (argv[0] || "help").toLowerCase();
 const rest = argv.slice(1).filter((x) => !x.startsWith("--"));
 
-const key = process.env.BLOCKCHAIR_KEY || process.env.BLOCKCHAIR_API_KEY || "";
+// Share FileProxy's machine-local credential convention. Do not execute the file.
+async function configuredBlockchairKey() {
+    const explicit = process.env.BLOCKCHAIR_API_KEY || process.env.BLOCKCHAIR_KEY || "";
+    if (explicit) return explicit;
+    const home = process.env.HOME;
+    if (!home) return "";
+    const file = Bun.file(home + "/.config/fileproxy/provider-keys.env");
+    if (!(await file.exists())) return "";
+    const text = await file.text();
+    for (const line of text.split(/\r?\n/)) {
+        const match = /^BLOCKCHAIR_API_KEY\s*=\s*(?:'([A-Za-z0-9_-]+)'|"([A-Za-z0-9_-]+)"|([A-Za-z0-9_-]+))\s*$/.exec(line.trim());
+        if (match) return match[1] || match[2] || match[3];
+    }
+    return "";
+}
+const key = await configuredBlockchairKey();
 const proxy = (process.env.CHISEL_FILE_PROXY || "http://127.0.0.1:7799").replace(/\/+$/, "");
-const base = (process.env.BLOCKCHAIR_BASE || "https://api.blockchair.com").replace(/\/+$/, "");
-const chain = process.env.BLOCKCHAIR_CHAIN || "dogecoin";
+const base = "https://api.blockchair.com";
+const chain = "dogecoin";
 
 function usage(exitCode = 2) {
     console.error(`usage:
@@ -46,7 +61,7 @@ commands:
 
 function needKey() {
     if (!key) {
-        console.error("Missing BLOCKCHAIR_KEY or BLOCKCHAIR_API_KEY");
+        console.error("Missing Blockchair key; configure ~/.config/fileproxy/provider-keys.env or BLOCKCHAIR_API_KEY");
         process.exit(1);
     }
 }
@@ -106,15 +121,16 @@ function blockchairUrl(path, params = {}) {
 async function fetchBlockchairTx(txid) {
     if (!isTxid(txid)) throw new Error(`bad txid: ${txid}`);
     const url = blockchairUrl(`/${chain}/dashboards/transaction/${txid}`);
-    const res = await fetch(url);
+    const res = await fetch(url, {redirect: "error"});
     const text = await res.text();
     let json = null;
     try { json = JSON.parse(text); } catch (_) {}
     if (!res.ok || !json || json?.context?.code >= 400) {
-        throw new Error(`Blockchair ${res.status}: ${text.slice(0, 1000)}`);
+        throw new Error(`Blockchair request failed (HTTP ${res.status})`);
     }
     const item = json?.data?.[txid.toLowerCase()] || json?.data?.[txid] || Object.values(json?.data || {})[0];
     if (!item || !item.transaction) throw new Error(`Blockchair returned no transaction for ${txid}`);
+    if (JSON.stringify(json).includes(key)) throw new Error("Unexpected credential reflection");
     return json;
 }
 
@@ -249,7 +265,7 @@ async function pushRaw(rawHex) {
     const form = new URLSearchParams();
     form.set("data", rawHex);
     const res = await fetch(url, {
-        method: "POST",
+        method: "POST", redirect: "error",
         headers: { "Content-Type": "application/x-www-form-urlencoded" },
         body: form.toString()
     });
@@ -257,8 +273,9 @@ async function pushRaw(rawHex) {
     let json = null;
     try { json = JSON.parse(text); } catch (_) {}
     if (!res.ok || !json || json?.context?.code >= 400) {
-        throw new Error(`Blockchair push ${res.status}: ${text.slice(0, 1000)}`);
+        throw new Error(`Blockchair push failed (HTTP ${res.status})`);
     }
+    if (JSON.stringify(json).includes(key)) throw new Error("Unexpected credential reflection");
     return json;
 }
 
