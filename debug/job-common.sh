@@ -95,3 +95,26 @@ debug_job_record() {
     printf 'Exit: %s at %s\n' "$rc" "$(date -u -Is)" > "$result"
     return "$rc"
 }
+
+# Opt-in publication of a successful, non-secret debug transcript.
+debug_job_publish_transcript() {
+    local log=$1 rc=$2 message=$3 relative url
+    ((rc == 0)) || return "$rc"
+    grep -q '^CHISEL DEBUG COMPLETE' "$log" || return 0
+    [[ $(git -C "$core" branch --show-current) == main ]] || return 1
+    for url in "$(git -C "$core" remote get-url origin)" "$(git -C "$core" remote get-url --push origin)"; do
+        case "$url" in
+            https://github.com/johnrigler/chisel|https://github.com/johnrigler/chisel.git|git@github.com:johnrigler/chisel|git@github.com:johnrigler/chisel.git|ssh://git@github.com/johnrigler/chisel|ssh://git@github.com/johnrigler/chisel.git) ;;
+            *) return 1 ;;
+        esac
+    done
+    git -C "$core" diff --quiet && git -C "$core" diff --cached --quiet || return 1
+    git -C "$core" fetch origin main && git -C "$core" merge --ff-only origin/main || return 1
+    [[ $(git -C "$core" rev-parse HEAD) == $(git -C "$core" rev-parse origin/main) ]] || return 1
+    relative="debug/${log##*/}"
+    git -C "$core" add -- "$relative" &&
+        git -C "$core" commit --only -m "$message" -- "$relative" &&
+        git -C "$core" push origin HEAD:main || return 1
+    printf 'Published: https://github.com/johnrigler/chisel/blob/main/%s\n' "$relative"
+}
+
