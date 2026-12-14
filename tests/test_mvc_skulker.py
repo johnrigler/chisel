@@ -18,6 +18,19 @@ class Tests(unittest.TestCase):
         root=raw[:4]+raw[-4:]+b"\x01\0\0\0"*2
         root+=h(raw[5:41]+raw[149:153])+h(h(raw[42:149]))+h(raw[154:162]+h(raw[163:188]))
         self.assertEqual(mvc.decode(raw)["txid"],h(h(root))[::-1].hex())
+    def test_explicit_chain_controls_txid_algorithm(self):
+        raw=b"\x0a\0\0\0"+RAW[4:]
+        digest=hashlib.sha256(hashlib.sha256(raw).digest()).digest()[::-1].hex()
+        bsv=mvc.decode(raw, "bsv")
+        meta=mvc.decode(raw, "mvc")
+        self.assertEqual((bsv["coin"], bsv["txidAlgorithm"], bsv["txid"]),
+                         ("bsv", "sha256d", digest))
+        self.assertEqual((meta["coin"], meta["txidAlgorithm"]),
+                         ("mvc", "mvc-metatxid"))
+        self.assertNotEqual(bsv["txid"], meta["txid"])
+        self.assertEqual(mvc.decode(RAW, "bsv")["txid"], mvc.decode(RAW)["txid"])
+        with self.assertRaisesRegex(ValueError, "Unsupported wire ledger"):
+            mvc.decode(raw, "bitcoin")
     def test_large_coinbase_selection(self):
         tx={"vin":[{"coinbase":"abcd"}],"size":100}
         self.assertEqual(mvc.reasons(tx,1000),[])

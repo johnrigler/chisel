@@ -47,7 +47,10 @@ def pushes(s):
             elif op in (76,77,78): yield r.take(r.num(1<<(op-76)))
         except ValueError: return
 
-def decode(raw):
+def decode(raw, coin="mvc"):
+    # Transaction version alone cannot identify the chain's TXID algorithm.
+    if coin not in ("mvc", "bsv"):
+        raise ValueError("Unsupported wire ledger")
     r=Reader(raw)
     version=int.from_bytes(r.take(4),"little",signed=True)
     vin,vout=[],[]
@@ -76,12 +79,12 @@ def decode(raw):
     lock=r.take(4)
     if r.i!=len(raw) or not vin or not vout: raise ValueError("Invalid transaction boundaries")
     # MVC consensus reference: mvc-labs/microvisionchain src/hash.h TxSerializeHash.
-    if version>=10:
+    if coin == "mvc" and version>=10:
         root=raw[:4]+lock+len(vin).to_bytes(4,"little")+len(vout).to_bytes(4,"little")
         digest,algorithm=dsha(root+sha(ins)+sha(unlocks)+sha(outs)),"mvc-metatxid"
     else:
         digest,algorithm=dsha(raw),"sha256d"
-    return {"coin":"mvc","txid":digest[::-1].hex(),"version":version,"size":len(raw),
+    return {"coin":coin,"txid":digest[::-1].hex(),"version":version,"size":len(raw),
             "hex":raw.hex(),"vin":vin,"vout":vout,"locktime":int.from_bytes(lock,"little"),
             "txidAlgorithm":algorithm}
 
