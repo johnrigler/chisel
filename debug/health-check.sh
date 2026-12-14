@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# Foreground health diagnostics; no ingestion, restart or ledger writes.
+# Detached diagnostic job using the common debug lifecycle.
 set -uo pipefail
 umask 077
 self=$(realpath -- "$0") || exit 1
@@ -19,7 +19,7 @@ expected_remote() {
     done
 }
 
-if [[ ${1:-} == --record ]]; then
+if [[ ${1:-} == _run || ${1:-} == --record ]]; then
     printf 'Chisel health check: %s\n' "$(date -u -Is)"
     printf 'Core revision: '; git -C "$core" rev-parse HEAD
     printf 'Node: '; node --version
@@ -124,41 +124,40 @@ PY
     exit 0
 fi
 
-if [[ $# != 0 ]]; then echo "Usage: bash $0" >&2; exit 2; fi
-for tool in script git python3 pgrep flock realpath mktemp; do
-    command -v "$tool" >/dev/null || { echo "Missing command: $tool" >&2; exit 1; }
-done
-[[ $(git -C "$core" branch --show-current) == main ]] || { echo 'Use main.' >&2; exit 1; }
-expected_remote "$core" chisel || { echo 'Unexpected Chisel origin; refusing publication.' >&2; exit 1; }
-state="${XDG_STATE_HOME:-$HOME/.local/state}/chisel"
-mkdir -p -- "$state" || exit 1
-exec 9>"$state/health-check.lock"
-flock -n 9 || { echo 'Diagnostic session already running.' >&2; exit 1; }
-log=$(mktemp "$core/debug/health-check-$(date -u +%Y%m%dT%H%M%SZ)-XXXXXX.ts") || exit 1
-printf 'Public transcript: %s\nDo not enter secrets into this session. Ctrl+C can interrupt it.\n' "$log"
-printf -v command 'bash %q --record' "$self"
-SHELL=/bin/bash script -q -e -f -c "$command" "$log"
-rc=$?
-if ((rc != 0)) || ! grep -q '^CHISEL DEBUG COMPLETE ' "$log"; then
-    echo "Incomplete session: transcript retained locally at $log; not published."
-    exit 1
-fi
-# The PTY is closed. Only this transcript is eligible for publication.
-if ! git -C "$core" diff --quiet || ! git -C "$core" diff --cached --quiet; then
-    echo "Tracked local changes: transcript retained at $log; not published."
-    exit 1
-fi
-if ! git -C "$core" fetch origin main || ! git -C "$core" merge --ff-only origin/main || [[ $(git -C "$core" rev-parse HEAD) != $(git -C "$core" rev-parse origin/main) ]]; then
-    echo "Unable to synchronize safely: transcript retained at $log; not published."
-    exit 1
-fi
-relative="debug/${log##*/}"
-if ! git -C "$core" add -- "$relative" || ! git -C "$core" commit --only -m "Capture Chisel and FileProxy health transcript" -- "$relative"; then
-    echo "Commit failed; transcript retained at $log."
-    exit 1
-fi
-if ! git -C "$core" push origin HEAD:main; then
-    echo 'Push failed; local transcript commit retained. Do not force push.'
-    exit 1
-fi
-printf 'Published: https://github.com/johnrigler/chisel/blob/main/%s\n' "$relative"
+debug_job_preflight() {
+    [[ $(git -C "$core" branch --show-current) == main ]] || { echo 'Use main.' >&2; return 1; }
+    expected_remote "$core" chisel || { echo 'Unexpected Chisel origin; refusing publication.' >&2; return 1; }
+}
+debug_job_after_record() {
+    local log=$1 rc=$2 relative
+    if ((rc != 0)) || ! grep -q '^CHISEL DEBUG COMPLETE ' "$log"; then
+        echo "Incomplete session: transcript retained locally at $log; not published."
+        return 1
+    fi
+    # The PTY is closed. Only this transcript is eligible for publication.
+    if ! git -C "$core" diff --quiet || ! git -C "$core" diff --cached --quiet; then
+        echo "Tracked local changes: transcript retained at $log; not published."
+        return 1
+    fi
+    if ! git -C "$core" fetch origin main || ! git -C "$core" merge --ff-only origin/main || [[ $(git -C "$core" rev-parse HEAD) != $(git -C "$core" rev-parse origin/main) ]]; then
+        echo "Unable to synchronize safely: transcript retained at $log; not published."
+        return 1
+    fi
+    relative="debug/${log##*/}"
+    if ! git -C "$core" add -- "$relative" || ! git -C "$core" commit --only -m "Capture Chisel and FileProxy health transcript" -- "$relative"; then
+        echo "Commit failed; transcript retained at $log."
+        return 1
+    fi
+    if ! git -C "$core" push origin HEAD:main; then
+        echo 'Push failed; local transcript commit retained. Do not force push.'
+        return 1
+    fi
+    printf 'Published: https://github.com/johnrigler/chisel/blob/main/%s\n' "$relative"
+    
+}
+source "$core/debug/job-common.sh"
+debug_job_init "${XDG_STATE_HOME:-$HOME/.local/state}/chisel/health-check"
+debug_job_control "$@"
+if [[ ${1:-} == start ]]; then shift; fi
+if [[ $# != 0 ]]; then echo "Usage: bash $0 [start|status|tail|log]" >&2; exit 2; fi
+debug_job_start health-check
