@@ -2530,7 +2530,7 @@
     </div>
   </section>
 
-  <script src="js/chisel.version.js?rev=20261214-progressive-catalog-v21010"></script>
+  <script src="js/chisel.version.js?rev=20261214-provider-access-v21011"></script>
   <main inert>
     <section class="panel">
       <div class="modeNav" aria-label="Chisel modes">
@@ -3296,6 +3296,19 @@
               <label for="portalFileProxyUrl">FileProxy URL (optional)</label>
               <input id="portalFileProxyUrl" type="text" spellcheck="false" autocomplete="off" value="https://rigler.org/fileproxy">
             </div>
+            <details>
+              <summary>FileProxy provider access (operator)</summary>
+              <p>Public archive reads use no paid provider quota. Check configuration without contacting a provider. A paid lookup requires a separate operator token; never enter your Blockchair or Etherscan key here.</p>
+              <button id="providerStatusButton" type="button" class="secondaryButton">CHECK PROVIDERS</button>
+              <label for="providerCoin">Network</label>
+              <select id="providerCoin"><option value="btc">Bitcoin</option><option value="ltc">Litecoin</option><option value="doge">Dogecoin</option><option value="bch">Bitcoin Cash</option><option value="bsv">BSV</option><option value="polygon">Polygon (137)</option></select>
+              <label for="providerTxid">Transaction ID</label>
+              <input id="providerTxid" type="text" autocomplete="off" spellcheck="false">
+              <label for="providerAccessToken">Dedicated operator token (not saved)</label>
+              <input id="providerAccessToken" type="password" autocomplete="off">
+              <button id="providerLookupButton" type="button" class="secondaryButton">PAID LOOKUP</button>
+              <pre id="providerOutput" style="white-space:pre-wrap;overflow-wrap:anywhere;max-height:20rem;overflow:auto" aria-live="polite"></pre>
+            </details>
             <div class="actions">
               <button id="portalLoadLocalTxidsButton" class="secondaryButton" type="button">LOAD UTXO DATA</button>
               <label class="inlineOption compactOption">
@@ -3903,6 +3916,7 @@
   <script src="js/chisel.youtube.ui.js?rev=20261204-publish-choice-v2977"></script>
   <script src="js/chisel.send.registry.js?rev=20261126-send-registry-v295"></script>
   <script src="js/chisel.bsv.write.js?rev=20261126-send-registry-v295"></script>
+  <script src="js/chisel.providers.js?rev=20261214-provider-access-v21011"></script>
   <script src="js/app.js?rev=20261212-chain-context-v29111" fetchpriority="high"></script>
   <script src="js/chisel.thunderwords.ui.js?rev=20261212-btc-thunder-v29110"></script>
   <script src="js/chisel.send.workspace.js?rev=20261126-send-registry-v295"></script>
