@@ -79,6 +79,7 @@ case "${1:-all}" in
     python3 -m py_compile tools/fileProxy/proxy.py tools/fileProxy/proxys.py tools/recast/render.py
     python3 -m unittest discover -s tests -p 'test_recast_audio.py' -v
     python3 -m unittest discover -s tests -p 'test_provider_address_scan.py' -v
+    bash tests/test_debug_jobs.sh
     ;;
   recast)
     node --test tests/recast-*.test.mjs

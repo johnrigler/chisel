@@ -194,3 +194,21 @@ records and publishes to their UTC annual archive. FileProxy owns provider
 credentials, immutable capture, SQLite and scoped Git publication. No remote
 token or public paid route is necessary. See FileProxy's README for pagination
 and publication recovery. Keep the address registry aligned with Chisel.
+
+
+## rigler.org operator jobs: detached by default
+
+The operator's SSH sessions routinely disconnect. Never require the operator
+to babysit a long-running command or sit at a prompt. All scans, catalog
+rebuilds, archive publication, diagnostics, and other lengthy noninteractive
+jobs launched through Chisel's debug directory must reuse
+`debug/job-common.sh` (the existing nohup + setsid + flock + script pattern).
+A launcher returns immediately; `status`, `tail`, and `log` work after
+reconnecting. Preserve the exit result and a transcript in debug/ and do not
+record credentials. A continuous worker may additionally support a graceful
+`stop` flag. Prevent duplicate runs and retain existing publication safeguards.
+Do not introduce one-off backgrounding systems or require manual nohup for
+each task. Use noninteractive Git and explicit arguments for authorized
+changes, not prompts inside detached jobs. Commands that genuinely require
+interaction (e.g. editing credentials) remain interactive. Do not start
+unrequested persistent workers or automatically publish secret-bearing logs.
