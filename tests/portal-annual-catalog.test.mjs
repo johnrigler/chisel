@@ -56,32 +56,39 @@ test('older FileProxy response is capped locally',async()=>{
   assert.equal(h.state.localTransactions.length,100);
 });
 
-test('startup defers only covered annual manifests and reuses the initial page',async()=>{
+test('partial annual catalog never suppresses published discovery',async()=>{
   const coverage={searched:['chisel_2026'],unavailable:['chisel_2022'],errors:[]};
   const h=harness([{catalogSource:'annual-sqlite',transactions:[{coin:'mvc',txid:id(1),transactionBytes:387}],archiveLookup:coverage,hasMore:true,nextCursor:'next'}]);
   const result=await h.context.loadStartupCatalogs();
-  assert.equal(result.annualCoverage,coverage);
-  assert.equal(h.context.shouldDeferAnnualDiscovery('year-2026',coverage),true);
-  assert.equal(h.context.shouldDeferAnnualDiscovery('year-2022',coverage),false);
-  assert.equal(h.context.shouldDeferAnnualDiscovery('curated-feed',coverage),false);
-  assert.equal(h.context.shouldDeferAnnualDiscovery('year-2026',null),false);
-  assert.equal(h.context.shouldDeferAnnualDiscovery('year-2026',{...coverage,errors:['failure']}),false);
+  assert.equal(result.quiet,true);
+  assert.equal(result.annualCoverage,undefined);
   assert.equal(h.inserted[0].summary.transactionBytes,387);
   await h.context.listLocalTransactions({startup:true});
   assert.equal(h.calls.length,1);
 });
-test('empty and legacy catalogs do not suppress independent static discovery',async()=>{
+test('even a complete, empty or legacy catalog does not suppress independent discovery',async()=>{
   for(const response of [{catalogSource:'annual-sqlite',transactions:[],archiveLookup:{searched:['chisel_2026'],unavailable:[],errors:[]}},
+    {catalogSource:'annual-sqlite',transactions:[{coin:'mvc',txid:id(1)}],hasMore:false,archiveLookup:{searched:['chisel_2026'],unavailable:[],errors:[]}},
     {transactions:[{coin:'mvc',txid:id(1)}]}]){
     const h=harness([response]);
     const opts=await h.context.loadStartupCatalogs();
-    assert.equal(opts.annualCoverage,null);
+    assert.equal(opts.quiet,true);
+    assert.equal(opts.annualCoverage,undefined);
   }
+});
+test('configured discovery loop does not skip annual manifests',()=>{
+  const start=source.indexOf('  async function loadConfiguredStaticDatasets(');
+  const end=source.indexOf('  function loadStaticHttpSources(',start);
+  assert.ok(start>=0 && end>start);
+  const code=source.slice(start,end);
+  assert.match(code,/for \(const manifest of discovery\)/);
+  assert.match(code,/loadStaticManifest\(manifest,/);
+  assert.doesNotMatch(code,/shouldDeferAnnualDiscovery|annualCoverage/);
 });
 test('failed catalog request retains static startup',async()=>{
   const h=harness([]);
   h.context.fileProxyJson=async()=>{throw Error('offline');};
   h.context.loadStaticHttpSources=async()=>({rows:[]});
   const opts=await h.context.loadStartupCatalogs();
-  assert.equal(opts.annualCoverage,null);
+  assert.equal(opts.annualCoverage,undefined);
 });

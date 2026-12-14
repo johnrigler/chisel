@@ -3869,11 +3869,6 @@
     // configured feed so an available general mirror never hides BSV history.
     const discovery = normalizePathList(configValue("staticDiscoveryManifestPaths", null), []);
     for (const manifest of discovery) {
-      if (shouldDeferAnnualDiscovery(manifest, opts && opts.annualCoverage)) {
-        reports.push({source: manifest, deferred: true, reason: "annual-sqlite"});
-        try { window.CHISEL_DIAGNOSTICS?.record("portal.catalog", "Deferred annual static discovery; SQLite metadata available", {level:"info"}); } catch (_) {}
-        continue;
-      }
       try { reports.push(await loadStaticManifest(manifest, {label: manifest.includes("chisel_2026/") ? "Chisel 2026 archive" : "BSV public history", badge: "scan", silent: true, refresh: !!(opts && opts.refresh)})); }
       catch (error) { reports.push({source: manifest, error: error.message || String(error)}); }
     }
@@ -8911,35 +8906,18 @@
     return localPortalRows;
   }
 
-  // Only defer an automatic discovery manifest if its own annual catalog
-  // was actually searched successfully. A ping or a legacy /txids result
-  // is not evidence of annual coverage. Manual loads never pass coverage.
-  function shouldDeferAnnualDiscovery(manifest, coverage) {
-    if (!coverage || !Array.isArray(coverage.searched) ||
-        !Array.isArray(coverage.unavailable) || !Array.isArray(coverage.errors) ||
-        coverage.errors.length) return false;
-    const manifests = configValue("archiveManifests", {}) || {};
-    return Object.keys(manifests).some(function (year) {
-      return /^\d{4}$/.test(year) && manifests[year] === manifest &&
-        coverage.searched.includes("chisel_" + year) &&
-        !coverage.unavailable.includes("chisel_" + year);
-    });
-  }
-
+  // Annual SQLite pages are bounded transaction identities, not the published
+  // discovery feed. Even a complete metadata page cannot replace curated
+  // content, decoded summaries, and media references in a static manifest.
   async function loadStartupCatalogs() {
-    let coverage = null;
     const base = getFileProxyUrl();
     const generation = state.portalLoadGeneration;
     if (configBool("autoLoadLocalTransactions", false) && configBool("preferLocalIndex", true)) {
-      try {
-        await listLocalTransactions({startup: true});
-        if (localCatalogPage && localCatalogPage.base === base &&
-            localCatalogPage.generation === generation && localCatalogPage.annual &&
-            localCatalogPage.rowCount > 0) coverage = localCatalogPage.coverage;
-      } catch (_) { /* Independent static operation remains available. */ }
+      try { await listLocalTransactions({startup: true}); }
+      catch (_) { /* Independent static operation remains available. */ }
     }
     if (generation !== state.portalLoadGeneration || base !== getFileProxyUrl()) return [];
-    return loadConfiguredStaticDatasets({quiet: true, annualCoverage: coverage});
+    return loadConfiguredStaticDatasets({quiet: true});
   }
 
   function getEvmProfileById(id) {
