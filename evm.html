@@ -243,7 +243,9 @@
             </div>
             <div>
                 <label for="fileProxyUrl">fileProxy URL for saving split tx files</label>
-                <input id="fileProxyUrl" value="http://127.0.0.1:7799">
+                <input id="fileProxyUrl" value="https://rigler.org/fileproxy" oninput="document.getElementById('polygonArchiveToken').value=''">
+                <label for="polygonArchiveToken">Polygon archive write token (not saved)</label>
+                <input id="polygonArchiveToken" type="password" autocomplete="off">
             </div>
         </div>
         <div class="row">
@@ -1268,10 +1270,14 @@
     }
 
     async function fileProxyPostJson(path, payload) {
-        const base = fileProxyBaseUrl();
+        const base = fileProxyBaseUrl(), token = el("polygonArchiveToken").value.trim();
+        const url = new URL(base);
+        if (url.protocol !== "https:" && !(url.protocol === "http:" &&
+            ["localhost", "127.0.0.1", "[::1]"].includes(url.hostname))) throw new Error("Use HTTPS or localhost.");
+        if (!token) throw new Error("Enter the Polygon archive write token.");
         const res = await fetch(base + path, {
-            method: "POST",
-            headers: { "Content-Type": "application/json" },
+            method: "POST", credentials: "omit", redirect: "error",
+            headers: { "Content-Type": "application/json", "X-FileProxy-Token": token },
             body: JSON.stringify(payload)
         });
         const json = await res.json().catch(function () { return null; });
@@ -1297,7 +1303,7 @@
             transactions: packets,
             filenameMode: "base58"
         });
-        setStatus("Saved " + saved.saved + " split EVM tx file(s) under " + saved.directory + ". Reindex to surface them in the portal later.", "ok");
+        setStatus("Saved " + saved.saved + " Polygon captures into annual archives. SQLite updated.", "ok");
         return saved;
     }
 

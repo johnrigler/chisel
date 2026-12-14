@@ -2583,6 +2583,38 @@
   const sharedBsvInventories = new Map();
   const contributedBsvThumbnails = new Set();
   let thumbnailContribution = null;
+  let polygonArchiveAuth = null;
+
+  function polygonArchiveToken() {
+    return polygonArchiveAuth && polygonArchiveAuth.base === getFileProxyUrl() ? polygonArchiveAuth.token : "";
+  }
+
+  function bindPolygonArchiveWrite() {
+    const button = $("#portalPolygonArchiveEnable"), input = $("#portalPolygonArchiveToken"), status = $("#portalPolygonArchiveStatus");
+    if (!button || !input || !status) return;
+    button.addEventListener("click", function () {
+      if (polygonArchiveAuth) {
+        polygonArchiveAuth = null;
+        if (state.evmSyncTimer) window.clearInterval(state.evmSyncTimer);
+        state.evmSyncTimer = null;
+        button.textContent = "ENABLE POLYGON ARCHIVE SYNC";
+        status.textContent = "Polygon archive sync off.";
+        return;
+      }
+      const base = getFileProxyUrl(), token = input.value.trim();
+      let url;
+      try { url = new URL(base); } catch (_) { return; }
+      if (url.protocol !== "https:" && !(url.protocol === "http:" &&
+          ["localhost", "127.0.0.1", "[::1]"].includes(url.hostname))) {
+        status.textContent = "Use HTTPS or localhost."; return;
+      }
+      if (!token) { status.textContent = "Enter the Polygon archive write token."; return; }
+      polygonArchiveAuth = {base, token}; input.value = "";
+      button.textContent = "DISABLE POLYGON ARCHIVE SYNC";
+      status.textContent = "Authorized for this page only; Etherscan key also required.";
+      startEvmContractPolling();
+    });
+  }
   function sharedBsvIdentity(row) {
     if (canonicalCoinForRow(row) !== "bsv") return null;
     const txid = String(row.txid || "").toLowerCase();
@@ -9468,22 +9500,28 @@
       if (rows.length < 1000) break;
     }
     if (!packets.length) return 0;
-    const result = await fileProxyPostJson("/save-evm-batch", {
+    const token = polygonArchiveToken();
+    if (!token) return 0;
+    const result = await requestFileProxyJson(getFileProxyUrl() + "/save-evm-batch", {
+      method: "POST", cache: "no-store", credentials: "omit", redirect: "error",
+      headers: {"Content-Type": "application/json", "X-FileProxy-Token": token},
+      body: JSON.stringify({
       chainId: profile.chainId,
       chainName: profile.chainName,
       contractName: profile.contractName,
       contractAddress: profile.contractAddress,
       source: { kind: "etherscan-v2-account-txlist", generatedBy: "js/chisel.portal.js", savedAt: new Date().toISOString() },
       transactions: packets,
-      filenameMode: "base58"
-    });
+      filenameMode: "txid"
+    })}, 60000);
+    if (Number(result.saved) !== packets.length) throw new Error("Polygon archive batch was not fully saved.");
     packets.forEach(function (packet) { known[packet.txid] = true; });
     state.evmKnownTxids[profile.id] = known;
     return Number(result.saved || 0);
   }
 
   async function syncEvmContractsFromEtherscan() {
-    if (!configBool("autoSyncEvmContracts", false) || document.hidden) return 0;
+    if (!polygonArchiveToken() || document.hidden) return 0;
     if (state.evmSyncPromise) return state.evmSyncPromise;
     const apiKey = savedEtherscanApiKey();
     if (!apiKey) return 0;
@@ -9513,7 +9551,7 @@
 
   function startEvmContractPolling() {
     if (state.evmSyncTimer) window.clearInterval(state.evmSyncTimer);
-    if (!configBool("autoSyncEvmContracts", false)) return;
+    if (!polygonArchiveToken()) return;
     if (!savedEtherscanApiKey()) {
       console.info("Polygon auto-sync is waiting for the Etherscan key saved by the Polygon workbench; cached FileProxy transactions still load.");
     }
@@ -10992,6 +11030,7 @@ function getPortalFirstCharacter() {
     const loadStaticDataset = $("#portalLoadStaticDatasetButton");
     installPortalYearFilter();
     bindThumbnailContribution();
+    bindPolygonArchiveWrite();
     const validateDataset = $("#portalValidateDatasetButton");
     const clearStream = $("#portalClearStreamButton");
     const loadLocalTxids = $("#portalLoadLocalTxidsButton");
