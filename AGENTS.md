@@ -151,3 +151,38 @@ The central failure to avoid: **reverting to standard JSON/application abstracti
   active shared EVM, ABI, signing, transaction safety, and artifact integrity.
 - Use the explicit dormant test exclusions in test.sh; do not broadly exclude
   all EVM or image tests merely because they reference M64 fixtures.
+
+
+## Explorer API credentials (Blockchair and Etherscan)
+
+The operator's machine-local credential file is
+`~/.config/fileproxy/provider-keys.env` (mode 600, private directory).
+Use the existing configuration automatically whenever a trusted local or
+server-side program queries Blockchair or Etherscan. Environment variables
+`BLOCKCHAIR_API_KEY` and `ETHERSCAN_API_KEY` override the file. Never make
+an anonymous provider request just because a key was not exported; fail
+closed and report configuration status, not credential values. Do not ask
+the operator to paste keys into a chat, repository, browser, archive, IPFS,
+or debug record. Never put keys in diagnostics or provider error messages.
+
+On rigler.org, from the FileProxy checkout, use:
+```bash
+python3 fp.py provider-status
+python3 fp.py provider-test btc TXID
+python3 fp.py provider-test polygon TXID
+python3 fp.py provider-query doge TXID
+python3 fp.py provider-history 0xADDRESS --limit 100
+```
+The status command costs no quota. The other commands use configured
+credentials and a persistent request budget. Check the local archives first.
+These are local operator commands; a public /tx miss must never consume
+private provider quota. Public Chisel readers continue to use static archives
+and independent public providers. Direct browser Blockchair/Etherscan use,
+if needed, requires the visitor's explicitly supplied personal key, not the
+server key. Do not enable the optional dedicated provider HTTP token unless
+remote operator access is actually needed. No general upstream proxy.
+
+When changing query or scanner code, audit direct calls with
+`git grep -n -i -E 'api[.]blockchair[.]com|api[.]etherscan[.]io|BLOCKCHAIR_API_KEY|ETHERSCAN_API_KEY'`.
+Distinguish explorer hyperlinks from API requests. Keep mocked tests for
+credential loading, missing-key rejection, redaction and the quota boundary.
