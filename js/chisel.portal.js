@@ -2721,6 +2721,7 @@
     if (!window.CHISEL_BSV_MEDIA || visibleBsvThumbnailsScheduled) return;
     const candidates = safeArray(pageRows).filter(function (row) {
       if (!/^(?:bsv|bsvTestnet)$/.test(canonicalCoinForRow(row))) return false;
+      if (row.archiveCatalogOnly && !row.raw && !row.staticRawPath && !row.staticRawUrl) return false;
       const previous = bsvRowThumbnails.get(row);
       if (previous && (previous.url || previous.raw === row.raw && previous.summary === row.summary)) return false;
       return !!row.raw || rowCanHydrate(row) || !!(dataCache && bsvThumbnailCacheKey(row));
@@ -3547,6 +3548,7 @@
   function scheduleVisiblePortalAnnotations(rows) {
     if (!configBool("autoLoadTransactionNotes", true) || visibleAnnotationsLoading) return;
     const pending = rows.filter(function (row) {
+      if (row.archiveCatalogOnly && !row.raw && !row.staticRawPath && !row.staticRawUrl) return false;
       const read = annotationReads.get(portalAnnotationKey(row));
       return !read || Date.now() - read.checkedAt >= 60000;
     });
@@ -4063,7 +4065,7 @@
       } catch (_) { throw error; }
     }
     const tx = json.json || tryParseJsonText(json.text) || { text: json.text, txid: txid };
-    return { txid: txid, coin: normalizeCoinName(lookupCoin || json.coin || tx.coin || tx.ticker || tx.chain || ""), path: json.path, raw: tx };
+    return { txid: txid, coin: normalizeCoinName(lookupCoin || json.coin || tx.coin || tx.ticker || tx.chain || ""), path: json.path, raw: tx, source: json.source || "local" };
   }
 
   async function loadLocalTransactionPath(path, txid, coin) {
@@ -7925,7 +7927,7 @@
   }
 
   function rowNeedsVisibleDateLookup(row) {
-    if (!row || rowTime(row) || row.raw) return false;
+    if (!row || rowTime(row) || row.raw || row.archiveCatalogOnly) return false;
     if (canonicalCoinForRow(row) === "evm") return false;
     if (state.pendingDateLookup[row.key] || state.attemptedDateLookup[row.key]) return false;
     return rowCanHydrate(row);
@@ -8017,7 +8019,7 @@
     if (!configBool("autoFetchVisibleTransactionAmounts", true) ||
         state.visibleFinanceLookupScheduled) return;
     const candidates = safeArray(pageRows).filter(function (row) {
-      return canonicalCoinForRow(row) === "litecoin" && !row.raw &&
+      return canonicalCoinForRow(row) === "litecoin" && !row.raw && !row.archiveCatalogOnly &&
         rowCanHydrate(row) && !state.pendingHydration[row.key] &&
         !state.pendingDateLookup[row.key] &&
         !state.attemptedFinanceLookup[row.key];
@@ -8510,6 +8512,12 @@
 
   async function loadTransactionForRow(row, opts) {
     if (!row) throw new Error("No portal row selected for hydration.");
+    if (row.archiveCatalogOnly && !row.staticRawPath && !row.staticRawUrl) {
+      try {
+        const local = await loadLocalTransaction(row.txid, canonicalCoinForRow(row));
+        if (local && local.raw) return {json: local.raw, source: local.source || "local", path: local.path, coin: local.coin, url: local.url};
+      } catch (error) { row.archiveLoadError = error.message || String(error); }
+    }
     if (row.staticRawPath || row.staticRawUrl) {
       try { return await fetchStaticRawFromRow(row); }
       catch (error) { row.staticLoadError = error.message || String(error); }
@@ -8678,7 +8686,25 @@
     return report;
   }
 
-  async function listLocalTransactions() {
+  const LOCAL_CATALOG_PAGE_SIZE = 100;
+  let localCatalogPage = null;
+  let localCatalogRequest = null;
+
+  function listLocalTransactions(options) {
+    const base = getFileProxyUrl();
+    const generation = state.portalLoadGeneration;
+    const same = page => page && page.base === base && page.generation === generation;
+    if (same(localCatalogRequest)) return localCatalogRequest.promise;
+    const cursor = options && options.more && same(localCatalogPage) ? localCatalogPage.cursor : "";
+    const request = {base: base, generation: generation};
+    request.promise = listLocalTransactionsOnce(base, generation, cursor || "").finally(function () {
+      if (localCatalogRequest === request) localCatalogRequest = null;
+    });
+    localCatalogRequest = request;
+    return request.promise;
+  }
+
+  async function listLocalTransactionsOnce(base, generation, cursor) {
     const coin = "";
     let json = null;
     let rows = [];
@@ -8687,7 +8713,7 @@
 
     if (configBool("preferLocalIndex", true)) {
       try {
-        json = await fileProxyJson("/tx-index", { coin: coin });
+        json = await fileProxyJson("/tx-index", {coin: coin, source: "annual", network: "utxo", limit: LOCAL_CATALOG_PAGE_SIZE, cursor: cursor});
         rows = json.transactions || [];
         usedIndex = true;
       } catch (error) {
@@ -8706,13 +8732,31 @@
       rows = json.transactions || [];
     }
 
+    if (generation !== state.portalLoadGeneration || base !== getFileProxyUrl()) return [];
+    const annual = json.catalogSource === "annual-sqlite";
+    // Older FileProxy servers ignore pagination parameters. Cap the client
+    // work even then; only a new server bounds the actual network response.
+    rows = safeArray(rows).slice(0, LOCAL_CATALOG_PAGE_SIZE);
     state.localTransactions = rows;
+    localCatalogPage = {base: base, generation: generation,
+      cursor: annual && json.hasMore && typeof json.nextCursor === "string" ? json.nextCursor : ""};
+    const moreButton = $("#portalLoadLocalTxidsButton");
+    if (moreButton) moreButton.textContent = localCatalogPage.cursor ? "LOAD MORE UTXO DATA" : "LOAD UTXO DATA";
 
     beginPortalBatch();
     try {
       for (let i = 0; i < rows.length; i += 1) {
         const row = rows[i];
         const localCoin = coinForLocalIndexRow(row, coin);
+        if (annual) {
+          // These are unclassified transaction identities, not curated posts.
+          // Do not replace a richer existing static/live summary or conflate
+          // generic EVM identities with contract-specific Portal records.
+          if (!localCoin || localCoin === "unknown" || localCoin === "evm" ||
+              !TXID_RE.test(String(row.txid || ""))) continue;
+          const key = rowKey({coin: localCoin, txid: row.txid});
+          if (state.portalRowKeys[key]) continue;
+        }
         const entry = getCoinIndexByCoinName(localCoin);
         let raw = null;
         let summary = row.summary || makeBasicSummary(row.txid, row, entry);
@@ -8727,6 +8771,9 @@
           summary: summary,
           streamLabel: usedIndex ? "local index" : "local filesystem",
           discoverySource: "fileProxy",
+          archiveCatalogOnly: annual,
+          archiveRoot: annual ? row.archiveRoot : undefined,
+          archivePath: annual ? row.archivePath : undefined,
           localPath: row.path,
           modified: row.modified
         }, { silent: true });
@@ -8737,7 +8784,7 @@
     }
     requestPortalRender();
 
-    const hydrationQueued = configBool("backgroundHydrateTransactions", true) && configBool("autoHydrateLocalTransactions", true);
+    const hydrationQueued = !annual && configBool("backgroundHydrateTransactions", true) && configBool("autoHydrateLocalTransactions", true);
     if (hydrationQueued) {
       const hydrationGeneration = state.portalLoadGeneration;
       window.setTimeout(function () {
@@ -8747,8 +8794,17 @@
       }, 0);
     }
 
-    setText("#portalThunderwordRaw", pretty(json));
-    setStatus("Loaded " + rows.length + " local txid fixture(s) from fileProxy " + (usedIndex ? "index" : "scan") + " into the merged stream." + (hydrationQueued ? " Background hydration queued." : ""), false);
+    if (annual) {
+      const coverage = json.archiveLookup || {};
+      setText("#portalThunderwordRaw", pretty({catalogSource: json.catalogSource, count: rows.length,
+        hasMore: !!localCatalogPage.cursor, archiveLookup: coverage}));
+      setStatus("Annual FileProxy catalog: " + rows.length + " metadata record(s), " + localPortalRows.length +
+        " new to the merged stream." + (localCatalogPage.cursor ? " More available on request." : "") +
+        (safeArray(coverage.errors).length ? " Some catalogs could not be queried." : ""), false);
+    } else {
+      setText("#portalThunderwordRaw", pretty(Object.assign({}, json, {transactions: rows})));
+      setStatus("Loaded " + rows.length + " local txid fixture(s) from fileProxy " + (usedIndex ? "index" : "scan") + " into the merged stream." + (hydrationQueued ? " Background hydration queued." : ""), false);
+    }
     return localPortalRows;
   }
 
@@ -11059,7 +11115,7 @@ function getPortalFirstCharacter() {
     };
 
     if (loadLocalTxids) loadLocalTxids.onclick = async function () {
-      try { await listLocalTransactions(); }
+      try { await listLocalTransactions({more: true}); }
       catch (error) { setStatus(error.message || String(error), true); }
     };
 
