@@ -284,6 +284,26 @@
       // LitecoinSpace is a last-resort provider, even if it succeeded previously.
       urls.unshift("https://api.blockcypher.com/v1/ltc/main/addrs/" + encode(address) + "/full?limit=50");
     }
+    // Both providers implement Esplora's mainnet address history API.
+    // Never reuse a mainnet provider for testnet or another Bitcoin-family chain.
+    const bitcoinMainnet = coin === "bitcoin" || coin === "btc";
+    const bitcoinBases = ["https://mempool.space/api", "https://blockstream.info/api"];
+    const bitcoinHistoryPath = "/address/" + encode(address) + "/txs";
+    const bitcoinHistoryUrls = bitcoinBases.map(function (base) { return base + bitcoinHistoryPath; });
+    if (bitcoinMainnet && urls.includes(bitcoinHistoryUrls[0])) {
+      if (!urls.includes(bitcoinHistoryUrls[1])) urls.push(bitcoinHistoryUrls[1]);
+    }
+    function historyPageUrls(next) {
+      // A confirmed Esplora cursor is a txid, not a provider-specific offset.
+      // Only translate the exact configured address's confirmed-history cursor.
+      if (!bitcoinMainnet || !urls.includes(bitcoinHistoryUrls[0]) || !urls.includes(bitcoinHistoryUrls[1])) return [next];
+      const source = new URL(next);
+      const root = bitcoinHistoryUrls.find(function (candidate) { return next.startsWith(candidate + "/chain/"); });
+      if (!root || source.search || source.hash) return [next];
+      const suffix = next.slice(root.length);
+      if (!/^\/chain\/[0-9a-f]{64}$/i.test(suffix)) return [next];
+      return [next].concat(bitcoinHistoryUrls.map(function (candidate) { return candidate + suffix; }).filter(function (candidate) { return candidate !== next; }));
+    }
     assert(urls.length, "No address transaction URL template configured for " + entry.name + ".");
 
     let fetched = await fetchFirstJson(urls, entry.label + " address transaction fetch");
@@ -349,7 +369,7 @@
       // the already rendered newest rows remain usable.
       await new Promise(function (resolve) { setTimeout(resolve, 400); });
       try {
-        fetched = await fetchFirstJson([next], entry.label + " address transaction fetch");
+        fetched = await fetchFirstJson(historyPageUrls(next), entry.label + " address transaction fetch");
       } catch (error) {
         // Keep and display recent pages when an older page is rate limited.
         // The caller can retry; it must not mark this history complete.

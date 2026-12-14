@@ -423,3 +423,56 @@ test("direct Polygon calldata supplies the title without FileProxy", () => {
   assert.equal(f.portal.displayTitleForRow({coin:"evm",txid:id(123),index,raw,summary:raw.summary}),"test");
   assert.equal(f.calls.length,0);
 });
+
+
+test("Bitcoin mainnet history falls back to independent Esplora provider at the head", async () => {
+  const f = fixture(url => {
+    if (url.startsWith("https://mempool.space/")) return json({}, 503);
+    assert.match(url, /^https:\/\/blockstream\.info\/api\/address\/[^/]+\/txs$/);
+    return json([esplora(1)]);
+  });
+  const entry = f.api.getIndex("bitcoinGeneral");
+  const result = await f.api.fetchAddressTransactions(entry, entry.address);
+  assert.equal(result.complete, true);
+  assert.equal(result.transactions.length, 1);
+  assert.equal(new URL(result.url).hostname, "blockstream.info");
+  assert.equal(f.calls.length, 2);
+});
+
+test("Bitcoin history can switch Esplora providers at the confirmed txid cursor", async () => {
+  const f = fixture(url => {
+    if (url.startsWith("https://mempool.space/") && url.endsWith("/txs")) return json(Array.from({length: 25}, (_, i) => esplora(i + 1)));
+    assert.ok(url.endsWith("/txs/chain/" + id(25)));
+    if (url.startsWith("https://mempool.space/")) return json({}, 503);
+    assert.equal(new URL(url).hostname, "blockstream.info");
+    return json([esplora(26), esplora(27)]);
+  });
+  const entry = f.api.getIndex("bitcoinGeneral");
+  const result = await f.api.fetchAddressTransactions(entry, entry.address);
+  assert.equal(result.complete, true);
+  assert.equal(result.transactions.length, 27);
+  assert.equal(f.calls.length, 3);
+});
+
+test("Bitcoin history retains the head and reports partial coverage when both older-page providers fail", async () => {
+  const f = fixture(url => url.startsWith("https://mempool.space/") && url.endsWith("/txs")
+    ? json(Array.from({length: 25}, (_, i) => esplora(i + 1))) : json({}, 503));
+  const entry = f.api.getIndex("bitcoinGeneral");
+  const result = await f.api.fetchAddressTransactions(entry, entry.address);
+  assert.equal(result.complete, false);
+  assert.equal(result.transactions.length, 25);
+  assert.match(result.error, /mempool\.space.*blockstream\.info/);
+  assert.ok(result.resumeUrl.endsWith("/chain/" + id(25)));
+});
+
+test("Bitcoin testnet4 address reads never fall back to mainnet", async () => {
+  const f = fixture(url => {
+    assert.equal(new URL(url).hostname, "mempool.space");
+    assert.ok(url.includes("/testnet4/api/"));
+    return json({}, 503);
+  });
+  const entry = {coin:"bitcoinTestnet4", label:"Bitcoin Testnet4", canFetchAddress:true,
+    electrsBaseUrl:"https://mempool.space/testnet4/api"};
+  await assert.rejects(f.api.fetchAddressTransactions(entry, "test-address"), /1 endpoint/);
+  assert.equal(f.calls.length, 1);
+});
