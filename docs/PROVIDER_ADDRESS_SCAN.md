@@ -66,3 +66,23 @@ Git publication does not independently confirm a Pages deployment.
 Keys and query URLs are not printed. Default FileProxy budget remains 100
 upstream attempts per provider per UTC day, with minimum spacing. Blockchair
 transaction_details may incur more than one upstream credit per request.
+
+## Resumable discovery (preferred)
+
+FileProxy 1.0.12+ owns the persisted address checkpoints. Use its detached
+launcher rather than the older manual page scan above:
+
+```bash
+bash debug/address-scan.sh --resume --push --limit 25
+bash debug/address-scan.sh status
+bash debug/address-scan.sh tail
+```
+
+Each invocation refreshes head history and advances bounded historical slices
+for all configured addresses. Reuse the same limit; `--pages` controls the
+number of steps per direction. Successful runs automatically upload the
+sanitized debug transcript; failures leave it available locally.
+FileProxy's private checkpoint file is not published. A checkpoint advances
+only after archive publication, and a failed target keeps its previous state.
+No periodic job is installed by this change. See FileProxy README for
+provider bounds, Bitcoin offset drift and reorganization limitations.
