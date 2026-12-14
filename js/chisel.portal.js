@@ -3837,6 +3837,11 @@
     // configured feed so an available general mirror never hides BSV history.
     const discovery = normalizePathList(configValue("staticDiscoveryManifestPaths", null), []);
     for (const manifest of discovery) {
+      if (shouldDeferAnnualDiscovery(manifest, opts && opts.annualCoverage)) {
+        reports.push({source: manifest, deferred: true, reason: "annual-sqlite"});
+        try { window.CHISEL_DIAGNOSTICS?.record("portal.catalog", "Deferred annual static discovery; SQLite metadata available", {level:"info"}); } catch (_) {}
+        continue;
+      }
       try { reports.push(await loadStaticManifest(manifest, {label: manifest.includes("chisel_2026/") ? "Chisel 2026 archive" : "BSV public history", badge: "scan", silent: true, refresh: !!(opts && opts.refresh)})); }
       catch (error) { reports.push({source: manifest, error: error.message || String(error)}); }
     }
@@ -4119,6 +4124,11 @@
     }
     const tx = json.format === "native" ? await decodeAnnualNativeCapture(json, txid, lookupCoin) :
       (json.json || tryParseJsonText(json.text) || { text: json.text, txid: txid });
+    if (json.format === "native") {
+      try { window.CHISEL_DIAGNOSTICS?.record("portal.native", "Verified native " + normalizeCoinName(json.coin) +
+        " transaction from " + (json.source === "annual-sqlite" ? "annual-sqlite" : "FileProxy") +
+        "; bytes=" + json.metadata.size + "; algorithm=" + tx.txidAlgorithm, {level:"info"}); } catch (_) {}
+    }
     return { txid: txid, coin: normalizeCoinName(lookupCoin || json.coin || tx.coin || tx.ticker || tx.chain || ""), path: json.path, raw: tx, source: json.source || "local" };
   }
 
@@ -8750,6 +8760,8 @@
     const generation = state.portalLoadGeneration;
     const same = page => page && page.base === base && page.generation === generation;
     if (same(localCatalogRequest)) return localCatalogRequest.promise;
+    if (options && options.startup && same(localCatalogPage) &&
+        localCatalogPage.annual && Date.now() - localCatalogPage.at < 15000) return Promise.resolve([]);
     const cursor = options && options.more && same(localCatalogPage) ? localCatalogPage.cursor : "";
     const request = {base: base, generation: generation};
     request.promise = listLocalTransactionsOnce(base, generation, cursor || "").finally(function () {
@@ -8793,7 +8805,8 @@
     // work even then; only a new server bounds the actual network response.
     rows = safeArray(rows).slice(0, LOCAL_CATALOG_PAGE_SIZE);
     state.localTransactions = rows;
-    localCatalogPage = {base: base, generation: generation,
+    localCatalogPage = {base: base, generation: generation, annual: annual,
+      at: Date.now(), rowCount: rows.length, coverage: json.archiveLookup || null,
       cursor: annual && json.hasMore && typeof json.nextCursor === "string" ? json.nextCursor : ""};
     const moreButton = $("#portalLoadLocalTxidsButton");
     if (moreButton) moreButton.textContent = localCatalogPage.cursor ? "LOAD MORE UTXO DATA" : "LOAD UTXO DATA";
@@ -8815,6 +8828,9 @@
         const entry = getCoinIndexByCoinName(localCoin);
         let raw = null;
         let summary = row.summary || makeBasicSummary(row.txid, row, entry);
+        if (annual && Number.isSafeInteger(row.transactionBytes) && row.transactionBytes > 0) {
+          summary = Object.assign({}, summary, {transactionBytes: row.transactionBytes});
+        }
 
         // Paint summary rows now; hydrate through the existing background queue.
 
@@ -8861,6 +8877,37 @@
       setStatus("Loaded " + rows.length + " local txid fixture(s) from fileProxy " + (usedIndex ? "index" : "scan") + " into the merged stream." + (hydrationQueued ? " Background hydration queued." : ""), false);
     }
     return localPortalRows;
+  }
+
+  // Only defer an automatic discovery manifest if its own annual catalog
+  // was actually searched successfully. A ping or a legacy /txids result
+  // is not evidence of annual coverage. Manual loads never pass coverage.
+  function shouldDeferAnnualDiscovery(manifest, coverage) {
+    if (!coverage || !Array.isArray(coverage.searched) ||
+        !Array.isArray(coverage.unavailable) || !Array.isArray(coverage.errors) ||
+        coverage.errors.length) return false;
+    const manifests = configValue("archiveManifests", {}) || {};
+    return Object.keys(manifests).some(function (year) {
+      return /^\d{4}$/.test(year) && manifests[year] === manifest &&
+        coverage.searched.includes("chisel_" + year) &&
+        !coverage.unavailable.includes("chisel_" + year);
+    });
+  }
+
+  async function loadStartupCatalogs() {
+    let coverage = null;
+    const base = getFileProxyUrl();
+    const generation = state.portalLoadGeneration;
+    if (configBool("autoLoadLocalTransactions", false) && configBool("preferLocalIndex", true)) {
+      try {
+        await listLocalTransactions({startup: true});
+        if (localCatalogPage && localCatalogPage.base === base &&
+            localCatalogPage.generation === generation && localCatalogPage.annual &&
+            localCatalogPage.rowCount > 0) coverage = localCatalogPage.coverage;
+      } catch (_) { /* Independent static operation remains available. */ }
+    }
+    if (generation !== state.portalLoadGeneration || base !== getFileProxyUrl()) return [];
+    return loadConfiguredStaticDatasets({quiet: true, annualCoverage: coverage});
   }
 
   function getEvmProfileById(id) {
@@ -9133,7 +9180,7 @@
       const recovered = !proxyCatalogConnected;
       proxyCatalogConnected = true;
       const jobs = [];
-      if (recovered && configBool("autoLoadLocalTransactions", false)) jobs.push(listLocalTransactions());
+      if (recovered && configBool("autoLoadLocalTransactions", false)) jobs.push(listLocalTransactions({startup:true}));
       if (configBool("autoLoadEvmCatalog", true)) {
         jobs.push(recovered ? loadSelectedEvmCatalogs({reset:false}) : refreshIndexedChisel());
       }
@@ -11385,7 +11432,7 @@ function getPortalFirstCharacter() {
         });
       }
       if (configBool("autoLoadStaticDataset", true)) {
-        loadConfiguredStaticDatasets({ quiet: true }).then(function () {
+        loadStartupCatalogs().then(function () {
           if (configBool("autoSearchLedgersAfterStatic", true)) maybeAutoLoadConversationStreams();
         }).catch(function (error) {
           setStatus("Static dataset refresh skipped: " + (error.message || String(error)), true);

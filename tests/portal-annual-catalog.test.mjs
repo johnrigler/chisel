@@ -12,6 +12,8 @@ function harness(replies) {
   const state={portalLoadGeneration:1, portalRowKeys:{}, localTransactions:[]};
   const context={
     state, getFileProxyUrl:()=> 'https://proxy.example', configBool:()=>true,
+    configValue:(name,fallback)=>name==='archiveManifests'?{'2026':'year-2026','2022':'year-2022'}:fallback,
+    loadConfiguredStaticDatasets:async opts=>opts,
     fileProxyJson:async(path, params)=>{calls.push([path,params]);return replies.shift();},
     safeArray:x=>Array.isArray(x)?x:[], $:()=>button,
     beginPortalBatch:()=>{},endPortalBatch:()=>{},requestPortalRender:()=>{},
@@ -52,4 +54,34 @@ test('older FileProxy response is capped locally',async()=>{
   await h.context.listLocalTransactions();
   assert.equal(h.inserted.length,100);
   assert.equal(h.state.localTransactions.length,100);
+});
+
+test('startup defers only covered annual manifests and reuses the initial page',async()=>{
+  const coverage={searched:['chisel_2026'],unavailable:['chisel_2022'],errors:[]};
+  const h=harness([{catalogSource:'annual-sqlite',transactions:[{coin:'mvc',txid:id(1),transactionBytes:387}],archiveLookup:coverage,hasMore:true,nextCursor:'next'}]);
+  const result=await h.context.loadStartupCatalogs();
+  assert.equal(result.annualCoverage,coverage);
+  assert.equal(h.context.shouldDeferAnnualDiscovery('year-2026',coverage),true);
+  assert.equal(h.context.shouldDeferAnnualDiscovery('year-2022',coverage),false);
+  assert.equal(h.context.shouldDeferAnnualDiscovery('curated-feed',coverage),false);
+  assert.equal(h.context.shouldDeferAnnualDiscovery('year-2026',null),false);
+  assert.equal(h.context.shouldDeferAnnualDiscovery('year-2026',{...coverage,errors:['failure']}),false);
+  assert.equal(h.inserted[0].summary.transactionBytes,387);
+  await h.context.listLocalTransactions({startup:true});
+  assert.equal(h.calls.length,1);
+});
+test('empty and legacy catalogs do not suppress independent static discovery',async()=>{
+  for(const response of [{catalogSource:'annual-sqlite',transactions:[],archiveLookup:{searched:['chisel_2026'],unavailable:[],errors:[]}},
+    {transactions:[{coin:'mvc',txid:id(1)}]}]){
+    const h=harness([response]);
+    const opts=await h.context.loadStartupCatalogs();
+    assert.equal(opts.annualCoverage,null);
+  }
+});
+test('failed catalog request retains static startup',async()=>{
+  const h=harness([]);
+  h.context.fileProxyJson=async()=>{throw Error('offline');};
+  h.context.loadStaticHttpSources=async()=>({rows:[]});
+  const opts=await h.context.loadStartupCatalogs();
+  assert.equal(opts.annualCoverage,null);
 });
