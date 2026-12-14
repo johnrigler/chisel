@@ -19,6 +19,7 @@ POLYGON = {
     "mogwai": "0x683cfA103FE5DbD0a47402d78Fbf818D4160B1d3",
     "polygon-main-thunderword": "0x1111111111111111111111111111111111111111",
     "m64-symbol": "0xe6e9df9f49b1ab4417129454991466adc9923f8c",
+    "m64-svg-icons": "0xd78e182813cd4e964aa382d6a81f9efbb10648bd",
 }
 CORE = Path(__file__).resolve().parents[1]
 UTC = dt.timezone.utc
@@ -181,6 +182,7 @@ def main():
     from fileproxy.archive_lookup import lookup_transaction
     from fileproxy.archive_write import save_archive_transaction
     from fileproxy.transaction_catalog import block_timestamp, build_archives
+    import sqlite3
 
     try:
         values = providers.settings()
@@ -247,7 +249,7 @@ def main():
                     git(repo, "push", "origin", "HEAD:main")
             report.append({"year": year, "records": len(batch), "changedPaths": len(paths),
                            "pushed": bool(args.push and paths)})
-        except (OSError, ValueError, KeyError, TypeError, subprocess.CalledProcessError) as exc:
+        except (OSError, ValueError, KeyError, TypeError, sqlite3.Error, subprocess.CalledProcessError) as exc:
             failures.append(year + " archive batch failed; review local checkout: " + type(exc).__name__ + " " + (str(exc) if isinstance(exc, ValueError) else ""))
     print(json.dumps({"ok": not failures, "archives": report, "errors": failures}, indent=2), flush=True)
     return int(bool(failures))
