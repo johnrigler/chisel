@@ -4075,18 +4075,50 @@
     return indexEntryForCoin(coin, state.currentIndex);
   }
 
+  async function decodeAnnualNativeCapture(packet, txid, requestedCoin) {
+    const meta = packet.metadata;
+    const coin = normalizeCoinName(packet.coin);
+    const id = String(txid || "").toLowerCase();
+    const limit = 16 * 1024 * 1024;
+    if (!meta || meta.schema !== "chisel-native-transaction-v1" ||
+        !["mvc", "bsv", "bsvTestnet"].includes(coin) ||
+        (requestedCoin && requestedCoin !== coin) ||
+        normalizeCoinName(meta.coin) !== coin || packet.txid !== id || meta.txid !== id ||
+        meta.txidVerified !== true || !Number.isSafeInteger(meta.size) || meta.size <= 0 ||
+        meta.size > limit || !Number.isSafeInteger(meta.blockTime) || meta.blockTime <= 0 ||
+        !Number.isSafeInteger(meta.blockHeight) || meta.blockHeight < 0 ||
+        !/^[0-9a-f]{64}$/.test(meta.wireSha256 || "") ||
+        typeof packet.wireBase64 !== "string" || packet.wireBase64.length !== 4 * Math.ceil(meta.size / 3)) {
+      throw new Error("Invalid annual native transaction envelope.");
+    }
+    if (!window.CHISEL_UTXO_WIRE || !globalThis.crypto?.subtle) throw new Error("Native transaction decoder unavailable.");
+    const binary = atob(packet.wireBase64);
+    if (binary.length !== meta.size) throw new Error("Native transaction size mismatch.");
+    const wire = Uint8Array.from(binary, char => char.charCodeAt(0));
+    const digest = new Uint8Array(await globalThis.crypto.subtle.digest("SHA-256", wire));
+    const checksum = Array.from(digest, b => b.toString(16).padStart(2, "0")).join("");
+    if (checksum !== meta.wireSha256) throw new Error("Native transaction wire checksum mismatch.");
+    const decoded = await window.CHISEL_UTXO_WIRE.decodeTransaction(wire, coin);
+    if (decoded.txid !== id || decoded.txidAlgorithm !== meta.txidAlgorithm) throw new Error("Native transaction identity mismatch.");
+    // Block coordinates are archive metadata, not proof of block inclusion.
+    return Object.assign({}, decoded, {blockTime: meta.blockTime, blockHeight: meta.blockHeight,
+      blockHash: typeof meta.blockHash === "string" ? meta.blockHash : undefined,
+      txidVerified: true, wireSha256: checksum});
+  }
+
   async function loadLocalTransaction(txid, coin) {
     const requestedCoin = normalizeCoinName(coin || "");
     const lookupCoin = requestedCoin && requestedCoin !== "unknown" ? requestedCoin : "";
     let json;
-    try { json = await fileProxyJson("/tx", { txid: txid, coin: lookupCoin }); }
+    try { json = await fileProxyJson("/tx", { txid: txid, coin: lookupCoin, native: "1" }, 12000); }
     catch (error) {
       try {
         const loaded = await loadStaticHttpTransaction(txid, lookupCoin);
         return {txid: txid, coin: lookupCoin, path: "", raw: loaded.json, source: "static", url: loaded.url};
       } catch (_) { throw error; }
     }
-    const tx = json.json || tryParseJsonText(json.text) || { text: json.text, txid: txid };
+    const tx = json.format === "native" ? await decodeAnnualNativeCapture(json, txid, lookupCoin) :
+      (json.json || tryParseJsonText(json.text) || { text: json.text, txid: txid });
     return { txid: txid, coin: normalizeCoinName(lookupCoin || json.coin || tx.coin || tx.ticker || tx.chain || ""), path: json.path, raw: tx, source: json.source || "local" };
   }
 
