@@ -200,3 +200,12 @@ test("diagnostics exceptions cannot change successful requests or hide the origi
   failed.context.CHISEL_DIAGNOSTICS=f.context.CHISEL_DIAGNOSTICS;
   await assert.rejects(failed.portal.loadLocalTransaction(txid,"litecoin"),/Requested transaction is missing/);
 });
+
+test("public Bitcoin and EVM identities are redacted from diagnostic messages and endpoint paths", () => {
+  const f = fixture(), address = "1" + "a".repeat(33), evm = "0x" + "a".repeat(40);
+  f.debug.record("portal.status", "Account " + address + " " + evm + " timeout", {endpoint:"https://example.test/address/"+address});
+  const entry = f.debug.snapshot().events.at(-1);
+  assert.ok(entry.detail.includes("[redacted]"));
+  assert.ok(!JSON.stringify(entry).includes(address));
+  assert.ok(!JSON.stringify(entry).includes(evm));
+});

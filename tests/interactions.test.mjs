@@ -336,3 +336,10 @@ test("Polygon Chisel and Thunderword records have valid distinct comment identit
   assert.throws(() => A.subjectKey({...evm,sourceId:"evmChisel",chainId:""}),/source and chain/);
   assert.throws(() => A.subjectKey({...evm,sourceId:"invented"}),/source and chain/);
 });
+
+test("MVC and Bitcoin Testnet4 are distinct supported interaction subjects", () => {
+  const txid = "ab".repeat(32);
+  for (const coin of ["mvc","bitcoinTestnet4","bitcoin","bsv"]) {
+    assert.equal(A.subjectKey({coin,txid,sourceId:"",chainId:"",dataUrl:""}),coin+":"+txid);
+  }
+});

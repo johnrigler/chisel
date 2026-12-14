@@ -20,3 +20,7 @@
 - Run regression and version-release gates before distributing approved core to annual archives.
 
 No protocol or wallet changes in this phase.
+
+## 2.10.1
+
+The 2.10.0 browser trace identified repeated interaction POST 400s and duplicated manifest-relative paths. Align the browser and FileProxy interaction allowlists without altering signed or queued documents. Update/restart the deployed FileProxy separately. Distinguish interrupted HTTP response bodies from invalid JSON and record only a fixed history rejection category. Re-sanitize retained diagnostic events and public account addresses. Preserve strict inline-script CSP hashes. The earlier regression failures in Thunderword generation and Portal record/navigation remain separate work; do not relax their tests.

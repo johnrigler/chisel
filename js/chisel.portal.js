@@ -3397,7 +3397,10 @@
         response = received;
         let json;
         try { json = await response.json(); }
-        catch (error) { throw new Error("FileProxy HTTP " + response.status + " returned invalid JSON: " + (error.message || String(error)), {cause:error}); }
+        catch (error) {
+          const reason = error && error.name === "SyntaxError" ? "returned invalid JSON" : "response body could not be read";
+          throw new Error("FileProxy HTTP " + response.status + " " + reason, {cause:error});
+        }
         if (!response.ok || !json || json.ok === false) {
           throw new Error((json && json.error) || ("FileProxy request failed with HTTP " + response.status));
         }
@@ -6656,7 +6659,17 @@
         return staticTransport.request(base + path, options || {}, async function (response) {
           let result;
           try { result = await response.json(); } catch (_) { throw new Error("History API returned no JSON (HTTP " + response.status + ")."); }
-          if (!response.ok || !result || result.ok === false) throw new Error("History API HTTP " + response.status + ": " + (result && result.error || "unavailable"));
+          if (!response.ok || !result || result.ok === false) {
+            // Do not copy arbitrary server error bodies to the diagnostic export.
+            const reason = String(result && result.error || "");
+            const code = /source and chain/i.test(reason) ? "record-source-rejected" :
+              /record identity|record subject/i.test(reason) ? "record-identity-rejected" :
+              /control character/i.test(reason) ? "control-character-rejected" :
+              /too large/i.test(reason) ? "document-too-large" :
+              /invalid|expected|required/i.test(reason) ? "validation-rejected" : "unavailable";
+            try { window.CHISEL_DIAGNOSTICS?.record("history.rejection",code,{level:"warn",endpoint:base+path,method:options && options.method || "GET",httpStatus:response.status}); } catch (_) {}
+            throw new Error("History API HTTP " + response.status + ": " + code);
+          }
           return result;
         }, fileProxyReadTimeout(), "history-api");
       }

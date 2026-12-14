@@ -169,3 +169,11 @@ test('missing static transaction reads are negatively cached for 60 seconds, but
   assert.equal((await transport.fetchTransactionJson(otherUrl,otherRow)).json.txid,other);
   assert.equal(f.calls.length,4);
 });
+
+test('legacy relative manifest base does not probe a nested duplicate when its colocated index exists', async () => {
+  const f = fixture(), transport = f.transport();
+  f.routes.set(root + 'manifest.json', {baseUrl:'./data/',defaultIndex:'index/portal.index.json'});
+  f.routes.set(root + 'index/portal.index.json', {transactions:[]});
+  assert.equal((await transport.loadManifest(root + 'manifest.json')).baseUrl,root);
+  assert.deepEqual(f.calls.map(c=>c.url),[root+'manifest.json',root+'index/portal.index.json']);
+});

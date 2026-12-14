@@ -406,7 +406,10 @@
       const directory = dirnameUrl(absolute);
       const declared = manifest.baseUrl || directory;
       const baseUrl = isAbsoluteUrl(directory) ? new URL(declared, directory).href : declared;
-      return Array.from(new Set([baseUrl, directory]));
+      // Legacy manifests sometimes describe the app-relative directory rather
+      // than the manifest-relative directory. Prefer colocated data for a
+      // relative declaration; preserve an explicit absolute base's priority.
+      return Array.from(new Set(isAbsoluteUrl(declared) ? [baseUrl, directory] : [directory, baseUrl]));
     }
 
     async function loadManifest(manifestUrl, settings, initialManifest) {

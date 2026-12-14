@@ -4,7 +4,7 @@
   const MAX=1000, MAX_CHARS=1000000, KEY="chisel.debug.events.v1";
   let events=[];
   try { const saved=JSON.parse(sessionStorage.getItem(KEY)||"[]"); if(Array.isArray(saved)) events=saved.slice(-MAX); } catch (_) {}
-  const sensitive=/\b(?:(?:0x)?[0-9a-fA-F]{64,}|[1-9A-HJ-NP-Za-km-z]{51,}|(?:[LM3D][a-km-zA-HJ-NP-Z1-9]{25,34}))\b/g;
+  const sensitive=/\b(?:(?:0x)?[0-9a-fA-F]{64,}|[1-9A-HJ-NP-Za-km-z]{51,}|(?:[1-9A-HJ-NP-Za-km-z]{26,35})|(?:0x[0-9a-fA-F]{40})|(?:(?:bc|tb|bcrt|ltc|tltc|dgb)1[ac-hj-np-z02-9]{11,87}))\b/g;
   function redact(value) {
     return String(value).replace(/\b(?:Bearer|Basic)\s+[A-Za-z0-9+\/_=.:-]+/gi,"[credentials]")
       .replace(/["']?\b(?:wif|sender[ _-]?wif|private[ _-]?key|seed|mnemonic|authorization|password|api[ _-]?key|token|secret)\b["']?\s*[:=]\s*(?:"(?:\\.|[^"\\])*"|'(?:\\.|[^'\\])*'|[^\r\n,;}]+)/gi,"[secret]")
@@ -27,6 +27,14 @@
       }).replace(/file:\/\/[^\s"'<>]+/gi,raw=>"[file]/"+raw.split("/").pop().split(/[?#]/)[0]);
     return redact(text).slice(0,limit);
   }
+  // Re-sanitize retained events as well as newly captured messages.
+  function sanitizeRetained(value) {
+    if (typeof value === "string") return clean(value, 6000);
+    if (Array.isArray(value)) return value.map(sanitizeRetained);
+    if (value && typeof value === "object") return Object.fromEntries(Object.entries(value).map(([key,item])=>[key,sanitizeRetained(item)]));
+    return value;
+  }
+  events = events.map(sanitizeRetained);
   function errorInfo(value) {
     return {name:clean(value && value.name || "Error",120),stack:clean(value && value.stack || "",6000),
       cause:clean(value && value.cause && (value.cause.message || value.cause) || "")};

@@ -1,7 +1,7 @@
 {
   "version": "2026-07-10-v276-static-stubbed",
   "title": "Chisel bundled/static dataset",
-  "baseUrl": "./data-bundled/",
+  "baseUrl": "./",
   "defaultIndex": "index/portal.index.json",
   "records": 531,
   "generatedAt": "2026-07-10T00:00:00Z",
