@@ -213,8 +213,8 @@
     <section class="panel">
         <div class="grid">
             <div>
-                <label for="apiKey">Etherscan API key</label>
-                <input id="apiKey" autocomplete="off" placeholder="Do not commit this key into GitHub">
+                <label for="apiKey">Personal browser Etherscan API key (not FileProxy server key)</label>
+                <input id="apiKey" type="password" autocomplete="off" placeholder="Optional personal key; never paste the server key">
             </div>
             <div>
                 <label for="chainId">Chain</label>
@@ -995,12 +995,12 @@
                         chainid: "137", module: "proxy", action: "eth_getTransactionReceipt",
                         txhash: CHISEL_DEPLOY_TX, apikey: el("apiKey").value.trim()
                     });
-                    const response = await fetch(ETHERSCAN_V2 + "?" + params);
+                    const response = await fetch(ETHERSCAN_V2 + "?" + params, {redirect:"error",credentials:"omit",referrerPolicy:"no-referrer",cache:"no-store"});
                     if (!response.ok) throw new Error("HTTP " + response.status);
                     const data = await response.json();
-                    if (data.error) throw new Error(data.error.message || "Etherscan proxy error");
+                    if (data.error || JSON.stringify(data).includes(el("apiKey").value.trim())) throw new Error("Etherscan proxy error");
                     address = validate(data.result);
-                } catch (error) { errors.push("Etherscan: " + (error.message || String(error))); address = ""; }
+                } catch (error) { errors.push("Etherscan: request failed"); address = ""; }
             }
             if (!address) {
                 for (const url of ["https://polygon-bor-rpc.publicnode.com", "https://polygon.drpc.org"]) {
@@ -1326,15 +1326,18 @@
         const key = el("apiKey").value.trim();
         const address = el("address").value.trim();
 
-        if (!key) throw new Error("Missing Etherscan API key.");
+        if (!/^[A-Za-z0-9_-]{1,256}$/.test(key)) throw new Error("Missing or invalid personal Etherscan API key.");
         if (!ethers.isAddress(address)) throw new Error("Invalid EVM address.");
 
         setStatus("Fetching page 1…");
         const url = buildUrl(1);
-        const res = await fetch(url);
-        if (!res.ok) throw new Error("HTTP " + res.status + " from Etherscan.");
-
-        const json = await res.json();
+        let res, json;
+        try {
+            res = await fetch(url, {redirect:"error",credentials:"omit",referrerPolicy:"no-referrer",cache:"no-store"});
+            if (!res.ok) throw new Error("Provider HTTP failure");
+            json = await res.json();
+            if (JSON.stringify(json).includes(key)) throw new Error("Unexpected credential reflection");
+        } catch (_) { throw new Error("Etherscan request failed."); }
         applyRawResponse(json, true);
         setStatus("Fetched " + normalized.length + " transaction(s).", normalized.length ? "ok" : "warn");
         return normalized;
