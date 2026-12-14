@@ -1,0 +1,3 @@
+# Progressive catalog import
+
+Static discovery retains the live full index as the authoritative source. After download, the Portal normalizes and merges records in 500-record pages, yields between pages, updates progress, and cancels remaining imports when the Portal generation changes. It does not hold a batch across asynchronous yields. Existing per-year SQLite pagination and weekly archive page picker are retained. This release does not split the live JSON download into network requests: the current weekly snapshot can be stale. Future network pagination requires a fresh complete published shard manifest and explicit coverage checks. No FileProxy or archive modifications.

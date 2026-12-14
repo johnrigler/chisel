@@ -3714,26 +3714,64 @@
     return report;
   }
 
+  // Static catalogs can contain tens of thousands of rich summaries. Import
+  // bounded slices, yield to the UI, and preserve the entire discovery feed.
+  const STATIC_IMPORT_PAGE_SIZE = 500;
+  async function mergeStaticCatalogProgressively(dataset, context, options) {
+    const opts = options || {};
+    const generation = opts.generation === undefined ? state.portalLoadGeneration : opts.generation;
+    const current = () => generation === state.portalLoadGeneration;
+    const entries = Array.isArray(dataset) ? dataset : dataset && (dataset.transactions || dataset.records || dataset.rows);
+    const source = Array.isArray(entries) ? entries : [];
+    const report = {added:0, updated:0, total:0, processed:0, sourceRecords:source.length, cancelled:false};
+    // Do not hold a Portal batch across a yield: other live sources must be
+    // able to render independently. Check generation before normalizing.
+    for (let offset = 0; offset < source.length; offset += STATIC_IMPORT_PAGE_SIZE) {
+      if (!current()) { report.cancelled = true; return report; }
+      const page = source.slice(offset, offset + STATIC_IMPORT_PAGE_SIZE);
+      const rows = normalizeStaticDatasetRows(page, context);
+      const merged = mergeStaticRows(rows, {silent:true});
+      report.added += merged.added;
+      report.updated += merged.updated;
+      report.total += merged.total;
+      report.processed += page.length;
+      if (source.length > STATIC_IMPORT_PAGE_SIZE) {
+        if (opts.onProgress) opts.onProgress(report.processed, source.length);
+        requestPortalRender();
+        if (report.processed < source.length) await yieldPortalThread();
+      }
+    }
+    if (!current()) report.cancelled = true;
+    if (!report.cancelled && !opts.silent) requestPortalRender();
+    return report;
+  }
+
   async function loadStaticManifest(manifestUrl, opts) {
     const label = (opts && opts.label) || manifestUrl;
+    const generation = opts && opts.generation !== undefined ? opts.generation : state.portalLoadGeneration;
     const loaded = await staticTransport.loadManifest(manifestUrl, {
       refresh: !!(opts && opts.refresh), timeoutMs: opts && opts.timeoutMs
     });
-    if (opts && opts.generation !== undefined && opts.generation !== state.portalLoadGeneration) return null;
+    if (generation !== state.portalLoadGeneration) return null;
     registerAnnotationIndex(loaded.manifest, loaded.baseUrl);
-    const rows = normalizeStaticDatasetRows(loaded.index, {
+    const report = await mergeStaticCatalogProgressively(loaded.index, {
       baseUrl: loaded.baseUrl,
       sourceLabel: label,
       sourceBadge: (opts && opts.badge) || (manifestUrl.indexOf("data-bundled/") >= 0 ? "bundled" : (staticData.isAbsoluteUrl(manifestUrl) ? "remote" : "static")),
       remoteBaseUrls: loaded.manifest.remoteBaseUrls || []
+    }, {generation, silent: opts && opts.silent,
+      onProgress: function (processed, total) {
+        setText("#portalCatalogImportProgress", "Loading " + label + ": " + processed.toLocaleString() + " / " + total.toLocaleString() + " catalog records");
+      }
     });
-    const report = mergeStaticRows(rows, { silent: opts && opts.silent });
+    if (report.cancelled || generation !== state.portalLoadGeneration) return null;
+    setText("#portalCatalogImportProgress", "Loaded " + report.total.toLocaleString() + " catalog records from " + label + ".");
     if (loaded.index.scan && window.CHISEL_PORTAL_DISCOVERY) {
       if (coverageController) coverageController.setSnapshot(loaded.index.scan);
       else window.CHISEL_PORTAL_DISCOVERY.renderCoverage($("#portalBsvScanCoverage"), loaded.index.scan);
     }
     state.staticManifest = loaded.manifest;
-    state.staticDatasetReports.push(Object.assign({ source: label, manifest: manifestUrl, records: rows.length }, report));
+    state.staticDatasetReports.push(Object.assign({ source: label, manifest: manifestUrl, records: report.total }, report));
     return report;
   }
 
