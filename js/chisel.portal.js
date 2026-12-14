@@ -12,16 +12,13 @@
   const CIDV0_RE = /^Qm[1-9A-HJ-NP-Za-km-z]{44}$/;
   const TXID_RE = /^[0-9a-fA-F]{64}$/;
   const DEFAULT_CONFIG_PATH = "chisel.portal.config.json";
-  const DEFAULT_STATIC_MANIFEST_PATH = "data/manifest.json";
   const DEFAULT_BUNDLED_MANIFEST_PATH = "data-bundled/manifest.json";
-  const DEFAULT_REMOTE_MANIFEST_URL = "https://rigler.org/chisel_data/manifest.json";
-  const DEFAULT_STATIC_DATA_URL = "https://rigler.org/chisel_data/";
   const PORTAL_ANNOTATIONS_STORAGE_KEY = "chisel.portal.annotations.v1";
   const PORTAL_PERSONAL_ACCOUNT_STORAGE_KEY = "chisel.portal.personalAccount.v1";
   const DEFAULT_PORTAL_CONFIG = {
     fileProxyUrl: DEFAULT_FILE_PROXY_URL,
     fileProxyReadTimeoutMs: 2000,
-    staticDataSources: [DEFAULT_STATIC_DATA_URL],
+    staticDataSources: [],
     autoLoadTransactionNotes: true,
     annotationFilePrefix: "data/",
     autoSaveFetchedTransactions: true,
@@ -46,9 +43,9 @@
     autoLoadStaticDataset: true,
     autoSearchLedgersAfterStatic: true,
     archiveManifests: {},
-    staticManifestPaths: [DEFAULT_STATIC_MANIFEST_PATH, DEFAULT_BUNDLED_MANIFEST_PATH],
-    staticManifestMirrors: [DEFAULT_REMOTE_MANIFEST_URL],
-    staticDiscoveryManifestPaths: ["data-bsv/manifest.json", "data-bsv-anchors/manifest.json", "https://rigler.org/chisel_data/bsv/manifest.json"],
+    staticManifestPaths: [DEFAULT_BUNDLED_MANIFEST_PATH],
+    staticManifestMirrors: [],
+    staticDiscoveryManifestPaths: ["data-bsv/manifest.json", "data-bsv-anchors/manifest.json"],
     backgroundHydrateTransactions: false,
     autoFetchVisibleTransactionDates: true,
     maxVisibleDateLookups: 20,
@@ -241,6 +238,8 @@
   let interactionClient = null, interactionView = null;
   const deferredInteractions = [];
   const annotationReads = new Map();
+  const indexedAnnotationUrls = new Set();
+  const attemptedIndexedAnnotationUrls = new Set();
   let visibleAnnotationsLoading = false;
   const staticNormalizer = staticData.createNormalizer({
     normalizeCoinName: normalizeCoinName,
@@ -3355,14 +3354,14 @@
       proxy.setAttribute("autocomplete", "off");
     }
     const staticUrl = $("#portalStaticDataUrl");
-    if (staticUrl && !staticUrl.dataset.edited) staticUrl.value = normalizePathList(state.config.staticDataSources, [DEFAULT_STATIC_DATA_URL])[0] || "";
+    if (staticUrl && !staticUrl.dataset.edited) staticUrl.value = normalizePathList(state.config.staticDataSources, [])[0] || "";
     applyPortalFilterConfig();
     restoreUrlPortalFilters();
   }
 
   function getStaticDataSources() {
     const input = $("#portalStaticDataUrl");
-    return input && input.value.trim() ? [input.value.trim()] : normalizePathList(configValue("staticDataSources", null), [DEFAULT_STATIC_DATA_URL]);
+    return input && input.value.trim() ? [input.value.trim()] : normalizePathList(configValue("staticDataSources", null), []);
   }
 
   function fileProxyReadTimeout() {
@@ -3496,20 +3495,41 @@
     return Array.from(new Set(bases.filter(Boolean).map(function (base) { return new URL(staticData.joinDataPath(base, notesData.path(row)), window.location.href).href; })));
   }
 
+  // Published manifests enumerate existing annotation files, relative to the
+  // manifest's data root. Unknown sources are queried only on explicit reads.
+  function registerAnnotationIndex(manifest, baseUrl) {
+    for (const path of safeArray(manifest && manifest.annotationPaths)) {
+      if (typeof path !== "string" ||
+          !/^annotations\/(?:[a-zA-Z0-9_-]+\/){1,3}[0-9a-f]{64}\.json$/.test(path)) continue;
+      try {
+        indexedAnnotationUrls.add(new URL(staticData.joinDataPath(baseUrl, path), window.location.href).href);
+      } catch (_) {}
+    }
+  }
+
+  function pendingIndexedAnnotationUrls(row) {
+    if (!tickerForCoin(canonicalCoinForRow(row))) return [];
+    try {
+      return staticAnnotationUrls(row).filter(url =>
+        indexedAnnotationUrls.has(url) && !attemptedIndexedAnnotationUrls.has(url));
+    } catch (_) { return []; }
+  }
+
   function loadPortalAnnotation(row, opts) {
     if (!tickerForCoin(canonicalCoinForRow(row))) return Promise.resolve(getPortalAnnotation(row));
     if (!configBool("autoLoadTransactionNotes", true) && !(opts && opts.force)) return Promise.resolve(getPortalAnnotation(row));
     const key = portalAnnotationKey(row), generation = state.portalLoadGeneration, read = annotationReads.get(key);
-    if (!(opts && opts.force) && read && Date.now() - read.checkedAt < 60000) return Promise.resolve(getPortalAnnotation(row));
-    return queuePortalRead("notes:" + key, row, "notes", async function () {
+    const indexedOnly = !!(opts && opts.indexedUrls);
+    if (!indexedOnly && !(opts && opts.force) && read && Date.now() - read.checkedAt < 60000) return Promise.resolve(getPortalAnnotation(row));
+    return queuePortalRead((indexedOnly ? "indexed-notes:" : "notes:") + key, row, "notes", async function () {
       let loaded = null, source = "browser", remoteUpdatedAt = null;
-      try {
+      if (!indexedOnly) try {
         if (state.fileProxyAvailable === false && !(opts && opts.force)) throw new Error("FileProxy is unavailable.");
         loaded = await readSharedPortalAnnotation(row);
         remoteUpdatedAt = loaded ? loaded.updatedAt : 0;
         if (loaded) source = "FileProxy";
       } catch (_) {}
-      if (!loaded) for (const url of staticAnnotationUrls(row)) {
+      if (!loaded) for (const url of (indexedOnly ? opts.indexedUrls : staticAnnotationUrls(row))) {
         try {
           loaded = await staticTransport.request(url, {cache: "no-store"}, async function (response) {
             if (response.status === 404) return null;
@@ -3520,10 +3540,11 @@
         } catch (_) {}
       }
       if (generation !== state.portalLoadGeneration || state.portalRowKeys[key] !== row) return getPortalAnnotation(row);
-      annotationReads.set(key, {checkedAt: Date.now(), source: source, remoteUpdatedAt: remoteUpdatedAt});
+      if (!indexedOnly) annotationReads.set(key, {checkedAt: Date.now(), source: source, remoteUpdatedAt: remoteUpdatedAt});
       const existing = getPortalAnnotation(row);
-      if (loaded && loaded.updatedAt >= existing.updatedAt && JSON.stringify(normalizePortalAnnotation(loaded)) !== JSON.stringify(existing)) {
+      if (loaded && (indexedOnly ? loaded.updatedAt > existing.updatedAt : loaded.updatedAt >= existing.updatedAt) && JSON.stringify(normalizePortalAnnotation(loaded)) !== JSON.stringify(existing)) {
         state.portalAnnotations[key] = normalizePortalAnnotation(loaded);
+        if (indexedOnly && !annotationReads.has(key)) annotationReads.set(key, {source: "HTTP"});
         savePortalAnnotations(); invalidatePortalRowCache(row);
         row.annotationRevision = (row.annotationRevision || 0) + 1;
         requestPortalRender();
@@ -3547,17 +3568,17 @@
 
   function scheduleVisiblePortalAnnotations(rows) {
     if (!configBool("autoLoadTransactionNotes", true) || visibleAnnotationsLoading) return;
-    const pending = rows.filter(function (row) {
-      if (row.archiveCatalogOnly && !row.raw && !row.staticRawPath && !row.staticRawUrl) return false;
-      const read = annotationReads.get(portalAnnotationKey(row));
-      return !read || Date.now() - read.checkedAt >= 60000;
-    });
+    const pending = rows.map(row => ({row: row, urls: pendingIndexedAnnotationUrls(row)}))
+      .filter(entry => entry.urls.length);
     if (!pending.length) return;
     visibleAnnotationsLoading = true;
     const generation = state.portalLoadGeneration;
     (async function () {
       for (let i = 0; i < pending.length && generation === state.portalLoadGeneration; i += 4) {
-        await Promise.all(pending.slice(i, i + 4).map(function (row) { return loadPortalAnnotation(row).catch(function () {}); }));
+        await Promise.all(pending.slice(i, i + 4).map(function (entry) {
+          entry.urls.forEach(url => attemptedIndexedAnnotationUrls.add(url));
+          return loadPortalAnnotation(entry.row, {indexedUrls: entry.urls}).catch(function () {});
+        }));
         await yieldPortalThread();
       }
     })().finally(function () { if (generation === state.portalLoadGeneration) visibleAnnotationsLoading = false; });
@@ -3651,7 +3672,7 @@
       baseUrl: "./data-bundled/",
       sourceLabel: "bundled static index",
       sourceBadge: "bundled",
-      remoteBaseUrls: ["https://rigler.org/chisel_data/"]
+      remoteBaseUrls: []
     });
     const report = mergeStaticRows(rows, { silent: true });
     state.staticDatasetLoaded = true;
@@ -3667,6 +3688,7 @@
       refresh: !!(opts && opts.refresh), timeoutMs: opts && opts.timeoutMs
     });
     if (opts && opts.generation !== undefined && opts.generation !== state.portalLoadGeneration) return null;
+    registerAnnotationIndex(loaded.manifest, loaded.baseUrl);
     const rows = normalizeStaticDatasetRows(loaded.index, {
       baseUrl: loaded.baseUrl,
       sourceLabel: label,
@@ -3785,7 +3807,7 @@
   async function loadConfiguredStaticDatasets(opts) {
     const reports = [];
     const httpLoad = loadStaticHttpSources(opts);
-    const localPaths = normalizePathList(configValue("staticManifestPaths", null), [DEFAULT_STATIC_MANIFEST_PATH, DEFAULT_BUNDLED_MANIFEST_PATH]);
+    const localPaths = normalizePathList(configValue("staticManifestPaths", null), [DEFAULT_BUNDLED_MANIFEST_PATH]);
     for (let i = 0; i < localPaths.length; i += 1) {
       try {
         const archiveYear = String(configValue("weeklyArchiveYear",""));
@@ -3801,7 +3823,7 @@
         reports.push({ source: localPaths[i], error: error.message || String(error) });
       }
     }
-    const mirrors = normalizePathList(configValue("staticManifestMirrors", null), [DEFAULT_REMOTE_MANIFEST_URL]);
+    const mirrors = normalizePathList(configValue("staticManifestMirrors", null), []);
     for (let j = 0; j < mirrors.length; j += 1) {
       try {
         reports.push(await loadStaticManifest(mirrors[j], { label: mirrors[j], badge: "remote", silent: true, refresh: !!(opts && opts.refresh) }));
@@ -7523,6 +7545,7 @@
 
     state.expandedRowKeys[key] = true;
     recordPortalInteraction("select", row, {action: "expand"});
+    loadPortalAnnotation(row).catch(function () {});
     state.selectedRowKey = key;
     state.selectedTxid = row.txid;
     if ($("#portalTxid")) $("#portalTxid").value = row.txid;

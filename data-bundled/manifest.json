@@ -21,5 +21,8 @@
   "hashes": {
     "index/portal.index.json": "sha256-d30c6e067ccffb0cfa852fdaf04c48494a03ec77318908e71542c8d575ff51d4"
   },
-  "v276Note": "Referenced transaction paths are present as generated static stubs when full raw captures are not bundled."
+  "v276Note": "Referenced transaction paths are present as generated static stubs when full raw captures are not bundled.",
+  "annotationPaths": [
+    "annotations/litecoin/99d2afeed6dc496e4e0f13d1cd304db9cd6adb1d0f90b02dc1e7641cf7bc022b.json"
+  ]
 }

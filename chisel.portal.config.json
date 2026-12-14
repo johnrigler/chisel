@@ -1,9 +1,7 @@
 {
   "fileProxyUrl": "https://rigler.org/fileproxy",
   "fileProxyReadTimeoutMs": 2000,
-  "staticDataSources": [
-    "https://rigler.org/chisel_data/"
-  ],
+  "staticDataSources": [],
   "autoLoadTransactionNotes": true,
   "annotationFilePrefix": "data/",
   "autoSaveFetchedTransactions": true,
@@ -56,18 +54,14 @@
   "autoLoadStaticDataset": true,
   "autoSearchLedgersAfterStatic": true,
   "staticManifestPaths": [
-    "data/manifest.json",
     "data-bundled/manifest.json"
   ],
-  "staticManifestMirrors": [
-    "https://rigler.org/chisel_data/manifest.json"
-  ],
+  "staticManifestMirrors": [],
   "autoTrackRecognizedAddresses": true,
   "staticDiscoveryManifestPaths": [
     "https://raw.githubusercontent.com/johnrigler/chisel_2026/main/data/manifest.json",
     "data-bsv/manifest.json",
-    "data-bsv-anchors/manifest.json",
-    "https://rigler.org/chisel_data/bsv/manifest.json"
+    "data-bsv-anchors/manifest.json"
   ],
   "portalFilterBsv": true,
   "archiveManifests": {
