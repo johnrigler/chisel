@@ -1386,6 +1386,31 @@
     }
   });
 
+  // Browser callers may use their own explicit session key, never the server key.
+  // Do not persist it or put it in provider.lastUrl / diagnostic data.
+  let blockchairBrowserKey = "";
+  CHISEL.setBlockchairBrowserKey = function (value) {
+    const key = String(value || "").trim();
+    if (key && !/^[A-Za-z0-9_-]{1,256}$/.test(key)) throw new Error("Invalid Blockchair key");
+    blockchairBrowserKey = key;
+  };
+  CHISEL.fetchBlockchairJson = async function (url, options) {
+    if (!blockchairBrowserKey) throw new Error("Blockchair requires a personal browser key; server keys remain in FileProxy.");
+    const target = new URL(url);
+    if (target.origin !== "https://api.blockchair.com") throw new Error("Invalid Blockchair destination");
+    const key = blockchairBrowserKey;
+    target.searchParams.set("key", key);
+    try {
+      const response = await fetch(target.href, Object.assign({}, options, {redirect: "error", credentials: "omit", referrerPolicy: "no-referrer"}));
+      if (!response.ok) throw new Error("Provider HTTP failure");
+      const data = await response.json();
+      if (JSON.stringify(data).includes(key)) throw new Error("Unexpected credential reflection");
+      return data;
+    } catch (_) {
+      throw new Error("Blockchair request failed.");
+    }
+  };
+
   CHISEL.installProvider("blockchairLitecoin", {
     NAME: "blockchairLitecoin",
     DISPLAY_NAME: "Blockchair Litecoin mainnet",
@@ -1395,7 +1420,7 @@
     explorerTxUrl: "https://blockchair.com/litecoin/transaction/",
     getAddressUtxos: async function getAddressUtxos(address, options) {
       this.lastUrl = this.baseUrl + "/dashboards/address/" + encodeURIComponent(address) + "?limit=0,10000";
-      const json = await CHISEL.fetchJson(this.lastUrl, { signal: options && options.signal });
+      const json = await CHISEL.fetchBlockchairJson(this.lastUrl, { signal: options && options.signal });
       const entry = json && json.data && json.data[address];
       if (!entry || !entry.address || !Array.isArray(entry.utxo) || json.context && json.context.code !== 200) {
         throw new Error("Blockchair returned an unexpected UTXO payload.");
@@ -1409,7 +1434,7 @@
     },
     broadcastRawTransaction: async function broadcastRawTransaction(rawHex, options) {
       this.lastUrl = this.baseUrl + "/push/transaction";
-      const json = await CHISEL.fetchJson(this.lastUrl, {
+      const json = await CHISEL.fetchBlockchairJson(this.lastUrl, {
         method: "POST", signal: options && options.signal,
         headers: { "Content-Type": "application/x-www-form-urlencoded" },
         body: "data=" + encodeURIComponent(String(rawHex || "").trim())
@@ -1422,15 +1447,15 @@
     },
     getRawTransaction: async function getRawTransaction(txid, options) {
       this.lastUrl = this.baseUrl + "/raw/transaction/" + encodeURIComponent(txid);
-      const json = await CHISEL.fetchJson(this.lastUrl, { signal: options && options.signal });
+      const json = await CHISEL.fetchBlockchairJson(this.lastUrl, { signal: options && options.signal });
       return json && json.data && json.data[txid] && json.data[txid].raw_transaction;
     },
     getTransaction: async function getTransaction(txid, options) {
       this.lastUrl = this.baseUrl + "/dashboards/transaction/" + encodeURIComponent(txid);
-      return CHISEL.fetchJson(this.lastUrl, { signal: options && options.signal });
+      return CHISEL.fetchBlockchairJson(this.lastUrl, { signal: options && options.signal });
     },
     getTip: async function getTip(options) {
-      return CHISEL.fetchJson(this.baseUrl + "/stats", { signal: options && options.signal });
+      return CHISEL.fetchBlockchairJson(this.baseUrl + "/stats", { signal: options && options.signal });
     },
     healthCheck: async function healthCheck() {
       const stats = await this.getTip();
