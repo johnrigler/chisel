@@ -3,6 +3,7 @@
 set -euo pipefail
 umask 077
 core=$(cd -- "$(dirname -- "$(realpath -- "$0")")/.." && pwd -P)
+source "$core/debug/dispatch-worktree.sh"
 jobs="${XDG_STATE_HOME:-$HOME/.local/state}/chisel"
 state="$jobs/dispatch"
 mkdir -p -- "$state"
@@ -54,7 +55,7 @@ if [[ -f "$state/sync.enabled" ]]; then
             https://github.com/johnrigler/chisel|https://github.com/johnrigler/chisel.git|git@github.com:johnrigler/chisel|git@github.com:johnrigler/chisel.git|ssh://git@github.com/johnrigler/chisel|ssh://git@github.com/johnrigler/chisel.git)
                 if [[ $(git -C "$core" branch --show-current) != main ]]; then
                     sync_status=wrong-branch
-                elif ! changes=$(git -C "$core" status --porcelain --untracked-files=normal) || [[ -n "$changes" ]]; then
+                elif ! dispatch_worktree_safe; then
                     sync_status=dirty-worktree
                 elif ! timeout 40s git -C "$core" fetch --quiet --no-tags origin refs/heads/main:refs/remotes/origin/main; then
                     sync_status=fetch-failed
@@ -62,12 +63,12 @@ if [[ -f "$state/sync.enabled" ]]; then
                     sync_status=remote-changed
                 elif ! git -C "$core" merge-base --is-ancestor "$local_rev" "$remote_rev"; then
                     sync_status=not-fast-forward
-                elif ! changes=$(git -C "$core" status --porcelain --untracked-files=normal) || [[ -n "$changes" ]] || [[ $(git -C "$core" rev-parse HEAD) != "$local_rev" ]]; then
+                elif ! dispatch_worktree_safe || [[ $(git -C "$core" rev-parse HEAD) != "$local_rev" ]]; then
                     sync_status=checkout-changed
                 elif [[ ! -f "$state/sync.enabled" ]]; then
                     sync_status=disabled
                     sync_enabled=false
-                elif git -C "$core" -c core.hooksPath=/dev/null merge --quiet --ff-only "$remote_rev"; then
+                elif git -C "$core" -c core.hooksPath=/dev/null merge --quiet --ff-only --no-overwrite-ignore "$remote_rev"; then
                     local_rev=$(git -C "$core" rev-parse HEAD)
                     sync_status=updated
                     status=current

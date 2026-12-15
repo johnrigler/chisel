@@ -20,7 +20,8 @@ done
 entry=debug/dispatch-smoke-v1.ts
 # The published result is the durable completion token.
 if git -C "$core" cat-file -e "$revision:$entry" 2>/dev/null; then exit 0; fi
-[[ -z $(git -C "$core" status --porcelain --untracked-files=normal) ]] || exit 1
+source "$core/debug/dispatch-worktree.sh"
+dispatch_worktree_safe || exit 1
 log="$state/dispatch-smoke-v1.ts"
 tmp=""
 idx=""
