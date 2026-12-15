@@ -17,8 +17,12 @@
   overflow-wrap: anywhere;
 }
 /* A readable record leads with its content, followed by chain search tools. */
-.portalRecordPage.hasReadingText #portalRecordContent { order: 1; }
-.portalRecordPage.hasReadingText #portalRecordExplore { order: 2; }
+.portalRecordPage #portalRecordContent { order: 1; }
+.portalRecordPage #portalRecordMedia { order: 2; min-width: 0; }
+.portalRecordPage #portalRecordMedia[hidden], #portalRecordExplore[hidden] { display:none; }
+.portalRecordPage #portalRecordExplore { order: 3; margin-top: 12px; }
+#portalRecordScope { cursor:pointer; font-weight:600; }
+#portalRecordExplore[open] > #portalRecordScope { margin-bottom:12px; }
 .portalPayload { min-width: 0; margin: 14px 0; padding: 12px; border: 1px solid #cad2dc; border-radius: 10px; background: #fff; color: var(--publication-text, #253b4a); }
 .portalPayload h5 { margin: 0 0 8px; }
 .portalPayload select { width: auto; max-width: 100%; }
