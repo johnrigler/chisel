@@ -212,3 +212,17 @@ historical transactions or regenerate unrelated archive data.
 The full link carries chain, hex TXID, block, archive year and the known public JSON URL. The compact qualified link carries chain, Base58 TXID and Base58 block/year, plus an optional repository-relative directory (the filename is reconstructed). Old bare Base58 links remain valid. Both feed the same record reader. Archive actions open the annual archive reader or exact physical directory in a new tab. The initial `archiveBlockRanges` registry is observed public-catalog coverage, not verified January boundary heights; overlaps are inclusive, and misses are not proof of absence. Do not use fabricated calendar boundaries. Extend the registry from independently verified boundary blocks or published catalogs, and preserve older path layouts. FileProxy is not needed for a known static path.
 
 The annual record action uses the archive generator's `json.html?path=data/transactions/...` exact-file viewer rather than the annual root redirect to the main application. The directory action opens the exact physical directory. Refresh observed ranges across local annual catalogs with `python3 tools/archive_block_ranges.py --root .. --apply`; the default is a read-only preview. This does not invent missing calendar boundary heights or claim complete coverage. The interaction-v1 signed identity remains unchanged.
+
+## Shared archive reader build principle
+
+The annual archive is its own application, not a copied Chisel portal. Its
+standalone directory generator, archive CSS, directory browser and record
+viewer own the archive presentation. Native transaction decoding, payload
+parsing and protocol/media classification reuse Chisel's canonical vanilla
+JavaScript unchanged. The archive build vendors these scripts from the same
+core revision; it does not maintain separate implementations or load mutable
+remote JavaScript at runtime. The native viewer links back to the exact
+transaction in main Chisel. Annual custody pushes trigger publication, and
+scheduled archive builds refresh the shared reader from a successfully tested
+core revision. A record link is only exposed after the deployed archive
+viewer and its pinned custody files are reachable. Git push is not deployment.

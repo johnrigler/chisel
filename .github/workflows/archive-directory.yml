@@ -4,6 +4,9 @@ on:
     paths:
       - 'tools/archive_browse.py'
       - 'js/chisel.utxo.wire.js'
+      - 'js/chisel.transform.js'
+      - 'js/chisel.bsv.media.js'
+      - 'js/chisel.portal.payload.js'
       - 'js/chisel.portal.static-data.js'
       - 'tools/test_archive_browse.py'
       - 'tools/mvc_wire.py'
@@ -16,6 +19,9 @@ on:
     paths:
       - 'tools/archive_browse.py'
       - 'js/chisel.utxo.wire.js'
+      - 'js/chisel.transform.js'
+      - 'js/chisel.bsv.media.js'
+      - 'js/chisel.portal.payload.js'
       - 'js/chisel.portal.static-data.js'
       - 'tools/test_archive_browse.py'
       - 'tools/mvc_wire.py'
