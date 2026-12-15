@@ -217,3 +217,25 @@ chat sessions.
 ## 2026 physical archive normalization (December 15, 2026)
 
 Read the [single authoritative archive path note](https://github.com/johnrigler/chisel_2026/blob/main/AGENTS.md) before changing any archive writer, reader, scanner or Action. The active physical path is partition/block/transaction; one partition covers 1,000 heights. Old links may break. Do not infer a layout from backup copies. The annual `Refresh annual archive indexes` workflow serializes relocation and rebuild with ingestion. After its relocation commit is present, fast-forward local clean archive checkouts and rebuild their FileProxy SQLite catalog before using them. Do not run the older block-prefix migration against 2026.
+
+## Image gallery discovery (2026-12-15)
+
+The main Chisel `thumbnails.html` reads the selected annual manifest's
+current portal catalog for MVC and BSV, and merges the optional existing
+BSV PNG inventories. Published derived assets are preferred; complete,
+classified raster records without an asset can be decoded from their
+exact archived JSON or native transaction using shared Chisel JavaScript
+on demand (only visible cards, at most four concurrent decodes). Refresh
+revalidates the catalog. Unknown media classifications are reported,
+not counted as proof of no images. Gallery links carry exact data URL,
+archive year and block when known. No raw custody change, new index
+format, provider request or daemon restart is needed.
+
+Observed before this reader change: 2026 portal manifest listed 22,119
+records; the published assets directory contained MVC only and the BSV
+thumbnail inventory was absent. BSV ingestion run 49469774740 failed at
+preservation and skipped enrichment. Many archived BSV rows lack media
+classification. The gallery cannot enumerate images in unclassified raw
+transactions until the catalog is enriched. Coordinate that derived-data
+backfill with the pending archive v2 migration; do not resume paused
+writers or create an alternative active transaction tree for the gallery.
