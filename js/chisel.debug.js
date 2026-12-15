@@ -78,6 +78,58 @@
         rows.slice(-30).map(e => e.at.slice(11,19) + " " + e.type + " " + e.detail).join("\n");
     }, 250);
   }
+
+  // Explicit opt-in. Only fixed categories and counts leave the browser.
+  const REPORT_KEY = "chisel.diagnostics.share.v1";
+  const REPORT_CODES = new Set(["javascript.error","javascript.rejection","javascript.load","resource.load","portal.request","fileproxy.request","portal.config","portal.native","portal.status","other"]);
+  const REPORT_PROVIDERS = {"rigler.org":"fileproxy","api.microvisionchain.com":"mvc","api.whatsonchain.com":"bsv","mempool.space":"mempool","blockstream.info":"blockstream","litecoinspace.org":"litecoin","api.etherscan.io":"etherscan","api.blockchair.com":"blockchair"};
+  let reportEnabled=false, reportBase="", reportBusy=false, reportCounts=new Map();
+  function reportDestination() {
+    const portal=window.CHISEL_PORTAL?.state;
+    const value=document.getElementById("portalFileProxyUrl")?.value || portal?.config?.fileProxyUrl || "https://rigler.org/fileproxy";
+    try {
+      const url=new URL(value,location.href);
+      if(url.username||url.password||url.search||url.hash||!/^https?:$/.test(url.protocol))return "";
+      return url.href.replace(/\/+$/,"");
+    }catch(_){return "";}
+  }
+  function reportQueue(entry) {
+    if(!reportEnabled || !(entry.level==="error" || entry.metrics?.failed))return;
+    if(entry.endpoint?.path?.endsWith("/v1/chisel-diagnostics"))return;
+    const base=reportDestination(); if(!base)return;
+    if(base!==reportBase){reportCounts.clear();reportBase=base;}
+    const code=REPORT_CODES.has(entry.type)?entry.type:"other";
+    const provider=Object.prototype.hasOwnProperty.call(REPORT_PROVIDERS,entry.endpoint?.hostname)?REPORT_PROVIDERS[entry.endpoint.hostname]:"other";
+    const n=entry.httpStatus ?? entry.metrics?.status ?? 0;
+    const status=Number.isInteger(n)&&n>=400&&n<=599?n:0;
+    const key=[code,provider,status].join("|");
+    if(!reportCounts.has(key)&&reportCounts.size>=64)return;
+    reportCounts.set(key,Math.min(100,(reportCounts.get(key)||0)+1));
+  }
+  function reportStatus(message) {
+    const node=document.getElementById("chiselErrorReportStatus");
+    if(node)node.textContent=message;
+  }
+  async function flushReports() {
+    const base=reportDestination(), portal=window.CHISEL_PORTAL?.state;
+    if(base!==reportBase){reportCounts.clear();reportBase=base;}
+    if(!reportEnabled||reportBusy||!base||portal?.fileProxyAvailable!==true||!reportCounts.size)return;
+    const release=window.CHISEL_RELEASE?.version;
+    if(!/^\d{1,3}\.\d{1,3}\.\d{1,4}$/.test(release||""))return;
+    const batch=Array.from(reportCounts).slice(0,32);
+    batch.forEach(([key])=>reportCounts.delete(key));
+    reportBusy=true;
+    const controller=new AbortController(), timer=setTimeout(()=>controller.abort(),5000);
+    try {
+      const events=batch.map(([key,count])=>{const [code,provider,status]=key.split("|");return {code,provider,status:Number(status),count};});
+      const response=await fetch(base+"/v1/chisel-diagnostics",{method:"POST",headers:{"Content-Type":"application/json"},credentials:"omit",cache:"no-store",signal:controller.signal,body:JSON.stringify({release,events})});
+      if(!response.ok)throw Error("Diagnostic journal unavailable");
+      reportStatus("Error counts delivered to FileProxy.");
+    }catch(_){
+      if(reportEnabled&&reportBase===base)batch.forEach(([key,count])=>{if(reportCounts.has(key)||reportCounts.size<64)reportCounts.set(key,Math.min(100,(reportCounts.get(key)||0)+count));});
+      if(reportEnabled)reportStatus("Error journal unavailable; retrying while this tab is open.");
+    }finally{clearTimeout(timer);reportBusy=false;}
+  }
   function metric(type, values, context) {
     try {
       if (!Object.prototype.hasOwnProperty.call(metricFields,type)) return;
@@ -95,7 +147,7 @@
         if (context.caller) entry.caller = clean(context.caller,60);
       }
       events.push(entry); if (events.length > MAX) events.shift();
-      scheduleSave(); refreshPanel();
+      reportQueue(entry); scheduleSave(); refreshPanel();
     } catch (_) { /* Diagnostics must not interrupt portal operations. */ }
   }
   window.addEventListener("pagehide", save);
@@ -111,7 +163,7 @@
     if (Number.isFinite(info.durationMs)) entry.durationMs=Math.max(0,Math.round(info.durationMs));
     if (info.error) entry.error=errorInfo(info.error);
     events.push(entry); if(events.length>MAX) events.shift();
-    scheduleSave(); refreshPanel();
+    reportQueue(entry); scheduleSave(); refreshPanel();
     return entry;
   }
   function recordError(type, error, context) {
@@ -205,6 +257,14 @@
   },true);
   window.addEventListener("unhandledrejection",function(e){recordError("javascript.rejection",e.reason || "promise rejected");});
   document.addEventListener("DOMContentLoaded",function(){
+    const share=document.getElementById("chiselShareErrorCounts");
+    if(share){
+      try{reportEnabled=localStorage.getItem(REPORT_KEY)==="yes";}catch(_){}
+      share.checked=reportEnabled;
+      reportStatus(reportEnabled?"Sharing enabled; no errors sent yet.":"Sharing disabled.");
+      share.addEventListener("change",()=>{reportEnabled=share.checked;if(!reportEnabled)reportCounts.clear();try{localStorage.setItem(REPORT_KEY,reportEnabled?"yes":"no");}catch(_){}reportStatus(reportEnabled?"Sharing enabled.":"Sharing disabled.");});
+      setInterval(flushReports,30000);
+    }
     const panel=document.getElementById("portalDiagnosticTrace");
     if(panel) panel.addEventListener("toggle",refreshPanel);
     const button=document.getElementById("downloadDebugJson");
