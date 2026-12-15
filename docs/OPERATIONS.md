@@ -1,5 +1,16 @@
 # Operational continuity / maintainer handoff
 
+## Chisel one-minute heartbeat (2026-12-15)
+
+`debug/heartbeat.sh` is a read-only GitHub probe, not an automatic updater. Install explicitly on rigler.org after a reviewed fast-forward pull:
+
+```cron
+* * * * * /bin/bash "$HOME/mnt/chisel/debug/heartbeat.sh"
+```
+
+It obtains the shared local dispatch lock, skips if an existing debug worker lock is held, and queries only the public Chisel main ref using bounded `git ls-remote`. Status is atomically replaced in `${XDG_STATE_HOME:-$HOME/.local/state}/chisel/dispatch/heartbeat.json`; display it with `bash debug/heartbeat.sh status`. Different revisions are only reported, not merged or executed. Existing independent worker locks are sampled, not a universal writer barrier; future dispatcher work must retain the shared dispatch lock until completion. No cron-generated Git commits every minute. Keep the verified Mogwai acknowledgement and existing inventory cron in place pending an explicit handoff. Remote execution and live installation of this heartbeat have not yet been verified. Archive v2 remains pending.
+
+
 ## Mogwai cron bootstrap (2026-12-15)
 
 Mogwai `tools/publish-files.sh` now includes a one-shot GitHub acknowledgment, installed when the operator explicitly fast-forward pulls Mogwai on rigler.org. Check [the acknowledgment](https://github.com/johnrigler/mogwai/blob/main/tools/cron-bootstrap-status.json) for execution time and source revision; absent means not confirmed. The existing inventory cron remains unchanged. The hook publishes only its fixed status file via a temporary Git index and does not auto-pull executable changes or accept shell commands. This is separate from archive v2 migration. Next stage: reviewed Chisel dispatcher with fixed allowlisted jobs, local one-shot request/lock state, existing debug launcher and scoped result publication. Verify server execution before adding a dedicated crontab entry or retiring the Mogwai job. See `docs/ARCHIVE_LAYOUT_V2.md` for migration contract.
