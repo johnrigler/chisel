@@ -79,5 +79,36 @@
     "2026"
   ],
   "portalFilterMvc": true,
-  "contributePublicHydration": true
+  "contributePublicHydration": true,
+  "archiveBlockRanges": {
+    "bsv": [
+      [
+        2026,
+        976603,
+        976666
+      ]
+    ],
+    "mvc": [
+      [
+        2026,
+        201216,
+        202178
+      ]
+    ],
+    "bitcoin": [
+      [
+        2026,
+        948283,
+        980126
+      ]
+    ],
+    "evm": [
+      [
+        2026,
+        87382594,
+        99047267
+      ]
+    ]
+  },
+  "archiveBlockRangeKind": "observed-published-coverage"
 }

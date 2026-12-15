@@ -7106,13 +7106,25 @@
       copy.onclick = event => {
         event.preventDefault(); event.stopPropagation();
         const api = window.CHISEL_PORTAL_RECORD;
-        const url = canonicalCoinForRow(row) === "mvc" ? api.recordUrl(row,window.location.href,recordDataUrl(row)) : api.compactRecordUrl(row,window.location.href,true);
+        const url = api.recordUrl(row,window.location.href,recordDataUrl(row));
         copyPortalText(url,copy).catch(error=>setStatus(error.message || String(error),true));
       };
       actions.appendChild(copy);
     }
 
 
+    const recordApi = window.CHISEL_PORTAL_RECORD;
+    const archiveTarget = !row.draftRecord && recordApi && recordApi.archivePageUrl(row,recordDataUrl(row));
+    if (archiveTarget) {
+      for (const [label,target] of [["OPEN ARCHIVE RECORD",archiveTarget],["ARCHIVE DIRECTORY",recordApi.archiveDirectoryUrl(row,recordDataUrl(row))]]) {
+        if (!target) continue;
+        const a = document.createElement("a");
+        a.className = "secondaryButton";
+        a.textContent = label;
+        setSafeHref(a,target); a.target = "_blank"; a.rel = "noopener noreferrer";
+        actions.appendChild(a);
+      }
+    }
     const primaryTarget = recordTargetUrlForRow(row);
     if (primaryTarget && !payloadContainsUrl(portalPayloadForRow(row).text, primaryTarget)) {
       const primary = document.createElement("a");
@@ -7857,7 +7869,7 @@
     group.appendChild(select);
     const copy = selectionChip("Copy record link",button=>{
       const api = window.CHISEL_PORTAL_RECORD;
-      const url = canonicalCoinForRow(row) === "mvc" ? api.recordUrl(row,window.location.href,recordDataUrl(row)) : api.compactRecordUrl(row,window.location.href,true);
+      const url = api.recordUrl(row,window.location.href,recordDataUrl(row));
       copyPortalText(url,button).then(()=>setStatus("Record link copied.",false)).catch(error=>setStatus(error.message,true));
     });
     group.appendChild(copy);
@@ -8511,7 +8523,15 @@
 
   function recordDataUrl(row) {
     const api = window.CHISEL_PORTAL_RECORD;
-    const candidates = [row.rawSourceUrl].concat(staticData.rawPathsForRow(row));
+    const candidates = staticData.rawPathsForRow(row).concat(row.rawSourceUrl);
+    const rootMatch = String(row.archiveRoot || "").match(/^chisel_(20\d{2})$/);
+    if (rootMatch) {
+      const path = staticData.staticDataPath(row.archivePath || row.localPath);
+      const archived = api.archiveDataUrl(rootMatch[1],path,row.txid,canonicalCoinForRow(row));
+      if (archived) candidates.unshift(archived);
+    }
+    const publicArchive = candidates.map(url=>api.publicDataUrl(url,window.location.href)).find(url=>api.archiveLocation(url));
+    if (publicArchive) return publicArchive;
     if (/^transactions\//.test(staticData.staticDataPath(row.localPath))) getStaticDataSources().forEach(function (source) {
       try { candidates.push(staticData.joinDataPath(staticData.sourceLocation(source, window.location.href).baseUrl, row.localPath)); } catch (_) {}
     });
@@ -8520,7 +8540,43 @@
 
   function portalRecordUrl(row) {
     const api = window.CHISEL_PORTAL_RECORD;
-    return canonicalCoinForRow(row) === "mvc" ? api.recordUrl(row,window.location.href,recordDataUrl(row)) : api.compactRecordUrl(row, window.location.href);
+    return api.recordUrl(row,window.location.href,recordDataUrl(row));
+  }
+
+  // A bounded archive lookup from the shared reference. Ranges are hints,
+  // never proof of presence. Direct paths win; unknown layouts use the catalog.
+  async function recoverQualifiedArchive(row,route) {
+    const api = window.CHISEL_PORTAL_RECORD;
+    const height = route.blockHeight ?? api.blockHeight(row);
+    const years = [...new Set([route.archiveYear, ...api.archiveYears(configValue("archiveBlockRanges",{}),route.coin,height)].filter(Boolean))];
+    const id = route.txid, coin = route.coin;
+    for (const year of years) {
+      const manifest = archiveManifestForYear(String(year));
+      if (!manifest) continue;
+      const base = new URL("./",manifest).href;
+      const paths = [];
+      const prefix = "transactions/"+coin+"/", name = id+".json", byte = id.slice(0,2)+"/";
+      if (height !== null && height !== undefined) {
+        paths.push(prefix+height+"/"+name,prefix+height+"/"+byte+name,
+          prefix+Math.floor(height/1000)+"/"+height+"/"+name);
+      }
+      paths.push(prefix+byte+name,prefix+name);
+      const candidates = await Promise.all(paths.map(async path=>{
+        try { return await staticTransport.fetchStaticRawFromRow({txid:id,coin,staticRawUrl:new URL(path,base).href}); }
+        catch (_) { return null; }
+      }));
+      const direct = candidates.find(Boolean);
+      if (direct) return direct;
+      try {
+        const loaded = await staticTransport.loadManifest(manifest,{timeoutMs:12000});
+        const items = Array.isArray(loaded.index) ? loaded.index : loaded.index.transactions || loaded.index.records || [];
+        const item = items.find(x=>String(x.txid || x.hash || "").replace(/^0x/i,"").toLowerCase()===id && normalizeCoinName(x.coin || x.summary?.coin)===coin);
+        const path = staticData.staticDataPath(item?.rawPath || item?.path);
+        const source = api.archiveDataUrl(year,path,id,coin);
+        if (source) return await staticTransport.fetchStaticRawFromRow({txid:id,coin,staticRawUrl:source});
+      } catch (_) {}
+    }
+    return null;
   }
 
   // Exact-ID search is independent of the scanner's inventory freshness.
@@ -8824,8 +8880,14 @@
       },
       resolve: async function (route, row) {
         loadPortalAnnotation(row).catch(function () {});
+        if (route.blockHeight != null && window.CHISEL_PORTAL_RECORD.blockHeight(row) == null) row.blockHeight = route.blockHeight;
+        if (route.archiveYear) row.archiveYear = route.archiveYear;
+        if (route.dataUrl && !row.staticRawUrl) row.staticRawUrl = route.dataUrl;
         if (row.raw) return row;
-        if (route.dataUrl) row.staticRawUrl = route.dataUrl;
+        if (!row.staticRawUrl && !row.staticRawPath && (route.blockHeight != null || route.archiveYear)) {
+          const archived = await recoverQualifiedArchive(row,route);
+          if (archived) row.staticRawUrl = archived.url;
+        }
         const settings = {quiet:true,silent:true,suppressRender:true,deferCache:true,explicit:true};
         let loaded = await hydratePortalRow(row.key, settings);
         if (loaded && !loaded.raw && ((route.coin === "bsv" && !loaded.explicitBsvLookup) ||

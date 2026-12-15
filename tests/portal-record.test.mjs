@@ -158,8 +158,8 @@ test("open and Back preserve the existing list nodes, page, filter, expansion an
   assert.equal(f.record.parseRoute(f.context.location.href), null, 'ordinary record opening preserves the list URL');
   assert.ok(f.context.history.state.chiselTransientRecord);
   f.nodes.get("portalRecordCopyLink").onclick(); await flush();
-  assert.equal(f.record.parseRoute(f.clipboard[0]).dataUrl, "");
-  assert.equal(f.record.parseRoute(f.clipboard[0]).coin, "");
+  assert.equal(f.record.parseRoute(f.clipboard[0]).dataUrl, dataUrl);
+  assert.equal(f.record.parseRoute(f.clipboard[0]).coin, "litecoin");
   assert.equal(f.record.parseRoute(f.clipboard[0]).txid, txid);
   f.nodes.get("portalRecordBack").onclick();
   assert.equal(f.nodes.get("portalListView").hidden, false); assert.equal(f.nodes.get("portalRecordPage").hidden, true);
@@ -816,4 +816,19 @@ test("MVC records support qualified links with exact public raw archive paths",(
  const route=f.record.parseRoute(url);
  assert.equal(route.coin,"mvc");assert.equal(route.txid,txid);assert.equal(route.dataUrl,source);
  assert.equal(f.record.parseRoute(f.record.compactRecordUrl({coin:"mvc",txid},url,true)).coin,"mvc");
+});
+
+test("qualified Base58 and hex carry the same archive identity", () => {
+  const f = fixture(), id = "ab".repeat(32);
+  const source = "https://raw.githubusercontent.com/johnrigler/chisel_2026/main/data/transactions/mvc/2026-W50/202173/"+id+".json";
+  const row = {coin:"mvc",txid:id,summary:{blockHeight:202173},staticRawUrl:source};
+  const full = f.record.parseRoute(f.record.recordUrl(row,f.context.location.href,source));
+  const short = f.record.parseRoute(f.record.compactRecordUrl(row,f.context.location.href,true,source));
+  for (const key of ["coin","txid","dataUrl","blockHeight","archiveYear"]) assert.equal(full[key],short[key]);
+  assert.equal(short.blockHeight,202173); assert.equal(short.archiveYear,2026);
+  assert.equal(f.record.decodeBlock(f.record.encodeBlock(202173)),202173);
+  assert.equal(f.record.decodeBlock("11"),null);
+  assert.deepEqual(Array.from(f.record.archiveYears({mvc:[[2025,1,100],[2026,100,null]]},"mvc",100)),[2025,2026]);
+  assert.match(f.record.archivePageUrl(row,source),/chisel_2026\/index\.html\?/);
+  assert.match(f.record.archiveDirectoryUrl(row,source),/2026-W50\/202173\/index\.html$/);
 });

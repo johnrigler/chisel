@@ -206,3 +206,7 @@ records. See [archive release distribution](ARCHIVE_RELEASES.md).
 The common core remains the normal source of improvements, not a
 runtime or rebuild dependency. Updating software must not rewrite
 historical transactions or regenerate unrelated archive data.
+
+## Portable archive record references (2026-12-14)
+
+The full link carries chain, hex TXID, block, archive year and the known public JSON URL. The compact qualified link carries chain, Base58 TXID and Base58 block/year, plus an optional repository-relative directory (the filename is reconstructed). Old bare Base58 links remain valid. Both feed the same record reader. Archive actions open the annual archive reader or exact physical directory in a new tab. The initial `archiveBlockRanges` registry is observed public-catalog coverage, not verified January boundary heights; overlaps are inclusive, and misses are not proof of absence. Do not use fabricated calendar boundaries. Extend the registry from independently verified boundary blocks or published catalogs, and preserve older path layouts. FileProxy is not needed for a known static path.

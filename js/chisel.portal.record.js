@@ -37,8 +37,80 @@
     return hex;
   }
 
+  function encodeBlock(value) {
+    const s = String(value ?? "");
+    if (!/^\d{1,15}$/.test(s) || !Number.isSafeInteger(Number(s))) return "";
+    let n = BigInt(s), out = "";
+    while (n) { out = BASE58[Number(n % 58n)] + out; n /= 58n; }
+    return out || "1";
+  }
+  function decodeBlock(value) {
+    if (!/^[1-9A-HJ-NP-Za-km-z]{1,10}$/.test(value || "")) return null;
+    let n = 0n;
+    for (const c of value) n = n * 58n + BigInt(BASE58.indexOf(c));
+    const height = Number(n);
+    return Number.isSafeInteger(height) && encodeBlock(height) === value ? height : null;
+  }
+  function blockHeight(row) {
+    const tx = row.raw && (row.raw.tx || row.raw) || {};
+    const value = row.summary?.blockHeight ?? row.blockHeight ?? tx.status?.block_height ?? tx.blockHeight ?? tx.block_height ?? tx.blockNumber;
+    if (value == null || value === "") return null;
+    const n = Number(value);
+    return Number.isSafeInteger(n) && n >= 0 ? n : null;
+  }
+  function archiveLocation(value) {
+    try {
+      const u = new URL(value);
+      if (u.protocol !== "https:" || u.username || u.password || u.search || u.hash) return null;
+      const m = u.hostname === "raw.githubusercontent.com" ? u.pathname.match(/^\/johnrigler\/chisel_(20\d{2})\/main\/data\/(transactions\/[A-Za-z0-9_.\/-]+\.json)$/) :
+        u.hostname === "johnrigler.github.io" ? u.pathname.match(/^\/chisel_(20\d{2})\/data\/(transactions\/[A-Za-z0-9_.\/-]+\.json)$/) : null;
+      if (!m || m[2].split("/").some(p => !p || p === "." || p === "..")) return null;
+      return {year:Number(m[1]), path:m[2]};
+    } catch (_) { return null; }
+  }
+  function archiveYears(ranges, coin, block) {
+    if (block == null) return [];
+    return (Array.isArray(ranges?.[coin]) ? ranges[coin] : []).filter(r =>
+      Array.isArray(r) && Number.isSafeInteger(r[0]) && Number.isSafeInteger(r[1]) &&
+      block >= r[1] && (r[2] === null || Number.isSafeInteger(r[2]) && block <= r[2])).map(r=>r[0]);
+  }
+  function archiveDataUrl(year, path, txid, coin) {
+    if (!/^20\d{2}$/.test(String(year)) || !/^[a-zA-Z0-9_.\/-]+$/.test(path || "") ||
+        !String(path).startsWith("transactions/" + coin + "/") ||
+        String(path).split("/").some(p=>!p || p==="." || p==="..") ||
+        !String(path).endsWith("/"+txid+".json")) return "";
+    return "https://raw.githubusercontent.com/johnrigler/chisel_"+year+"/main/data/"+path;
+  }
+  function archiveInfo(row, dataUrl) {
+    const location = archiveLocation(dataUrl) || archiveLocation(row.staticRawUrl) || archiveLocation(row.rawSourceUrl);
+    const match = String(row.archiveRoot || "").match(/^chisel_(20\d{2})$/);
+    return {blockHeight:blockHeight(row), year:location?.year || Number(match?.[1] || row.archiveYear) || null, path:location?.path || ""};
+  }
+  function setArchiveParams(url, row, source, compact) {
+    const info = archiveInfo(row, source);
+    if (info.blockHeight !== null) url.searchParams.set(compact ? "b" : "block", compact ? encodeBlock(info.blockHeight) : String(info.blockHeight));
+    if (info.year && /^20\d{2}$/.test(String(info.year))) url.searchParams.set(compact ? "y" : "year", compact ? encodeBlock(info.year) : String(info.year));
+    const coin = root.CHISEL_PORTAL_STORE.canonicalCoinForRow(row), txid = String(row.txid || "").replace(/^0x/i,"").toLowerCase();
+    if (compact && archiveDataUrl(info.year,info.path,txid,coin))
+      url.searchParams.set("p",info.path.slice(0,-(txid.length+6)));
+  }
+  function archivePageUrl(row, source) {
+    const info = archiveInfo(row,source);
+    if (!info.year || !info.path) return "";
+    const coin = root.CHISEL_PORTAL_STORE.canonicalCoinForRow(row), txid = String(row.txid || "").replace(/^0x/i,"").toLowerCase();
+    const data = archiveDataUrl(info.year,info.path,txid,coin);
+    if (!data) return "";
+    return recordUrl(row,"https://johnrigler.github.io/chisel_"+info.year+"/index.html",data);
+  }
+  function archiveDirectoryUrl(row, source) {
+    const info = archiveInfo(row,source);
+    if (!info.year || !info.path) return "";
+    const dir = info.path.slice(0,info.path.lastIndexOf("/")+1);
+    return "https://johnrigler.github.io/chisel_"+info.year+"/data/"+dir+"index.html";
+  }
+
   // A bare Base58 fragment is distinct from the older query-based format.
-  function compactRecordUrl(row, base, qualify) {
+  function compactRecordUrl(row, base, qualify, dataUrl) {
     const coin = root.CHISEL_PORTAL_STORE.canonicalCoinForRow(row);
     const txid = String(row.txid || "").replace(/^0x/i, "").toLowerCase();
     if (!COINS.includes(coin) || !TXID.test(txid)) return "";
@@ -47,7 +119,14 @@
     // Only the established Pages directory is known to have this redirect.
     // Preserve arbitrary static/IPFS gateway paths.
     if (url.origin === "https://johnrigler.github.io" && /^\/chisel(?:\/index\.html|\/)?$/.test(url.pathname)) url.pathname = "/chisel";
-    if (qualify) url.searchParams.set("coin", coin);
+    if (qualify) {
+      url.searchParams.set("coin", coin);
+      setArchiveParams(url,row,dataUrl,true);
+      if (coin === "evm") {
+        const full = new URL(recordUrl(row,base,dataUrl));
+        for (const key of ["chain","source"]) if (full.searchParams.has(key)) url.searchParams.set(key,full.searchParams.get(key));
+      }
+    }
     url.hash = encodeTxid(txid);
     return url.href;
   }
@@ -62,7 +141,12 @@
     if (!TXID.test(txid) || ((!compact || params.has("coin")) && !COINS.includes(coin))) throw new Error("Record URL needs a valid TXID and, if specified, a supported currency.");
     const source = coin === "evm" && /^(?:evmGomez|evmJethro|evmChisel|evmPolygonThunderword|other)$/.test(params.get("source")) ? params.get("source") : "";
     const chain = coin === "evm" && /^\d{1,15}$/.test(params.get("chain")) ? params.get("chain") : "";
-    return {coin: coin, txid: txid, sourceId: source, chainId: chain, dataUrl: publicDataUrl(params.get("data"), url.href)};
+    const block = params.has("block") && /^\d{1,15}$/.test(params.get("block")) && Number.isSafeInteger(Number(params.get("block"))) ? Number(params.get("block")) : decodeBlock(params.get("b"));
+    const y = params.has("year") && /^20\d{2}$/.test(params.get("year")) ? Number(params.get("year")) : decodeBlock(params.get("y"));
+    const year = /^20\d{2}$/.test(String(y)) ? y : null;
+    const path = params.get("p") ? params.get("p")+"/"+txid+".json" : "";
+    const dataUrl = publicDataUrl(params.get("data"),url.href) || archiveDataUrl(year,path,txid,coin);
+    return {coin, txid, sourceId:source, chainId:chain, dataUrl, blockHeight:block, archiveYear:year};
   }
 
   // Transient browsing must not turn a refresh into a record deep link.
@@ -71,7 +155,7 @@
     let route = null;
     try { route = parseRoute(url.href); } catch (_) {}
     if (route || url.searchParams.has("txid")) {
-      ["txid","coin","data","source","chain"].forEach(key=>url.searchParams.delete(key));
+      ["txid","coin","data","source","chain","block","year","b","y","p"].forEach(key=>url.searchParams.delete(key));
       if (BASE58_ID.test(url.hash.slice(1))) url.hash = "";
     }
     if (url.searchParams.get("mode") === "portal") url.searchParams.delete("mode");
@@ -92,6 +176,7 @@
       if (/^(?:evmGomez|evmJethro|evmChisel|evmPolygonThunderword|other)$/.test(source)) url.searchParams.set("source", source);
       if (/^\d{1,15}$/.test(chain)) url.searchParams.set("chain", chain);
     }
+    setArchiveParams(url,row,dataUrl,false);
     const source = publicDataUrl(dataUrl, base);
     if (source) url.searchParams.set("data", source);
     return url.href;
@@ -217,6 +302,8 @@
       }
       const json = get("portalRecordSource");
       if (json) { json.hidden = !source; if (source) json.href = source; }
+      const archive = get("portalRecordArchive");
+      if (archive) { const target = archivePageUrl(row,source); archive.hidden = !target; if (target) archive.href = target; }
       const download = get("portalRecordDownload");
       if (download) download.disabled = !row.raw;
       const status = get("portalRecordStatus");
@@ -239,7 +326,7 @@
 
     function setRecordControls(visible) {
       ["portalRecordSaveView", "portalRecordCopyLink", "portalRecordCopyQualifiedLink", "portalRecordFacebookLink",
-        "portalRecordDownload", "portalRecordSource", "portalRecordExplore", "portalRecordMedia"].forEach(function (id) {
+        "portalRecordDownload", "portalRecordSource", "portalRecordArchive", "portalRecordExplore", "portalRecordMedia"].forEach(function (id) {
         const node = get(id); if (node) node.hidden = !visible;
       });
     }
@@ -378,12 +465,12 @@
       if (copy) copy.onclick = function () {
         if (!current) return;
         if (!current.row) return;
-        deps.copy(root.CHISEL_PORTAL_STORE.canonicalCoinForRow(current.row) === "mvc" ? recordUrl(current.row,root.location.href,deps.sourceUrl(current.row)) : compactRecordUrl(current.row, root.location.href), copy).catch(function (error) { deps.status(error.message, true); });
+        deps.copy(recordUrl(current.row,root.location.href,deps.sourceUrl(current.row)), copy).catch(function (error) { deps.status(error.message, true); });
       };
       const qualifiedCopy = get("portalRecordCopyQualifiedLink");
       if (qualifiedCopy) qualifiedCopy.onclick = function () {
         if (!current || !current.row) return;
-        deps.copy(root.CHISEL_PORTAL_STORE.canonicalCoinForRow(current.row) === "mvc" ? recordUrl(current.row,root.location.href,deps.sourceUrl(current.row)) : compactRecordUrl(current.row, root.location.href, true), qualifiedCopy).catch(function (error) { deps.status(error.message, true); });
+        deps.copy(compactRecordUrl(current.row, root.location.href, true,deps.sourceUrl(current.row)), qualifiedCopy).catch(function (error) { deps.status(error.message, true); });
       };
       if (facebook) facebook.onclick = function () {
         if (!current) return;
@@ -446,5 +533,6 @@
 
   root.CHISEL_PORTAL_RECORD = {publicDataUrl: publicDataUrl, parseRoute: parseRoute, recordUrl: recordUrl,
     compactRecordUrl: compactRecordUrl, encodeTxid: encodeTxid, decodeTxid: decodeTxid,
+    encodeBlock, decodeBlock, blockHeight, archiveLocation, archiveYears, archiveDataUrl, archiveInfo, archivePageUrl, archiveDirectoryUrl,
     facebookShareUrl: facebookShareUrl, exportRecord: exportRecord, createController: createController};
 })(window);
