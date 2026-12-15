@@ -6512,15 +6512,16 @@
     let view = annotationViews.get(container);
     if (!view || view.row !== row) {
       noteFunction.disposeWithin(container); container.replaceChildren();
-      const block = document.createElement("section");
-      block.className = "portalAnnotationBlock portalTransactionNotes";
-      const heading = document.createElement("h5"); heading.textContent = "Notes"; block.appendChild(heading);
+      const block = document.createElement("details");
+      block.className = "portalAnnotationBlock portalTransactionNotes portalCompactNotes";
+      block.open = !!row.annotationDraft;
+      const heading = document.createElement("summary"); heading.textContent = "Notes"; block.appendChild(heading);
       const marker=makeNotepadButton(row);block.appendChild(marker);
       const text = document.createElement("div"); text.className = "portalAnnotationText"; block.appendChild(text);
       const runtime = document.createElement("div"); runtime.style.display = "contents"; block.appendChild(runtime);
       const metadataDrawer = makeInlinePre("Metadata", "", false); block.appendChild(metadataDrawer);
       const metadataPre = metadataDrawer.children[metadataDrawer.children.length - 1];
-      const editor = document.createElement("details"); editor.open = !!row.annotationDraft;
+      const editor = document.createElement("details"); editor.open = !!row.annotationDraft || !hasContent;
       const summary = document.createElement("summary"); editor.appendChild(summary);
       const grid = document.createElement("div"); grid.className = "portalAnnotationGrid";
       const noteLabel = document.createElement("label"); noteLabel.textContent = "Note";
@@ -6530,7 +6531,11 @@
       const metadataLabel = document.createElement("label"); metadataLabel.textContent = "Metadata (optional JSON object)";
       const metadata = document.createElement("textarea"); metadata.rows = 5; metadata.spellcheck = false;
       metadata.placeholder = '{"title":"Record title","sources":[]}';
-      metadataLabel.appendChild(metadata); grid.appendChild(metadataLabel); editor.appendChild(grid);
+      metadataLabel.appendChild(metadata);
+      const advanced = document.createElement("details");
+      const advancedLabel = document.createElement("summary"); advancedLabel.textContent = "Advanced metadata";
+      advanced.appendChild(advancedLabel); advanced.appendChild(metadataLabel);
+      grid.appendChild(advanced); editor.appendChild(grid);
       function rememberDraft() { row.annotationDraft = {note: note.value, metadataText: metadata.value, dirty: true}; }
       note.oninput = metadata.oninput = rememberDraft;
       function value() { return {schema: notesData.SCHEMA, note: note.value, metadata: notesData.metadata(metadata.value)}; }
@@ -6966,6 +6971,11 @@
     const payloadStamp = JSON.stringify([canonicalCoinForRow(row), row.txid,
       portalStructuredPayloadsForRow(row).map(function (payload) { return [payload.output, payload.kind, payload.text]; })]);
     updatePortalDetailPart(view, "jsonPayload", payloadStamp, function (target) { appendPortalJsonPayloadDetails(target, row); });
+    updatePortalDetailPart(view, "body", JSON.stringify([row.raw, row.summary, row.loadError,
+      !!state.pendingHydration[row.key], row.index, state.personalAccount, getPortalAnnotation(row).metadata,
+      getStaticDataSources(), getFileProxyUrl(), state.fileProxyAvailable,
+      configValue("inlineImageScale", 12), configValue("inlineImageExpandedScale", 12)]),
+      function (target) { appendPortalInlineBody(target, row, options); });
     if (!view.parts.notes) {
       const notes = document.createElement("div"); notes.style.display = "contents";
       notes.dataset.portalPart = "notes"; container.appendChild(notes); view.parts.notes = {node: notes};
@@ -6973,26 +6983,8 @@
     const proxyConnected = fileProxyControlsAvailable();
     view.parts.notes.node.style.display = proxyConnected ? "contents" : "none";
     if (proxyConnected) appendPortalAnnotationEditor(view.parts.notes.node, row);
-    if (view.parts.comments) view.parts.comments.node.style.display = proxyConnected ? "contents" : "none";
-    if (proxyConnected && interactionView) {
-      if (!view.parts.comments) {
-        const comments = document.createElement("div"); comments.style.display = "contents";
-        container.appendChild(comments); view.parts.comments = {node: comments};
-      }
-      // Comments/history are optional. A rejected identity or unavailable
-      // interaction renderer must not suppress the ledger record itself.
-      try {
-        interactionView.comments(view.parts.comments.node, describeInteractionRecord(row));
-      } catch (error) {
-        view.parts.comments.node.textContent = "Comments unavailable for this record.";
-        console.warn("Portal comments:", error);
-      }
-    }
-    updatePortalDetailPart(view, "body", JSON.stringify([row.raw, row.summary, row.loadError,
-      !!state.pendingHydration[row.key], row.index, state.personalAccount, getPortalAnnotation(row).metadata,
-      getStaticDataSources(), getFileProxyUrl(), state.fileProxyAvailable,
-      configValue("inlineImageScale", 12), configValue("inlineImageExpandedScale", 12)]),
-      function (target) { appendPortalInlineBody(target, row, options); });
+    // Comments are intentionally not mounted in the record view. The interaction
+    // implementation and persisted comments remain intact for a later redesign.
   }
 
   function appendPortalReadingText(container, row, fallbackText) {
@@ -7048,7 +7040,7 @@
     actions.className = "actions portalInlineActions";
 
     const recordLink = window.CHISEL_PORTAL_RECORD ? portalRecordUrl(row) : "";
-    if (recordLink && !row.draftRecord) {
+    if (options && options.recordPage && recordLink && !row.draftRecord) {
       const copy = document.createElement("button");
       copy.type = "button"; copy.className = "secondaryButton";
       copy.textContent = "COPY RECORD LINK";
@@ -7060,18 +7052,7 @@
       };
       actions.appendChild(copy);
     }
-    if (!(options && options.recordPage) && recordLink) {
-      const open = document.createElement("a");
-      open.className = "secondaryButton";
-      open.textContent = "OPEN RECORD";
-      setSafeHref(open, recordLink);
-      open.onclick = function (event) {
-        if (event.ctrlKey || event.metaKey || event.shiftKey || event.altKey) return;
-        event.preventDefault(); event.stopPropagation();
-        openPortalRecord(row);
-      };
-      actions.appendChild(open);
-    }
+
 
     const primaryTarget = recordTargetUrlForRow(row);
     if (primaryTarget && !payloadContainsUrl(portalPayloadForRow(row).text, primaryTarget)) {
@@ -7095,7 +7076,7 @@
       setSafeHref(project,"https://indelible.one/drift/");project.target="_blank";project.rel="noopener noreferrer";actions.appendChild(project);
     }
 
-    if (!/^(?:litecoin|mvc)$/.test(canonicalCoinForRow(row))) {
+    if (options && options.recordPage && !/^(?:litecoin|mvc)$/.test(canonicalCoinForRow(row))) {
       const verifyUrl = rowExplorerUrl(row);
       if (verifyUrl) {
         const verify = document.createElement("a");
@@ -7108,6 +7089,10 @@
       }
     }
 
+    const technical = makeInlineDrawer("Transaction details", false);
+    technical.classList.add("portalRecordTechnical");
+    const technicalActions = document.createElement("div");
+    technicalActions.className = "actions portalInlineActions";
     if (row.raw) {
       const save = document.createElement("button");
       save.type = "button";
@@ -7129,7 +7114,7 @@
           setStatus(feedback.textContent,true);
         }
       };
-      actions.appendChild(save);
+      technicalActions.appendChild(save);
       const copy = document.createElement("button");
       copy.type = "button"; copy.className = "secondaryButton"; copy.textContent = "copy transaction JSON";
       copy.onclick = function (event) {
@@ -7140,7 +7125,7 @@
           feedback.textContent = error.message || String(error);
         });
       };
-      actions.appendChild(copy);
+      technicalActions.appendChild(copy);
       if (fileProxyControlsAvailable() && canonicalCoinForRow(row) !== "evm") {
         const cache = document.createElement("button");
         cache.type = "button"; cache.className = "secondaryButton"; cache.textContent = "cache on FileProxy";
@@ -7156,12 +7141,12 @@
             setStatus(feedback.textContent,true);
           }).finally(function () { cache.disabled = false; });
         };
-        actions.appendChild(cache);
+        technicalActions.appendChild(cache);
       }
-      actions.appendChild(feedback);
+      technicalActions.appendChild(feedback);
     }
 
-    const explorers = mvcExplorerControls(row);
+    const explorers = options && options.recordPage ? mvcExplorerControls(row) : null;
     if (explorers) {
       const heading = document.createElement("div");
       Object.assign(heading.style,{display:"flex",alignItems:"flex-start",justifyContent:"space-between",gap:"8px",flexWrap:"wrap"});
@@ -7178,9 +7163,11 @@
         });
       }
     }
-    header.appendChild(tx);
-    if (meta.textContent) header.appendChild(meta);
-    header.appendChild(actions);
+    technical.appendChild(tx);
+    if (meta.textContent) technical.appendChild(meta);
+    if (technicalActions.childNodes.length) technical.appendChild(technicalActions);
+    if (actions.childNodes.length) header.appendChild(actions);
+    header.appendChild(technical);
     container.appendChild(header);
 
   }
@@ -7504,6 +7491,10 @@
       appendDataContainer = true;
     }
 
+    if (!(options && options.recordPage) && !ledgerFirst && dataContainer === supportTarget) {
+      dataContainer = makeInlineDrawer("Ledger inputs, outputs and links", false);
+      appendDataContainer = true;
+    }
     if (ledgerFirst) {
       const vinDrawer = makeInlineDrawer("VIN address actions", false);
       if (appendPortalVinAddresses(vinDrawer, row)) dataContainer.appendChild(vinDrawer);
@@ -7795,7 +7786,7 @@
     };
     return button;
   }
-  function makeSelectionControls(row, toggleDetails) {
+  function makeSelectionControls(row) {
     const group = document.createElement("span");
     group.className = "portalRowControls";
     const key = selectionIdentity(row);
@@ -7804,12 +7795,16 @@
     select.setAttribute("aria-pressed",String(portalSelection.has(key)));
     select.title = "Add or remove this record from the working set";
     group.appendChild(select);
-    group.appendChild(selectionChip("Details",toggleDetails));
+    const copy = selectionChip("Copy record link",button=>{
+      const api = window.CHISEL_PORTAL_RECORD;
+      const url = canonicalCoinForRow(row) === "mvc" ? api.recordUrl(row,window.location.href,recordDataUrl(row)) : api.compactRecordUrl(row,window.location.href,true);
+      copyPortalText(url,button).then(()=>setStatus("Record link copied.",false)).catch(error=>setStatus(error.message,true));
+    });
+    group.appendChild(copy);
     const menu = document.createElement("details"); menu.className = "portalRowAction";
     const label = document.createElement("summary"); label.textContent = "Action";
     menu.appendChild(label);
     const items = document.createElement("span"); items.className = "portalRowActionItems";
-    items.appendChild(selectionChip("Copy link",()=>copyPortalText(window.CHISEL_PORTAL_RECORD.recordUrl(row,window.location.href,recordDataUrl(row))).then(()=>setStatus("Record link copied.",false)).catch(error=>setStatus(error.message,true))));
     items.appendChild(selectionChip("Copy TXID",()=>copyPortalText(row.txid).then(()=>setStatus("TXID copied.",false)).catch(error=>setStatus(error.message,true))));
     if (fileProxyControlsAvailable() && /^[0-9a-f]{64}$/i.test(String(row.txid||""))) {
       const note = makeNotepadButton(row);
@@ -8015,7 +8010,7 @@
       urlLine.appendChild(makeRecordLink(target));
       titleWrap.appendChild(urlLine);
     });
-    const controls = makeSelectionControls(row,()=>{ if (opts.onToggle) opts.onToggle(); else togglePortalRowDetails(row.key).catch(error=>setStatus(error.message,true)); });
+    const controls = makeSelectionControls(row);
     if (appendCollapsedMediaMetadata(titleWrap, row)) item.classList.add("hasMediaMetadata");
     const taggedFormats = new Set();
     portalPayloadFormatsForRow(row).forEach(function (payload) {
@@ -8072,27 +8067,23 @@
       titleWrap.appendChild(label);
     }
 
-    let verify = null;
     const url = rowExplorerUrl(row);
-    if (!expanded && canonicalCoinForRow(row) === "mvc") {
+    if (canonicalCoinForRow(row) === "mvc") {
       const explorers = mvcExplorerControls(row);
       if (explorers) controls.insertBefore(explorers,controls.firstChild);
+    } else if (url) {
+      const explorer = document.createElement("a");
+      explorer.className = "portalRowChip portalExplorerChip";
+      explorer.textContent = "Verify ↗";
+      setSafeHref(explorer,url); explorer.target = "_blank"; explorer.rel = "noopener noreferrer";
+      explorer.onclick = event=>event.stopPropagation();
+      controls.insertBefore(explorer,controls.firstChild);
     }
     if (controls.childNodes.length) {
       titleWrap.insertBefore(controls,titleWrap.firstChild);
       item.classList.add("hasRowControls");
     }
-    if (expanded && url && canonicalCoinForRow(row) !== "mvc") {
-      verify = document.createElement("span");
-      const a = document.createElement("a");
-      a.className = "portalStreamVerify";
-      setSafeHref(a, url);
-      a.target = "_blank";
-      a.rel = "noopener noreferrer";
-      a.textContent = "verify";
-      a.onclick = function (event) { event.stopPropagation(); };
-      verify.appendChild(a);
-    }
+
 
     line.appendChild(toggle);
     line.appendChild(thumb);
@@ -8134,7 +8125,6 @@
       finance.appendChild(value);
     }
     line.appendChild(finance);
-    if (verify) line.appendChild(verify);
     if (existing) viewApi.patchDisplay(item.firstChild, line);
     else item.appendChild(line);
 

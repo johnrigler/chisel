@@ -31,9 +31,20 @@ test('FileProxy controls require confirmed current connection and redraw on tran
 
 test('expanded and collapsed records gate server controls, not JSON exports', () => {
   assert.match(source,/if \(fileProxyControlsAvailable\(\) && canonicalCoinForRow\(row\) !== "evm"\) \{\s*const cache/);
-  assert.match(source,/if \(fileProxyControlsAvailable\(\) && !row\.draftRecord[^\n]+makeNotepadButton\(row\)/);
+  assert.match(source,/if \(fileProxyControlsAvailable\(\) && \/\^\[0-9a-f\]/);
   assert.match(source,/view\.parts\.notes\.node\.style\.display = proxyConnected \? "contents" : "none"/);
   assert.match(source,/if \(proxyConnected\) appendPortalAnnotationEditor/);
-  assert.match(source,/if \(proxyConnected && interactionView\)/);
+  assert.doesNotMatch(source,/interactionView\.comments\(/);
   assert.match(source,/if \(row\.raw\) \{\s*const save = document\.createElement\("button"\)/);
+});
+
+test('inline record actions and notes are compact and separate from navigation', () => {
+  const detail = source.slice(source.indexOf('  function appendPortalInlineDetails('), source.indexOf('  function appendPortalReadingText('));
+  const controls = source.slice(source.indexOf('  function makeSelectionControls('), source.indexOf('  let selectionBusy'));
+  assert.match(controls, /selectionChip\("Copy record link"/);
+  assert.doesNotMatch(controls, /selectionChip\("Details"/);
+  assert.ok(detail.indexOf('updatePortalDetailPart(view, "body"') < detail.indexOf('appendPortalAnnotationEditor'));
+  assert.match(source, /block\.className = "portalAnnotationBlock portalTransactionNotes portalCompactNotes"/);
+  assert.match(source, /block\.open = !!row\.annotationDraft/);
+  assert.match(source, /makeInlineDrawer\("Transaction details", false\)/);
 });

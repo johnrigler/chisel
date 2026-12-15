@@ -68,3 +68,11 @@ a.portalStreamTime { color: inherit; text-decoration: underline; text-underline-
 .portalRecordFile img { display: block; max-width: 100%; max-height: 80vh; height: auto; object-fit: contain; margin-top: 12px; }
 .portalRecordFile[hidden], #portalRecordFiles[hidden], .portalRecordFile button[hidden] { display: none; }
 @media (max-width: 640px) { .portalRecordSearchControls { grid-template-columns: minmax(0, 1fr); } }
+
+/* Inline record operations are secondary to the ledger payload. */
+.portalInlineHeader .portalRecordTechnical { margin: 6px 0; }
+.portalTransactionNotes.portalCompactNotes { padding: 6px 10px; margin: 8px 0; }
+.portalCompactNotes > summary { color: #24344a; cursor: pointer; font-weight: 600; }
+.portalCompactNotes[open] > summary { margin-bottom: 10px; }
+.portalCompactNotes .portalAnnotationActions { gap: 4px; }
+.portalInlineDetails .portalInlineActions > :is(button,a), .portalCompactNotes .portalNotepadMark, .portalCompactNotes .portalAnnotationActions > button { min-height: 28px; padding: 4px 7px; border: 1px solid #78838d; border-radius: 5px; background: #f8fafc; color: #152330; font-size: 11px; }
