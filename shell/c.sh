@@ -67,6 +67,16 @@ c.debug() {
     bash "$CHISEL_HOME/debug/$job.sh" "$@"
 }
 
+# Cron dispatcher controls
+
+c.dispatch() {
+    c.debug dispatch "$@"
+}
+
+c.dispatch.status() {
+    c.dispatch status
+}
+
 c.health() {
     c.debug health-check "$@"
 }
