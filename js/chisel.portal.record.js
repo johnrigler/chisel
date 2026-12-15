@@ -239,7 +239,7 @@
 
     function setRecordControls(visible) {
       ["portalRecordSaveView", "portalRecordCopyLink", "portalRecordCopyQualifiedLink", "portalRecordFacebookLink",
-        "portalRecordDownload", "portalRecordSource", "portalRecordExplore"].forEach(function (id) {
+        "portalRecordDownload", "portalRecordSource", "portalRecordExplore", "portalRecordMedia"].forEach(function (id) {
         const node = get(id); if (node) node.hidden = !visible;
       });
     }
