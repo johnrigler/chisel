@@ -7,16 +7,7 @@
 The dispatcher serializes its ticks with its own worker.lock and skips when paused or when an existing debug worker.lock is held under the Chisel state directory (including the configured MVC state override when inherited). It uses a bounded git ls-remote query of Chisel main; it never pulls, modifies executable code, pushes a minute-by-minute commit, or interprets remote commands. A difference in commit hashes is a signal, not permission to execute anything. Status is atomically written locally to ${XDG_STATE_HOME:-$HOME/.local/state}/chisel/dispatch/heartbeat.json; `bash debug/dispatch.sh status` displays the last completed observation. The optional local pause file is in the same state directory. Existing running workers are not interrupted. A worker may start after the idle check, which is harmless for the read-only poll; future job dispatch must share an atomic execution gate rather than relying on this check alone. A continuously running scanner may suppress polling while held. No remote job execution or heartbeat publication is implemented yet; use the existing script/TypeScript publication convention for approved jobs.
 
 
-## Chisel one-minute heartbeat (2026-12-15)
-
-`debug/heartbeat.sh` is a read-only GitHub probe, not an automatic updater. Install explicitly on rigler.org after a reviewed fast-forward pull:
-
-```cron
-* * * * * /bin/bash "$HOME/mnt/chisel/debug/heartbeat.sh"
-```
-
-It obtains the shared local dispatch lock, skips if an existing debug worker lock is held, and queries only the public Chisel main ref using bounded `git ls-remote`. Status is atomically replaced in `${XDG_STATE_HOME:-$HOME/.local/state}/chisel/dispatch/heartbeat.json`; display it with `bash debug/heartbeat.sh status`. Different revisions are only reported, not merged or executed. Existing independent worker locks are sampled, not a universal writer barrier; future dispatcher work must retain the shared dispatch lock until completion. No cron-generated Git commits every minute. Keep the verified Mogwai acknowledgement and existing inventory cron in place pending an explicit handoff. Remote execution and live installation of this heartbeat have not yet been verified. Archive v2 remains pending.
-
+`debug/heartbeat.sh` is only a compatibility wrapper around `debug/dispatch.sh`. Install **one** cron entry, for dispatch.sh, not both. Check `bash debug/dispatch.sh status` after installation. A heartbeat is not an automatic pull; future request handling must use reviewed, allowlisted job definitions and the existing TypeScript publication mechanism.
 
 ## Mogwai cron bootstrap (2026-12-15)
 
