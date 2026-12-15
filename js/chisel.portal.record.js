@@ -119,6 +119,36 @@
     return "https://johnrigler.github.io/chisel_"+info.year+"/data/"+dir+"index.html";
   }
 
+  // A candidate URL or Git commit is not evidence of Pages deployment.
+  function verifiedArchivePageUrl(row, source) {
+    const candidate = archivePageUrl(row, source);
+    return candidate && row.archiveVerifiedUrl === candidate ? candidate : "";
+  }
+  async function verifyArchivePage(row, source, request = root.fetch.bind(root)) {
+    const candidate = archivePageUrl(row, source);
+    if (!candidate) return "";
+    const info = archiveInfo(row, source);
+    const controller = new AbortController();
+    const timer = root.setTimeout(()=>controller.abort(),12000);
+    const options = {cache:"no-store",credentials:"omit",referrerPolicy:"no-referrer",signal:controller.signal};
+    try {
+      const response = await request(candidate,options);
+      if (!response.ok) return "";
+      const html = await response.text();
+      const base = html.match(/const RAW_BASE\s*=\s*"([^"]+)"/)?.[1];
+      const expected = "https://raw.githubusercontent.com/johnrigler/chisel_"+info.year+"/";
+      if (!base || !base.startsWith(expected) || !/^[0-9a-f]{40}\/$/.test(base.slice(expected.length))) return "";
+      const raw = base+"data/"+info.path.split("/").map(encodeURIComponent).join("/");
+      const checks = [raw,archiveDirectoryUrl(row,source)];
+      if (info.path.endsWith(".tx")) checks.push(raw.replace(/\.tx$/,".meta.json"));
+      const results = await Promise.all(checks.map(url=>request(url,{...options,method:"HEAD"})));
+      if (!results.every(result=>result.ok)) return "";
+      if (Number(results[0].headers?.get("Content-Length") || 0) > 16*1024*1024) return "";
+      return candidate;
+    } catch (_) { return ""; }
+    finally { root.clearTimeout(timer); }
+  }
+
   // A bare Base58 fragment is distinct from the older query-based format.
   function compactRecordUrl(row, base, qualify, dataUrl) {
     const coin = root.CHISEL_PORTAL_STORE.canonicalCoinForRow(row);
@@ -279,6 +309,26 @@
     const get = function (id) { return doc.querySelector("#" + id); };
     let current = null, sequence = 0, bound = false, snapshot = null, lastRender = null;
     const transientRecords = new Map();
+    const archiveChecks = new WeakMap();
+    function checkArchive(row, source) {
+      const candidate = archivePageUrl(row,source);
+      if (!candidate || verifiedArchivePageUrl(row,source)) return;
+      const old = archiveChecks.get(row);
+      if (old?.candidate === candidate && (old.running || old.attempts >= 15 || Date.now() < old.next)) return;
+      const check = old?.candidate === candidate ? old : {candidate,attempts:0};
+      check.running = true; check.attempts++; archiveChecks.set(row,check);
+      verifyArchivePage(row,source).then(target=>{
+        check.running = false; check.next = Date.now()+15000;
+        if (archiveChecks.get(row)!==check) return;
+        if (target) {
+          row.archiveVerifiedUrl = target;
+          row.archiveCaptureStatus = "Public archive verified";
+          if (current?.row===row) refresh(false);
+        } else if (current?.row===row && check.attempts<15) {
+          root.setTimeout(()=>{if(current?.row===row) refresh(false);},15050);
+        }
+      });
+    }
     const documentId = Date.now().toString(36)+"-"+Math.random().toString(36).slice(2);
     let transientSequence = 0;
     const active = function () { return !!current; };
@@ -294,7 +344,7 @@
       if (page) page.classList.toggle("isAwaitingLedger", root.CHISEL_PORTAL_STORE.ledgerDisplayState(row) === "awaiting-ledger");
       const url = recordUrl(row, root.location.href, source);
       const signature = [row, row.raw, row.summary, row.loadError, row.publication && row.publication.ledgerState,
-        row.ledgerObserved, row.annotationRevision];
+        row.ledgerObserved, row.annotationRevision, row.archiveVerifiedUrl];
       if (content && (force || !lastRender || signature.some(function (value, i) { return value !== lastRender[i]; }))) {
         try { deps.render(content, row); }
         catch (error) {
@@ -314,13 +364,14 @@
       if (json) { json.hidden = !source; if (source) json.href = source; }
       const archive = get("portalRecordArchive");
       if (archive) {
-        const target = archivePageUrl(row,source), info = archiveInfo(row,source);
+        const target = verifiedArchivePageUrl(row,source), info = archiveInfo(row,source);
         archive.hidden = !target;
         if (target) {
           archive.href = target;
-          archive.textContent = "CHISEL " + info.year + " RECORD" + (info.pending ? " (PENDING)" : "");
-          archive.title = info.pending ? "Expected archive location; publication not yet confirmed" : "Open the archived transaction in a new tab";
-        }
+          archive.textContent = "CHISEL " + info.year + " RECORD";
+          archive.title = "Open the verified archived transaction in a new tab";
+        } else { archive.removeAttribute("href"); }
+        checkArchive(row,source);
       }
       const download = get("portalRecordDownload");
       if (download) download.disabled = !row.raw;
@@ -551,6 +602,6 @@
 
   root.CHISEL_PORTAL_RECORD = {publicDataUrl: publicDataUrl, parseRoute: parseRoute, recordUrl: recordUrl,
     compactRecordUrl: compactRecordUrl, encodeTxid: encodeTxid, decodeTxid: decodeTxid,
-    encodeBlock, decodeBlock, blockHeight, archiveLocation, archiveYears, archiveDataUrl, archiveInfo, archivePageUrl, archiveDirectoryUrl,
+    encodeBlock, decodeBlock, blockHeight, archiveLocation, archiveYears, archiveDataUrl, archiveInfo, archivePageUrl, archiveDirectoryUrl, verifiedArchivePageUrl, verifyArchivePage,
     facebookShareUrl: facebookShareUrl, exportRecord: exportRecord, createController: createController};
 })(window);

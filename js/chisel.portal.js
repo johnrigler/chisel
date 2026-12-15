@@ -7114,10 +7114,10 @@
 
 
     const recordApi = window.CHISEL_PORTAL_RECORD;
-    const archiveTarget = !row.draftRecord && recordApi && recordApi.archivePageUrl(row,recordDataUrl(row));
+    const archiveTarget = !row.draftRecord && recordApi && recordApi.verifiedArchivePageUrl(row,recordDataUrl(row));
     if (archiveTarget) {
       const info = recordApi.archiveInfo(row,recordDataUrl(row));
-      for (const [label,target] of [["CHISEL "+info.year+" RECORD"+(info.pending?" (PENDING)":""),archiveTarget],["ARCHIVE DIRECTORY",recordApi.archiveDirectoryUrl(row,recordDataUrl(row))]]) {
+      for (const [label,target] of [["CHISEL "+info.year+" RECORD",archiveTarget],["ARCHIVE DIRECTORY",recordApi.archiveDirectoryUrl(row,recordDataUrl(row))]]) {
         if (!target) continue;
         const a = document.createElement("a");
         a.className = "secondaryButton";
@@ -8552,8 +8552,8 @@
     if (!base) return;
     mvcCaptureRequests.add(row);
     const update = message => {
-      row.archiveCaptureStatus = message;
-      if (recordView?.currentRow() === row) recordView.refresh(true);
+      row.archiveCaptureStatus = row.archiveVerifiedUrl ? "Public archive verified" : message;
+      if (recordView?.currentRow() === row) recordView.refresh(false);
     };
     (async function () {
       let year = api.archiveInfo(row,recordDataUrl(row)).year;
@@ -8585,7 +8585,7 @@
           if (!source || Number(result.archiveYear)!==Number(year)) throw Error("Invalid archive location");
           row.staticRawUrl = source;
           row.archiveRoot = "chisel_"+year;
-          update("Archived in GitHub · Pages publication may follow");
+          update("Archived in GitHub · awaiting public archive verification");
           return;
         }
         if (result.status === "failed") { update("Archive capture needs operator review"); return; }

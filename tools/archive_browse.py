@@ -161,7 +161,7 @@ load();
 """
 
 MVC_VIEWER = """<h1>Native UTXO transaction</h1><nav><a href="index.html">Archive home</a>
-<a id="raw" hidden>Raw binary</a><a id="parent" hidden>Parent directory</a></nav>
+<a id="raw" hidden>Raw binary</a><a id="parent" hidden>Parent directory</a><a id="chisel" hidden target="_blank" rel="noopener noreferrer">Open in Chisel</a></nav>
 <p id="status" role="status">Loading…</p><pre id="content"></pre>
 <noscript>Enable JavaScript to decode the native transaction.</noscript>"""
 WIRE_JS = (Path(__file__).resolve().parents[1] / "js" / "chisel.utxo.wire.js").read_text(encoding="utf-8")
@@ -193,6 +193,8 @@ WIRE_VIEWER_JS = r"""if(typeof document!=='undefined') (async()=>{
     output.textContent=JSON.stringify(decoded,null,2);
     status.textContent='Transaction ID verified. Block inclusion is not verified by this viewer.';
     document.title=decoded.txid;
+    const chisel=document.getElementById('chisel');
+    if(chisel){const target=new URL('https://johnrigler.github.io/chisel/');target.search=new URLSearchParams({mode:'portal',coin:parts[2],txid:decoded.txid,data:url});chisel.href=target.href;chisel.hidden=false;}
   }catch(e){status.textContent=e.message;}
 })();
 """

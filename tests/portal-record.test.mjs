@@ -849,3 +849,19 @@ test("MVC live records route to the expected native annual archive before captur
   assert.match(f.record.archiveDirectoryUrl(row,source),/203\/203248\/index\.html$/);
   assert.equal(f.record.parseRoute(f.record.recordUrl(row,f.context.location.href,source)).dataUrl,source);
 });
+
+test("archive link is gated by deployed viewer revision and reachable native files", async () => {
+  const f=fixture(), id="d5441f89e3dda5bb1b3518b0af01f578ad490a9b892d169d7c560b707a9a39a7";
+  const row={coin:"mvc",txid:id,blockHeight:203248,archiveYear:2026};
+  const candidate=f.record.archivePageUrl(row,""), revision="a".repeat(40);
+  const seen=[];
+  const request=async (url,opts)=>{
+    seen.push(url);
+    return {ok:!url.endsWith(".tx"),text:async()=>'<script>const RAW_BASE = "https://raw.githubusercontent.com/johnrigler/chisel_2026/'+revision+'/";</script>'};
+  };
+  assert.equal(f.record.verifiedArchivePageUrl(row,""),"");
+  assert.equal(await f.record.verifyArchivePage(row,"",request),"");
+  assert.ok(seen.some(url=>url.includes(revision+"/data/transactions/mvc/203/203248/")));
+  row.archiveVerifiedUrl=await f.record.verifyArchivePage(row,"",async(url)=>({ok:true,text:async()=>'<script>const RAW_BASE = "https://raw.githubusercontent.com/johnrigler/chisel_2026/'+revision+'/";</script>'}));
+  assert.equal(f.record.verifiedArchivePageUrl(row,""),candidate);
+});
