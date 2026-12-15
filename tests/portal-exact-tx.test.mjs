@@ -4,6 +4,7 @@ import vm from 'node:vm';
 import test from 'node:test';
 
 const source = await readFile(new URL('../js/chisel.portal.js', import.meta.url), 'utf8');
+const recordSource = await readFile(new URL('../js/chisel.portal.record.js', import.meta.url), 'utf8');
 const start = source.indexOf('  function exactPortalSearchId(');
 const end = source.indexOf('  let exactSearchSequence', start);
 const id = '2a1d929620e0661c2f036d74aad5357dabc8725d128606a29ec9a5fa7370ad51';
@@ -23,6 +24,8 @@ function harness(staticResult, extra = {}) {
     ...extra
   };
   vm.createContext(context);
+  vm.runInContext(recordSource,context);
+  context.window.CHISEL_PORTAL_RECORD.encodeTxid=()=> 'base58';
   vm.runInContext(source.slice(start,end)+';globalThis.api={exactPortalSearchId,readExactBsvTransaction,recoverArchivedBsvRow};',context);
   return {api:context.api,calls};
 }
@@ -70,4 +73,31 @@ test('ordinary expansion enables explicit lookup without enabling it for backgro
   assert.match(source,/rowCanHydrate\(row\) \|\| canonicalCoinForRow\(row\) === "bsv"/);
   assert.match(source,/hydratePortalRow\(key, \{explicit:true\}\)/);
   assert.match(source,/opts && opts\.explicit && canonicalCoinForRow\(row\) === "bsv"/);
+});
+
+test('2026 canonical archive candidates precede legacy locations',()=>{
+  const context = {window:{}, URL};
+  vm.createContext(context);
+  vm.runInContext(recordSource,context);
+  const api=context.window.CHISEL_PORTAL_RECORD;
+  assert.equal(api.archiveCandidates('bitcoin',962050,id)[0],'transactions/bitcoin/962/962050/'+id+'.json');
+  assert.equal(api.archiveCandidates('mvc',203248,id)[0],'transactions/mvc/203/203248/'+id+'.tx');
+  assert.equal(api.archiveCandidates('bsv',976666,id)[0],'transactions/bsv/976/976666/'+id+'.tx');
+  assert.equal(api.archiveCandidates('evm',97514023,id,137)[0],'transactions/evm/137/97514/97514023/'+id+'.json');
+  assert.equal(api.archiveCandidates('evm',97514023,id).length,0);
+});
+test('BSV exact recovery prefers canonical physical partition',async()=>{
+  const base='https://raw.githubusercontent.com/johnrigler/chisel_2026/main/data/';
+  const expected=base+'transactions/bsv/976/976666/'+id+'.json';
+  const {api,calls}=harness(false,{
+    archiveManifestForYear:y=>y==='2026'?base+'manifest.json':'',
+    staticTransport:{fetchStaticRawFromRow:async row=>{
+      calls.push(row.staticRawUrl);
+      if(row.staticRawUrl===expected || row.staticRawUrl===base+'transactions/bsv/976666/'+id+'.json')
+        return {json:{txid:id},url:row.staticRawUrl};
+      throw Error('missing');
+    }}
+  });
+  const result=await api.recoverArchivedBsvRow({txid:id,summary:{blockTime:Date.UTC(2026,11,15)/1000,blockHeight:976666}});
+  assert.equal(result.url,expected);
 });

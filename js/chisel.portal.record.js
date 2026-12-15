@@ -81,6 +81,22 @@
         ![".json",".tx"].some(suffix=>String(path).endsWith("/"+txid+suffix))) return "";
     return "https://raw.githubusercontent.com/johnrigler/chisel_"+year+"/main/data/"+path;
   }
+  // Match chisel_2026/AGENTS.md and archive_layout.py. Paths are data-relative.
+  function archiveCandidates(coin, height, txid, chainId) {
+    if (!COINS.includes(coin) || !TXID.test(txid)) return [];
+    if (coin === "evm" && !/^[1-9][0-9]*$/.test(String(chainId || ""))) return [];
+    const prefix = "transactions/" + coin + "/" + (coin === "evm" ? chainId + "/" : "");
+    const name = txid + ".json", byte = txid.slice(0,2) + "/";
+    const paths = [];
+    if (Number.isSafeInteger(height) && height >= 0) {
+      const block = prefix + Math.floor(height / 1000) + "/" + height + "/";
+      if (coin === "mvc" || coin === "bsv") paths.push(block + txid + ".tx");
+      paths.push(block + name, block + byte + name);
+      paths.push(prefix + height + "/" + name, prefix + height + "/" + byte + name);
+    }
+    paths.push(prefix + byte + name, prefix + name);
+    return [...new Set(paths)];
+  }
   function archiveInfo(row, dataUrl) {
     const location = archiveLocation(dataUrl) || archiveLocation(row.staticRawUrl) || archiveLocation(row.rawSourceUrl);
     const match = String(row.archiveRoot || "").match(/^chisel_(20\d{2})$/);
@@ -89,8 +105,11 @@
     const year = location?.year || Number(match?.[1] || row.archiveYear) ||
       (stamp > 0 && Number.isFinite(stamp) ? new Date(stamp * 1000).getUTCFullYear() : null);
     const txid = String(row.txid || "").toLowerCase();
-    const path = location?.path || (coin === "mvc" && /^20\d{2}$/.test(String(year)) &&
-      height !== null && TXID.test(txid) ? "transactions/mvc/"+Math.floor(height/1000)+"/"+height+"/"+txid+".tx" : "");
+    const chain = row.chainId || row.summary?.chainId;
+    const actual = String(row.staticRawPath || row.archivePath || "").replace(/^data\//,"");
+    const path = location?.path || (archiveDataUrl(year, actual, txid, coin) ? actual : "") ||
+      (/^20\d{2}$/.test(String(year)) && height !== null ?
+        archiveCandidates(coin,height,txid,chain)[0] || "" : "");
     return {blockHeight:height, year, path, pending:!!path && !location};
   }
   function setArchiveParams(url, row, source, compact) {
@@ -602,6 +621,6 @@
 
   root.CHISEL_PORTAL_RECORD = {publicDataUrl: publicDataUrl, parseRoute: parseRoute, recordUrl: recordUrl,
     compactRecordUrl: compactRecordUrl, encodeTxid: encodeTxid, decodeTxid: decodeTxid,
-    encodeBlock, decodeBlock, blockHeight, archiveLocation, archiveYears, archiveDataUrl, archiveInfo, archivePageUrl, archiveDirectoryUrl, verifiedArchivePageUrl, verifyArchivePage,
+    encodeBlock, decodeBlock, blockHeight, archiveLocation, archiveYears, archiveDataUrl, archiveCandidates, archiveInfo, archivePageUrl, archiveDirectoryUrl, verifiedArchivePageUrl, verifyArchivePage,
     facebookShareUrl: facebookShareUrl, exportRecord: exportRecord, createController: createController};
 })(window);

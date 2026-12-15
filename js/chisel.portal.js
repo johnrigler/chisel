@@ -8619,14 +8619,7 @@
       const manifest = archiveManifestForYear(String(year));
       if (!manifest) continue;
       const base = new URL("./",manifest).href;
-      const paths = [];
-      const prefix = "transactions/"+coin+"/", name = id+".json", byte = id.slice(0,2)+"/";
-      if (coin === "mvc" && height != null) paths.push(prefix+Math.floor(height/1000)+"/"+height+"/"+id+".tx");
-      if (height !== null && height !== undefined) {
-        paths.push(prefix+height+"/"+name,prefix+height+"/"+byte+name,
-          prefix+Math.floor(height/1000)+"/"+height+"/"+name);
-      }
-      paths.push(prefix+byte+name,prefix+name);
+      const paths = api.archiveCandidates(coin, height, id, route.chainId);
       const candidates = await Promise.all(paths.map(async path=>{
         try { return await staticTransport.fetchStaticRawFromRow({txid:id,coin,staticRawUrl:new URL(path,base).href}); }
         catch (_) { return null; }
@@ -8674,12 +8667,8 @@
       if (!manifest) continue;
       try {
         const base = new URL("./", manifest).href;
-        const prefix = txid.slice(0,2), filename = txid + ".json";
-        const height = Number(summary.blockHeight || row.blockHeight || 0);
-        const paths = ["transactions/bsv/"+prefix+"/"+filename, "transactions/bsv/"+filename];
-        if (Number.isSafeInteger(height) && height > 0)
-          paths.unshift("transactions/bsv/"+height+"/"+prefix+"/"+filename,
-                        "transactions/bsv/"+height+"/"+filename);
+        const height = window.CHISEL_PORTAL_RECORD.blockHeight(row);
+        const paths = window.CHISEL_PORTAL_RECORD.archiveCandidates("bsv",height,txid);
         const candidates = await Promise.all(paths.map(async path => {
           try { return await staticTransport.fetchStaticRawFromRow({txid,coin:"bsv",staticRawUrl:new URL(path,base).href}); }
           catch (_) { return null; }

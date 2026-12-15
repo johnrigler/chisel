@@ -226,3 +226,15 @@ transaction in main Chisel. Annual custody pushes trigger publication, and
 scheduled archive builds refresh the shared reader from a successfully tested
 core revision. A record link is only exposed after the deployed archive
 viewer and its pinned custody files are reachable. Git push is not deployment.
+
+## Canonical 2026 physical paths (2026-12-15)
+
+The [2026 archive path contract](https://github.com/johnrigler/chisel_2026/blob/main/AGENTS.md)
+supersedes the earlier chain-specific new-write path convention. Use
+`data/transactions/<coin>/<floor(height/1000)>/<height>/<txid>.<format>`
+for new custody. EVM includes chain ID after evm. ISO weeks may still
+index catalogs but are not new transaction custody directories. Readers
+prefer canonical candidates and honor exact historical catalog paths.
+The browser uses `archiveCandidates` in `js/chisel.portal.record.js`;
+the annual Python resolver is `archive_layout.py`. No historical moves
+or deletion are implied.
