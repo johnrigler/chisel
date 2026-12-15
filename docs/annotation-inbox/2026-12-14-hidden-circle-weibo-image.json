@@ -1,0 +1,21 @@
+{
+  "schema": "chisel-annotation-draft-v1",
+  "status": "pending-transaction-identity",
+  "coin": null,
+  "txid": null,
+  "note": "This embedded JPEG appears to reproduce a frame from a Chinese-language Weibo video. A woman wearing what appears to be a police uniform, glasses and neatly pulled-back hair is shown in a formal interview setting. She appears to be providing commentary rather than being the person described in the headline; her identity and role are not independently established.\n\nVisible headline: 女学生3个月接待600人狂赚200万，银行流水惊呆民警，被捕时双腿已变形。\nEnglish translation: A female student reportedly received 600 clients in three months and earned 2 million yuan. Her bank transaction records shocked police; when arrested, both of her legs were reportedly deformed. The wording implies prostitution, but the image does not establish what actually happened or the age of the subject.\n\nThe on-screen title 隐秘的圈子 means The Hidden Circle. The subtitle 一天可能就能挣到上万元钱 means One could potentially earn more than 10,000 yuan in a day. Weibo video branding is visible.\n\nInterpretation: The formal, composed appearance of the apparent officer contrasts with the sensational headline and lends the story an impression of institutional authority. The relationship between this interview and the headline is not verified. The image is useful as a preserved media artifact, not as independent evidence that the allegations are true.\n\nChisel displayed the image as an embedded JPEG of 44,828 bytes, represented as a Base64 data URI. The screenshot does not show the chain or TXID, so this draft must not be attached to a ledger record until its identity is supplied.",
+  "metadata": {
+    "title": "The Hidden Circle — Chinese Weibo video screenshot",
+    "kind": "media-interpretation",
+    "languages": [
+      "zh",
+      "en"
+    ],
+    "analysisBy": "ChatGPT",
+    "analysisDate": "2026-12-14",
+    "basis": "Visual reading and translation of user-provided Chisel screenshot only; no external research",
+    "verification": "unverified claims; transaction identity pending",
+    "displayedImageMime": "image/jpeg",
+    "displayedImageBytes": 44828
+  }
+}
