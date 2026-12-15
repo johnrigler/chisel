@@ -1,5 +1,10 @@
 # Operational continuity / maintainer handoff
 
+## Mogwai cron bootstrap (2026-12-15)
+
+Mogwai `tools/publish-files.sh` now includes a one-shot GitHub acknowledgment, installed when the operator explicitly fast-forward pulls Mogwai on rigler.org. Check [the acknowledgment](https://github.com/johnrigler/mogwai/blob/main/tools/cron-bootstrap-status.json) for execution time and source revision; absent means not confirmed. The existing inventory cron remains unchanged. The hook publishes only its fixed status file via a temporary Git index and does not auto-pull executable changes or accept shell commands. This is separate from archive v2 migration. Next stage: reviewed Chisel dispatcher with fixed allowlisted jobs, local one-shot request/lock state, existing debug launcher and scoped result publication. Verify server execution before adding a dedicated crontab entry or retiring the Mogwai job. See `docs/ARCHIVE_LAYOUT_V2.md` for migration contract.
+
+
 Last reviewed: December 14, 2026 (Mountain time; December 15 UTC).
 This is the living operations reference for human and AI maintainers.
 Read it before proposing infrastructure changes or asking John to explain
