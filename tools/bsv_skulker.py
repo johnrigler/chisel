@@ -4,7 +4,7 @@ import json
 import time
 from urllib.request import Request, urlopen
 
-from mvc_skulker import decode as decode_wire, hashid, merkle, reasons
+from utxo_scan import decode as decode_wire, hashid, merkle, reasons
 
 BASE = "https://api.whatsonchain.com/v1/bsv/main"
 MAX_RAW = 80 * 1024 * 1024

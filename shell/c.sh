@@ -26,7 +26,7 @@ c.info() {
 }
 
 c.ps() {
-    pgrep -af 'mvc_skulker[.]py|bsv_skulker[.]py|run_mvc_local[.]py|run_bsv_local[.]py|run_thunderword_local[.]py|fp[.]py address-scan'
+    pgrep -af 'mvc_skulker[.]py|bsv_skulker[.]py|run_mvc_local[.]py|run_bsv_local[.]py|run_utxo_local[.]py|run_thunderword_local[.]py|fp[.]py address-scan'
 }
 
 c.serve() {
@@ -77,16 +77,22 @@ c.backfill() {
 
 # Ledger workers
 
+c.l() {
+    local ledger=$1
+    shift
+    c.debug "$ledger-local" "$@"
+}
+
 c.l.mvc() {
-    c.debug mvc-local "$@"
+    c.l mvc "$@"
 }
 
 c.l.bsv() {
-    python3 "$CHISEL_HOME/../chisel_2026/run_bsv_local.py" --scanner "$CHISEL_HOME" "$@"
+    c.l bsv "$@"
 }
 
 c.l.btc() {
-    c.debug thunderword-local "$@"
+    c.l thunderword "$@"
 }
 
 c.l.pol() {
@@ -138,7 +144,7 @@ c.l.pol.index() {
 }
 
 c.l.commands() {
-    compgen -A function | grep '^c[.]l[.]' | sort
+    compgen -A function | grep -E '^c[.]l([.]|$)' | sort
 }
 
 c.address() {
