@@ -1,5 +1,10 @@
 # Operational continuity / maintainer handoff
 
+## Operator shell shortcuts
+
+The rigler.org operator sources `~/mnt/chisel/shell/c.sh` from `.bashrc`. Use dotted function names for recurring operations, including `c.dispatch.status` for the local heartbeat and `c.dispatch` for a manual tick. Add new operator entry points to this library, rather than requiring long script paths. The operator uses dot and Tab for discovery. Pull via `c.pull`; the updated library is loaded at next login, or source it explicitly in an existing shell. The present dispatcher is a read-only remote revision check, not an automatic pull.
+
+
 ## Chisel idle heartbeat (2026-12-15)
 
 `debug/dispatch.sh` is the initial read-only dispatcher. Schedule it once per minute using the existing rigler.org Chisel checkout: `* * * * * /bin/bash /mnt/volume_sfo3_03/chisel/debug/dispatch.sh`. Install only after the operator has fast-forwarded the reviewed revision. Existing Mogwai cron is retained until its consumers are audited. No live crontab installation has been confirmed.
