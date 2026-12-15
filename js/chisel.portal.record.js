@@ -100,7 +100,10 @@
     const coin = root.CHISEL_PORTAL_STORE.canonicalCoinForRow(row), txid = String(row.txid || "").replace(/^0x/i,"").toLowerCase();
     const data = archiveDataUrl(info.year,info.path,txid,coin);
     if (!data) return "";
-    return recordUrl(row,"https://johnrigler.github.io/chisel_"+info.year+"/index.html",data);
+    // The annual Pages generator ships an independent exact-file viewer.
+    const url = new URL("https://johnrigler.github.io/chisel_"+info.year+"/json.html");
+    url.searchParams.set("path","data/"+info.path);
+    return url.href;
   }
   function archiveDirectoryUrl(row, source) {
     const info = archiveInfo(row,source);

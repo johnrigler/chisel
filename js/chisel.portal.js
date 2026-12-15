@@ -8548,7 +8548,8 @@
   async function recoverQualifiedArchive(row,route) {
     const api = window.CHISEL_PORTAL_RECORD;
     const height = route.blockHeight ?? api.blockHeight(row);
-    const years = [...new Set([route.archiveYear, ...api.archiveYears(configValue("archiveBlockRanges",{}),route.coin,height)].filter(Boolean))];
+    const rangeKey = route.coin === "evm" && route.chainId && route.chainId !== "137" ? "" : route.coin;
+    const years = [...new Set([route.archiveYear, ...api.archiveYears(configValue("archiveBlockRanges",{}),rangeKey,height)].filter(Boolean))];
     const id = route.txid, coin = route.coin;
     for (const year of years) {
       const manifest = archiveManifestForYear(String(year));
@@ -8884,9 +8885,13 @@
         if (route.archiveYear) row.archiveYear = route.archiveYear;
         if (route.dataUrl && !row.staticRawUrl) row.staticRawUrl = route.dataUrl;
         if (row.raw) return row;
-        if (!row.staticRawUrl && !row.staticRawPath && (route.blockHeight != null || route.archiveYear)) {
-          const archived = await recoverQualifiedArchive(row,route);
-          if (archived) row.staticRawUrl = archived.url;
+        if (route.blockHeight != null || route.archiveYear) {
+          // Boot binds the record reader before static config is assigned.
+          // Yield once; then use the same configured registry as normal reads.
+          await Promise.resolve();
+          if (recordCatalogConfig) await recordCatalogConfig.catch(()=>{});
+          row.archiveReference = {coin:route.coin,txid:route.txid,chainId:route.chainId,
+            blockHeight:route.blockHeight,archiveYear:route.archiveYear};
         }
         const settings = {quiet:true,silent:true,suppressRender:true,deferCache:true,explicit:true};
         let loaded = await hydratePortalRow(row.key, settings);
@@ -8907,11 +8912,8 @@
 
   function relatedRecordUrl(coin,txid) {
     const api = window.CHISEL_PORTAL_RECORD;
-    if (coin === "mvc") {
-      const row = state.portalRowKeys[rowKey({coin,txid})];
-      return row ? api.recordUrl(row,window.location.href,recordDataUrl(row)) : api.compactRecordUrl({coin,txid},window.location.href);
-    }
-    return api.compactRecordUrl({coin,txid},window.location.href,true);
+    const row = state.portalRowKeys[rowKey({coin,txid})];
+    return row ? api.recordUrl(row,window.location.href,recordDataUrl(row)) : api.compactRecordUrl({coin,txid},window.location.href,true);
   }
   function openRelatedRecord(coin,txid) {
     if(!/^(?:bsv|bsvTestnet)$/.test(coin)||!TXID_RE.test(txid))return Promise.resolve(null);
@@ -8928,7 +8930,7 @@
 
   async function loadTransactionForRow(row, opts) {
     if (!row) throw new Error("No portal row selected for hydration.");
-    if (row.archiveCatalogOnly && !row.staticRawPath && !row.staticRawUrl) {
+    if (row.archiveCatalogOnly && !row.archiveReference && !row.staticRawPath && !row.staticRawUrl) {
       try {
         const local = await loadLocalTransaction(row.txid, canonicalCoinForRow(row));
         if (local && local.raw) return {json: local.raw, source: local.source || "local", path: local.path, coin: local.coin, url: local.url};
@@ -8937,6 +8939,10 @@
     if (row.staticRawPath || row.staticRawUrl) {
       try { return await fetchStaticRawFromRow(row); }
       catch (error) { row.staticLoadError = error.message || String(error); }
+    }
+    if (opts && opts.explicit && row.archiveReference) {
+      const recovered = await recoverQualifiedArchive(row,row.archiveReference);
+      if (recovered) { row.staticRawUrl = recovered.url; return recovered; }
     }
     if (row.localPath) {
       try {

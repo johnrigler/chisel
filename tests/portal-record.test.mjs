@@ -829,6 +829,8 @@ test("qualified Base58 and hex carry the same archive identity", () => {
   assert.equal(f.record.decodeBlock(f.record.encodeBlock(202173)),202173);
   assert.equal(f.record.decodeBlock("11"),null);
   assert.deepEqual(Array.from(f.record.archiveYears({mvc:[[2025,1,100],[2026,100,null]]},"mvc",100)),[2025,2026]);
-  assert.match(f.record.archivePageUrl(row,source),/chisel_2026\/index\.html\?/);
+  const archive = new URL(f.record.archivePageUrl(row,source));
+  assert.equal(archive.pathname,"/chisel_2026/json.html");
+  assert.equal(archive.searchParams.get("path"),"data/transactions/mvc/2026-W50/202173/"+id+".json");
   assert.match(f.record.archiveDirectoryUrl(row,source),/2026-W50\/202173\/index\.html$/);
 });

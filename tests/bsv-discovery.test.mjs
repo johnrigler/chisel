@@ -95,7 +95,9 @@ test("BSV records have navigable URLs, note paths and activity identities", () =
   const route = c.CHISEL_PORTAL_RECORD.parseRoute(url);
   assert.equal(route.coin, "bsv");
   assert.equal(route.txid, row.txid);
-  assert.equal(c.CHISEL_INTERACTIONS.subjectKey(route), "bsv:" + row.txid);
+  // Routing metadata is not part of the signed interaction-v1 identity.
+  const {coin, txid, sourceId, chainId, dataUrl} = route;
+  assert.equal(c.CHISEL_INTERACTIONS.subjectKey({coin,txid,sourceId,chainId,dataUrl}), "bsv:" + row.txid);
   assert.equal(c.CHISEL_PORTAL_NOTES.path(row), "annotations/bsv/" + row.txid + ".json");
 });
 
