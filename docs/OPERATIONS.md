@@ -181,3 +181,7 @@ Before a new investigation:
 Documentation-only updates do not alter the browser runtime or require
 a daemon restart. The record of architecture must outlive individual
 chat sessions.
+
+## 2026 physical archive normalization (December 15, 2026)
+
+Read the [single authoritative archive path note](https://github.com/johnrigler/chisel_2026/blob/main/AGENTS.md) before changing any archive writer, reader, scanner or Action. The active physical path is partition/block/transaction; one partition covers 1,000 heights. Old links may break. Do not infer a layout from backup copies. The annual `Refresh annual archive indexes` workflow serializes relocation and rebuild with ingestion. After its relocation commit is present, fast-forward local clean archive checkouts and rebuild their FileProxy SQLite catalog before using them. Do not run the older block-prefix migration against 2026.

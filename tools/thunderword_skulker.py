@@ -12,6 +12,7 @@ import tempfile
 import time
 from urllib.request import Request, urlopen
 from mvc_skulker import Reader, dsha, pushes, hashid
+from archive_paths import transaction_path
 
 ADDRESS = "1111111111111111111114oLvT2"
 MARKER = bytes.fromhex("76a914" + "00"*20 + "88ac")
@@ -82,9 +83,7 @@ def stamp_info(row):
     return txid,stamp,height,hashid(status.get("block_hash"))
 
 def relative(tx):
-    day=dt.datetime.fromtimestamp(tx["blockTime"],UTC)
-    iso=day.isocalendar()
-    return Path("data/transactions/bitcoin")/f"{iso.year:04d}-W{iso.week:02d}"/str(tx["blockHeight"])/tx["txid"][:2]/(tx["txid"]+".json")
+    return transaction_path("bitcoin",tx["blockHeight"],tx["txid"])
 
 def atomic(path,doc):
     path.parent.mkdir(parents=True,exist_ok=True)

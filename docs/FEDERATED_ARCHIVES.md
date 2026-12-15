@@ -236,5 +236,10 @@ for new custody. EVM includes chain ID after evm. ISO weeks may still
 index catalogs but are not new transaction custody directories. Readers
 prefer canonical candidates and honor exact historical catalog paths.
 The browser uses `archiveCandidates` in `js/chisel.portal.record.js`;
-the annual Python resolver is `archive_layout.py`. No historical moves
-or deletion are implied.
+the annual Python resolver is `archive_layout.py`; standalone Chisel
+scanners use `tools/archive_paths.py`. The operator now explicitly wants
+the 2026 physical tree normalized, not legacy-path preservation. Old
+public links may break. Do not treat backup copies or historical Git
+trees as active custody. Preserve conflicting source bytes in history
+or an explicitly isolated review area outside normal discovery. The
+annual AGENTS.md is the authority, not this dated summary.

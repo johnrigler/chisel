@@ -14,6 +14,7 @@ from urllib.request import Request, urlopen
 BASE = "https://api.microvisionchain.com/open-api-mvc"
 
 from utxo_scan import Reader, hashid, sha, dsha, pushes, decode as decode_wire, reasons, merkle
+from archive_paths import transaction_path
 
 def decode(raw, coin="mvc"):
     return decode_wire(raw, coin)
@@ -92,13 +93,8 @@ def block_ids(api,height):
 def save(root,tx):
     year=dt.datetime.fromtimestamp(tx["blockTime"],dt.timezone.utc).year
     if root.name!="chisel_"+str(year): raise ValueError("Archive year mismatch")
-    base=root/"data"/"transactions"/"mvc"
-    height=str(tx["blockHeight"])
-    name=tx["txid"]+".json"
-    iso=dt.datetime.fromtimestamp(tx["blockTime"],dt.timezone.utc).isocalendar()
-    weekly=base/f"{iso.year:04d}-W{iso.week:02d}"/height
-    path=base/str(tx["blockHeight"]//1000)/height/name
-    for existing in (path, base/height/name, weekly/name, weekly/tx["txid"][:2]/name, base/height/tx["txid"][:2]/name):
+    path=root/transaction_path("mvc",tx["blockHeight"],tx["txid"])
+    for existing in (path,):
         if existing.exists():
             old=json.loads(existing.read_text())
             if old.get("hex")!=tx["hex"] or old.get("blockHash")!=tx["blockHash"]: raise ValueError("Archive conflict")

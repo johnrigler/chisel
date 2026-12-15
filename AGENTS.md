@@ -29,7 +29,7 @@ change. A dated observation is not proof of current health.
   branches. Apply this same policy to related repositories, including
   the annual Chisel archives.
 
-Current archive work: read `docs/FEDERATED_ARCHIVES.md` and the canonical [2026 archive path contract](https://github.com/johnrigler/chisel_2026/blob/main/AGENTS.md). All new 2026 UTXO custody and browser path recovery use the thousand-block partition; do not invent competing path layouts. Reuse `archiveCandidates` in `js/chisel.portal.record.js` for browser recovery. The binary
+Current archive work: read `docs/FEDERATED_ARCHIVES.md` and the canonical [2026 archive path contract](https://github.com/johnrigler/chisel_2026/blob/main/AGENTS.md). All new 2026 UTXO custody and browser path recovery use the thousand-block partition; do not invent competing path layouts. Read the annual AGENTS.md before inferring a path from a file listing. Old files, backups, and prior commits are not a layout specification. Reuse `archiveCandidates` in `js/chisel.portal.record.js` for browser recovery and `tools/archive_paths.py` in standalone Python scanners. Do not keep legacy-path backup copies in the active transaction tree. Rebuild derived catalogs after physical relocation. The binary
 `docs/BLOCK_SELECTION.md` is a design draft, not an instruction to
 implement or publish it. The explicit TODO in `docs/NEXT_DEVELOPMENT.md`
 is titled "Binary block selection index (BSI / hex block record)".
