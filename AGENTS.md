@@ -1,5 +1,15 @@
 # Chisel engineering instructions for contributors and AI maintainers
 
+## Operational continuity: read first
+
+Before investigating server processes, archive scanners, FileProxy,
+cron, deployment or diagnostics, read [docs/OPERATIONS.md](docs/OPERATIONS.md).
+It records the established deployment topology, operator commands, known
+regressions, monitoring responsibilities and unresolved checks. Do not
+ask the operator to reconstruct prior decisions or reimplement existing
+infrastructure. Verify current state and update that handoff when facts
+change. A dated observation is not proof of current health.
+
 ## Main-only development
 
 - Use `main` as the single ongoing development and integration branch.
