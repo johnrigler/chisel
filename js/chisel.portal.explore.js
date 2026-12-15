@@ -284,17 +284,18 @@
     const query = get("portalRecordSearch"), type = get("portalRecordFileType"), block = get("portalRecordBlockFilter");
     const results = get("portalRecordResults"), count = get("portalRecordResultCount"), inventory = get("portalRecordFiles");
     const resultNodes = new Map(), fileNodes = new Map();
-    const postHero=doc.createElement("section");postHero.className="portalTwetchHero";postHero.hidden=true;panel.insertBefore(postHero,inventory);
+    const media=get("portalRecordMedia") || panel;
+    const postHero=doc.createElement("section");postHero.className="portalTwetchHero";postHero.hidden=true;media.insertBefore(postHero,inventory);
     let heroStamp="";
     let current = null, generation = 0, checkedServices = false, facet=null;
-    const facetPanel=doc.createElement("div"); facetPanel.className="actions"; panel.insertBefore(facetPanel,get("portalRecordScope"));
+    const facetPanel=doc.createElement("div"); facetPanel.className="actions"; panel.insertBefore(facetPanel,get("portalRecordScope").nextSibling);
     function clearFiles() {
       generation += 1;
       fileNodes.forEach(function (view) { if (view.abort) view.abort.abort(); if (view.url) URL.revokeObjectURL(view.url); view.node.remove(); });
       fileNodes.clear();
     }
     function renderResults() {
-      if (!current) return;
+      if (!current || !panel.open) return;
       const rows = search(deps.rows(), current, {query: query.value, type: type.value, block: block.value === "current",facet:facet});
       const chain = store().tickerForCoin(store().canonicalCoinForRow(current));
       count.textContent = rows.length + " matching " + chain + " transaction" + (rows.length === 1 ? "" : "s") + " in the loaded catalog" + (rows.length > 40 ? " · first 40 shown" : "");
@@ -534,7 +535,17 @@
       const describe = function (result, label) { return result.status === "fulfilled" ? label + ": " + result.value : label + ": " + (result.reason.message || String(result.reason)); };
       status.textContent = describe(settled[0], "FileProxy") + " · " + describe(settled[1], "BSV scanner feed");
     }
-    query.addEventListener("input", renderResults); type.addEventListener("change", renderResults); block.addEventListener("change", renderResults);
+    let searchTimer = null;
+    query.addEventListener("input", function () {
+      root.clearTimeout(searchTimer); searchTimer = root.setTimeout(renderResults, 180);
+    });
+    type.addEventListener("change", renderResults); block.addEventListener("change", renderResults);
+    function renderExplore() {
+      if (!current || !panel.open) return;
+      renderFacets(); renderResults();
+      if (!checkedServices) { checkedServices = true; services().catch(()=>{}); }
+    }
+    panel.addEventListener("toggle", renderExplore);
     get("portalRecordRefreshCatalog").onclick = async function () {
       const button = get("portalRecordRefreshCatalog"); if (button.disabled) return; button.disabled = true;
       try {
@@ -544,14 +555,26 @@
       } finally { button.disabled = false; }
     };
     return {setRow: function (row) {
-      if (!current || scope(current) !== scope(row)) { query.value = ""; type.value = "all"; block.value = "all"; facet=null; }
-      if (!current || scope(current) !== scope(row) || current.txid !== row.txid) clearFiles();
+      const changed = !current || scope(current) !== scope(row) || current.txid !== row.txid;
+      if (changed) {
+        panel.open = false; query.value = ""; type.value = "all"; block.value = "all"; facet=null;
+        root.clearTimeout(searchTimer);
+        clearFiles();
+        resultNodes.forEach(view=>view.node.remove()); resultNodes.clear();
+        facetPanel.replaceChildren();
+      }
       current = row;
       get("portalRecordScope").textContent = "Explore " + store().tickerForCoin(store().canonicalCoinForRow(row));
       const option = get("portalRecordCurrentBlock"); option.textContent = "This block (" + ((row.summary || {}).blockHeight || "unknown") + ")"; option.disabled = !(row.summary || {}).blockHeight;
-      renderPostHero(); renderFacets(); renderResults(); renderFiles();
-      if (!checkedServices) { checkedServices = true; services(); }
-    }, clear: function () { clearFiles(); current = null; facet=null; facetPanel.replaceChildren(); postHero.replaceChildren();postHero.hidden=true;heroStamp=""; }};
+      if (media !== panel) media.hidden = !/^(?:bsv|bsvTestnet)$/.test(store().canonicalCoinForRow(row));
+      renderPostHero(); renderFiles();
+      renderExplore();
+    }, clear: function () {
+      root.clearTimeout(searchTimer); panel.open=false; clearFiles(); current = null; facet=null;
+      facetPanel.replaceChildren(); postHero.replaceChildren();postHero.hidden=true;heroStamp="";
+      resultNodes.forEach(view=>view.node.remove());resultNodes.clear();
+      if(media!==panel)media.hidden=true;
+    }};
   }
   root.CHISEL_PORTAL_EXPLORE = {scope: scope, fileList: fileList, imageRow: imageRow, facts: facts, twetchForRow:twetchForRow, twetchTitle:twetchTitle, appendTwetchMenu:appendTwetchMenu, addressTrails: addressTrails, zeroMarkerEvidence:zeroMarkerEvidence, addressExplorerLinks: addressExplorerLinks, ordinalTitle: ordinalTitle, appendInlineBsvMedia: appendInlineBsvMedia, interpretationLines: interpretationLines, matchesFacet: matchesFacet, search: search, createController: createController};
 })(window);
