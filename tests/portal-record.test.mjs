@@ -865,3 +865,11 @@ test("archive link is gated by deployed viewer revision and reachable native fil
   row.archiveVerifiedUrl=await f.record.verifyArchivePage(row,"",async(url)=>({ok:true,text:async()=>'<script>const RAW_BASE = "https://raw.githubusercontent.com/johnrigler/chisel_2026/'+revision+'/";</script>'}));
   assert.equal(f.record.verifiedArchivePageUrl(row,""),candidate);
 });
+
+test("MVC capture sends identity and height without requiring browser block time",async()=>{
+  const source=await readFile(new URL("../js/chisel.portal.js",import.meta.url),"utf8");
+  const capture=source.slice(source.indexOf("  function contributeMvcCapture("),source.indexOf("  function portalRecordUrl("));
+  assert.match(capture,/body:JSON\.stringify\(\{txid,block:height\}\)/);
+  assert.doesNotMatch(capture,/liveBlockInventory\(/);
+  assert.match(capture,/recordPortalError\("fileproxy\.mvcCapture"/);
+});

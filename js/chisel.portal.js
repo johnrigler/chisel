@@ -8556,25 +8556,27 @@
       if (recordView?.currentRow() === row) recordView.refresh(false);
     };
     (async function () {
-      let year = api.archiveInfo(row,recordDataUrl(row)).year;
-      if (!year) {
-        const block = await liveBlockInventory("mvc",liveBlockReaders.mvc,height);
-        year = new Date(block.stamp*1000).getUTCFullYear();
-      }
-      if (!/^20\d{2}$/.test(String(year))) throw Error("Archive year unavailable");
-      row.archiveYear = year;
       update("Archive capture requested");
+      const endpoint = base+"/v1/mvc-capture-candidate";
       const request = async () => {
         const controller = new AbortController(), timer = window.setTimeout(()=>controller.abort(),8000);
+        const started = Date.now();
+        let response;
         try {
-          const response = await fetch(base+"/v1/mvc-capture-candidate",{
+          response = await fetch(endpoint,{
             method:"POST",headers:{"Content-Type":"application/json"},credentials:"omit",
             referrerPolicy:"no-referrer",cache:"no-store",signal:controller.signal,
-            body:JSON.stringify({txid,block:height,year:Number(year)})
+            body:JSON.stringify({txid,block:height})
           });
-          const result = await response.json();
-          if (!response.ok || !result.ok) throw Error("Archive queue unavailable");
+          const result = await response.json().catch(()=>null);
+          if (!response.ok || !result?.ok) throw Error("MVC capture HTTP "+response.status);
+          window.CHISEL_DIAGNOSTICS?.record("fileproxy.mvcCapture","Capture "+String(result.status||"accepted"),{endpoint,method:"POST",httpStatus:response.status,durationMs:Date.now()-started});
           return result;
+        } catch(error) {
+          const detail = response ? "MVC capture HTTP "+response.status :
+            error?.name==="AbortError" ? "MVC capture request timed out" : "MVC capture network or CORS failure";
+          recordPortalError("fileproxy.mvcCapture",new Error(detail),{endpoint,method:"POST",httpStatus:response?.status,durationMs:Date.now()-started});
+          throw Error(detail);
         } finally { window.clearTimeout(timer); }
       };
       for (let attempt=0;attempt<12;attempt++) {
@@ -8582,20 +8584,22 @@
         if (result.status === "published") {
           const path = String(result.archivePath || "").replace(/^data\//,"");
           const source = api.archiveDataUrl(result.archiveYear,path,txid,"mvc");
-          if (!source || Number(result.archiveYear)!==Number(year)) throw Error("Invalid archive location");
+          if (!source || !/^20\d{2}$/.test(String(result.archiveYear))) throw Error("Invalid archive location");
+          row.archiveYear = Number(result.archiveYear);
           row.staticRawUrl = source;
-          row.archiveRoot = "chisel_"+year;
+          row.archiveRoot = "chisel_"+result.archiveYear;
           update("Archived in GitHub · awaiting public archive verification");
           return;
         }
-        if (result.status === "failed") { update("Archive capture needs operator review"); return; }
-        update("Archive capture "+result.status);
+        const reason = /^[a-z-]{1,60}$/.test(result.reason || "") ? " · "+result.reason : "";
+        if (result.status === "failed") { update("Archive capture needs operator review"+reason); return; }
+        update("Archive capture "+result.status+reason);
         await new Promise(resolve=>window.setTimeout(resolve,15000));
         if (recordView?.currentRow() !== row) { mvcCaptureRequests.delete(row); return; }
       }
       update("Archive capture queued · refresh to check");
       mvcCaptureRequests.delete(row);
-    })().catch(()=>{ mvcCaptureRequests.delete(row); update("Archive capture unavailable · record remains readable"); });
+    })().catch(error=>{ mvcCaptureRequests.delete(row); update("Archive capture unavailable · "+(error.message||"request failed")+" · record remains readable"); });
   }
 
   function portalRecordUrl(row) {
