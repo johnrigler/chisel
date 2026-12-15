@@ -71,11 +71,36 @@ c.health() {
     c.debug health-check "$@"
 }
 
+c.health.stat() {
+    c.health status
+}
+
+c.health.tail() {
+    c.health tail
+}
+
+c.health.log() {
+    c.health log
+}
+
 c.backfill() {
     c.debug health-backfill "$@"
 }
 
+c.backfill.stat() {
+    c.backfill status
+}
+
+c.backfill.tail() {
+    c.backfill tail
+}
+
+c.backfill.log() {
+    c.backfill log
+}
+
 # Ledger workers
+# Expose supported worker controls as dotted functions for Bash tab completion.
 
 c.l() {
     local ledger=$1
@@ -87,16 +112,72 @@ c.l.mvc() {
     c.l mvc "$@"
 }
 
+c.l.mvc.stat() {
+    c.l.mvc status
+}
+
+c.l.mvc.tail() {
+    c.l.mvc tail
+}
+
+c.l.mvc.log() {
+    c.l.mvc log
+}
+
+c.l.mvc.stop() {
+    c.l.mvc stop
+}
+
 c.l.bsv() {
     c.l bsv "$@"
+}
+
+c.l.bsv.stat() {
+    c.l.bsv status
+}
+
+c.l.bsv.tail() {
+    c.l.bsv tail
+}
+
+c.l.bsv.log() {
+    c.l.bsv log
+}
+
+c.l.bsv.stop() {
+    c.l.bsv stop
 }
 
 c.l.btc() {
     c.l thunderword "$@"
 }
 
+c.l.btc.stat() {
+    c.l.btc status
+}
+
+c.l.btc.tail() {
+    c.l.btc tail
+}
+
+c.l.btc.log() {
+    c.l.btc log
+}
+
 c.l.pol() {
     c.address --target polygon-main-thunderword "$@"
+}
+
+c.l.pol.stat() {
+    c.address status
+}
+
+c.l.pol.tail() {
+    c.address tail
+}
+
+c.l.pol.log() {
+    c.address log
 }
 
 c.l.index() {
@@ -151,12 +232,48 @@ c.address() {
     c.debug address-scan "$@"
 }
 
+c.address.stat() {
+    c.address status
+}
+
+c.address.tail() {
+    c.address tail
+}
+
+c.address.log() {
+    c.address log
+}
+
 c.reconcile() {
     c.debug archive-reconcile "$@"
 }
 
+c.reconcile.stat() {
+    c.reconcile status
+}
+
+c.reconcile.tail() {
+    c.reconcile tail
+}
+
+c.reconcile.log() {
+    c.reconcile log
+}
+
 c.fileproxy() {
     c.debug fileproxy-start "$@"
+}
+
+c.fileproxy.stat() {
+    c.fileproxy status
+}
+
+c.fileproxy.tail() {
+    c.fileproxy tail
+}
+
+c.fileproxy.log() {
+    c.fileproxy log
 }
 
 # Annual archives
