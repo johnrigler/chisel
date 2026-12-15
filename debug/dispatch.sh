@@ -83,3 +83,11 @@ trap 'rm -f -- "$tmp"' EXIT
 printf '{"schema":"chisel-dispatch-heartbeat-v1","observedAt":"%s","status":"%s","localRevision":"%s","remoteRevision":"%s","syncEnabled":%s,"syncStatus":"%s"}\n' \
     "$(date -u +%Y-%m-%dT%H:%M:%SZ)" "$status" "$local_rev" "$remote_rev" "$sync_enabled" "$sync_status" > "$tmp"
 mv -f -- "$tmp" "$state/heartbeat.json"
+
+# A locally enabled, synchronized tick may run the one approved smoke test.
+# Never run newly downloaded code until the next invocation.
+if [[ "$status" == current && "$sync_enabled" == true && "$sync_status" == not-needed ]]; then
+    if ! bash "$core/debug/dispatch-smoke.sh" "$core" "$state" "$local_rev"; then
+        printf 'Dispatcher smoke test or publication failed; local transcript retained.\n' >&2
+    fi
+fi
