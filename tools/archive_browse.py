@@ -162,7 +162,7 @@ load();
 
 MVC_VIEWER = """<h1>Native UTXO transaction</h1><nav><a href="index.html">Archive home</a>
 <a id="raw" hidden>Raw binary</a><a id="parent" hidden>Parent directory</a><a id="chisel" hidden target="_blank" rel="noopener noreferrer">Open in Chisel</a></nav>
-<p id="status" role="status">Loading…</p><pre id="content"></pre>
+<p id="status" role="status">Loading…</p><section id="record-preview"></section><details><summary>Decoded transaction</summary><pre id="content"></pre></details>
 <noscript>Enable JavaScript to decode the native transaction.</noscript>"""
 WIRE_JS = (Path(__file__).resolve().parents[1] / "js" / "chisel.utxo.wire.js").read_text(encoding="utf-8")
 WIRE_VIEWER_JS = r"""if(typeof document!=='undefined') (async()=>{
@@ -191,6 +191,15 @@ WIRE_VIEWER_JS = r"""if(typeof document!=='undefined') (async()=>{
     const decoded=await globalThis.CHISEL_UTXO_WIRE.decodeTransaction(raw,parts[2]);
     if(decoded.txid!==parts.at(-1).slice(0,-3))throw Error('Transaction ID does not match filename');
     output.textContent=JSON.stringify(decoded,null,2);
+    const preview=document.getElementById('record-preview');
+    try {
+      const transform=globalThis.CHISEL_TRANSFORM;
+      const summary=transform.classifyRecord(decoded,parts[2]);
+      if(summary.title){const h=document.createElement('h2');h.textContent=summary.title;preview.append(h);}
+      for(const message of summary.messages||[]){const p=document.createElement('pre');p.textContent=message.text;preview.append(p);}
+      const file=transform.thumbnailFile(decoded,parts[2]);
+      if(file&&file.complete){const image=document.createElement('img');const src=URL.createObjectURL(new Blob([file.data],{type:file.mime}));image.alt=file.name||'Embedded image';image.style.maxWidth='100%';image.src=src;preview.append(image);window.addEventListener('pagehide',()=>URL.revokeObjectURL(src),{once:true});}
+    }catch(error){const p=document.createElement('p');p.textContent='Preview unavailable: '+error.message;preview.append(p);}
     status.textContent='Transaction ID verified. Block inclusion is not verified by this viewer.';
     document.title=decoded.txid;
     const chisel=document.getElementById('chisel');
@@ -477,8 +486,10 @@ def build(paths, output, repo, revision, sizes=None, portable=False):
     write(output / "directory.js", DIRECTORY_JS)
     for name in ("wire.html", "mvc.html"):
         write(output / name, render("Native UTXO transaction", MVC_VIEWER,
-              '<script>const RAW_BASE = ' + json.dumps("./" if portable else raw) + ';</script><script src="utxo-wire.js"></script><script src="wire-viewer.js"></script>'))
+              '<script>const RAW_BASE = ' + json.dumps("./" if portable else raw) + ';</script><script src="utxo-wire.js"></script><script src="chisel.bsv.media.js"></script><script src="chisel.portal.payload.js"></script><script src="chisel.transform.js"></script><script src="wire-viewer.js"></script>'))
     write(output / "utxo-wire.js", WIRE_JS)
+    for name in ("chisel.bsv.media.js", "chisel.portal.payload.js", "chisel.transform.js"):
+        write(output / name, (Path(__file__).resolve().parents[1] / "js" / name).read_text(encoding="utf-8"))
     write(output / "wire-viewer.js", WIRE_VIEWER_JS)
     # Preserve existing entry points without shipping another Chisel copy.
     write(output / "portal.html", render("Chisel", "<h1>Chisel</h1><p>" + anchor(CORE, "Open current Chisel") +

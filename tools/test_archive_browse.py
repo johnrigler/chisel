@@ -35,6 +35,10 @@ class ArchiveBrowseTests(unittest.TestCase):
             self.assertFalse((out / "data/index.html").read_text().find(">index.html</a>") >= 0)
             self.assertEqual(directory_payload(out / "data/assets/mvc/index.html")["files"][0][0], "<picture>.png")
             self.assertFalse((out / "js").exists())
+            for name in ("chisel.bsv.media.js", "chisel.portal.payload.js", "chisel.transform.js"):
+                self.assertEqual((out / name).read_bytes(), (Path(__file__).resolve().parents[1] / "js" / name).read_bytes())
+                self.assertIn(name, (out / "wire.html").read_text())
+            self.assertIn("transform.classifyRecord", (out / "wire-viewer.js").read_text())
             self.assertFalse((out / "data/transactions/mvc/2026-W50/123" / (txid + ".json")).exists())
 
     def test_mvc_legacy_prefix_flattens_without_changing_raw_url(self):
