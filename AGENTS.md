@@ -222,3 +222,7 @@ each task. Use noninteractive Git and explicit arguments for authorized
 changes, not prompts inside detached jobs. Commands that genuinely require
 interaction (e.g. editing credentials) remain interactive. Do not start
 unrequested persistent workers or automatically publish secret-bearing logs.
+
+## Approved archive layout v2 (cutover pending)
+
+Read the [root-custody and positional-route migration contract](https://github.com/johnrigler/chisel/blob/main/docs/ARCHIVE_LAYOUT_V2.md) before changing archive paths. The approved next layout removes `data/transactions/` from physical custody and exposes `chisel_YYYY/#coin/height/txid` through the root index. This is not yet the deployed layout. Do not switch individual writers or readers independently, infer the new layout from duplicate root files, or claim migration is complete until the shared renderer, all callers, Actions, local indexes and deployments are verified. Existing external record links may break at cutover; no legacy active copies or redirects are required.
