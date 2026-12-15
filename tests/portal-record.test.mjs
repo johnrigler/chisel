@@ -834,3 +834,18 @@ test("qualified Base58 and hex carry the same archive identity", () => {
   assert.equal(archive.searchParams.get("path"),"data/transactions/mvc/2026-W50/202173/"+id+".json");
   assert.match(f.record.archiveDirectoryUrl(row,source),/2026-W50\/202173\/index\.html$/);
 });
+
+test("MVC live records route to the expected native annual archive before capture", () => {
+  const f = fixture(), id = "d5441f89e3dda5bb1b3518b0af01f578ad490a9b892d169d7c560b707a9a39a7";
+  const row = {coin:"mvc",txid:id,blockHeight:203248,archiveYear:2026};
+  const path = "transactions/mvc/203/203248/"+id+".tx";
+  const planned = new URL(f.record.archivePageUrl(row,"https://api.microvisionchain.com/open-api-mvc/tx/"+id+"/raw"));
+  assert.equal(planned.pathname,"/chisel_2026/wire.html");
+  assert.equal(planned.searchParams.get("path"),"data/"+path);
+  assert.equal(f.record.archiveInfo(row,"").pending,true);
+  const source = f.record.archiveDataUrl(2026,path,id,"mvc");
+  assert.equal(f.record.archiveInfo(row,source).pending,false);
+  assert.equal(f.record.archivePageUrl(row,source),planned.href);
+  assert.match(f.record.archiveDirectoryUrl(row,source),/203\/203248\/index\.html$/);
+  assert.equal(f.record.parseRoute(f.record.recordUrl(row,f.context.location.href,source)).dataUrl,source);
+});

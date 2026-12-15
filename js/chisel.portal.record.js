@@ -62,8 +62,8 @@
     try {
       const u = new URL(value);
       if (u.protocol !== "https:" || u.username || u.password || u.search || u.hash) return null;
-      const m = u.hostname === "raw.githubusercontent.com" ? u.pathname.match(/^\/johnrigler\/chisel_(20\d{2})\/main\/data\/(transactions\/[A-Za-z0-9_.\/-]+\.json)$/) :
-        u.hostname === "johnrigler.github.io" ? u.pathname.match(/^\/chisel_(20\d{2})\/data\/(transactions\/[A-Za-z0-9_.\/-]+\.json)$/) : null;
+      const m = u.hostname === "raw.githubusercontent.com" ? u.pathname.match(/^\/johnrigler\/chisel_(20\d{2})\/main\/data\/(transactions\/[A-Za-z0-9_.\/-]+\.(?:json|tx))$/) :
+        u.hostname === "johnrigler.github.io" ? u.pathname.match(/^\/chisel_(20\d{2})\/data\/(transactions\/[A-Za-z0-9_.\/-]+\.(?:json|tx))$/) : null;
       if (!m || m[2].split("/").some(p => !p || p === "." || p === "..")) return null;
       return {year:Number(m[1]), path:m[2]};
     } catch (_) { return null; }
@@ -78,20 +78,27 @@
     if (!/^20\d{2}$/.test(String(year)) || !/^[a-zA-Z0-9_.\/-]+$/.test(path || "") ||
         !String(path).startsWith("transactions/" + coin + "/") ||
         String(path).split("/").some(p=>!p || p==="." || p==="..") ||
-        !String(path).endsWith("/"+txid+".json")) return "";
+        ![".json",".tx"].some(suffix=>String(path).endsWith("/"+txid+suffix))) return "";
     return "https://raw.githubusercontent.com/johnrigler/chisel_"+year+"/main/data/"+path;
   }
   function archiveInfo(row, dataUrl) {
     const location = archiveLocation(dataUrl) || archiveLocation(row.staticRawUrl) || archiveLocation(row.rawSourceUrl);
     const match = String(row.archiveRoot || "").match(/^chisel_(20\d{2})$/);
-    return {blockHeight:blockHeight(row), year:location?.year || Number(match?.[1] || row.archiveYear) || null, path:location?.path || ""};
+    const height = blockHeight(row), coin = root.CHISEL_PORTAL_STORE.canonicalCoinForRow(row);
+    const stamp = Number(row.summary?.blockTime || row.blockTime || row.raw?.blockTime || 0);
+    const year = location?.year || Number(match?.[1] || row.archiveYear) ||
+      (stamp > 0 && Number.isFinite(stamp) ? new Date(stamp * 1000).getUTCFullYear() : null);
+    const txid = String(row.txid || "").toLowerCase();
+    const path = location?.path || (coin === "mvc" && /^20\d{2}$/.test(String(year)) &&
+      height !== null && TXID.test(txid) ? "transactions/mvc/"+Math.floor(height/1000)+"/"+height+"/"+txid+".tx" : "");
+    return {blockHeight:height, year, path, pending:!!path && !location};
   }
   function setArchiveParams(url, row, source, compact) {
     const info = archiveInfo(row, source);
     if (info.blockHeight !== null) url.searchParams.set(compact ? "b" : "block", compact ? encodeBlock(info.blockHeight) : String(info.blockHeight));
     if (info.year && /^20\d{2}$/.test(String(info.year))) url.searchParams.set(compact ? "y" : "year", compact ? encodeBlock(info.year) : String(info.year));
     const coin = root.CHISEL_PORTAL_STORE.canonicalCoinForRow(row), txid = String(row.txid || "").replace(/^0x/i,"").toLowerCase();
-    if (compact && archiveDataUrl(info.year,info.path,txid,coin))
+    if (compact && !info.pending && info.path.endsWith(".json") && archiveDataUrl(info.year,info.path,txid,coin))
       url.searchParams.set("p",info.path.slice(0,-(txid.length+6)));
   }
   function archivePageUrl(row, source) {
@@ -101,7 +108,7 @@
     const data = archiveDataUrl(info.year,info.path,txid,coin);
     if (!data) return "";
     // The annual Pages generator ships an independent exact-file viewer.
-    const url = new URL("https://johnrigler.github.io/chisel_"+info.year+"/json.html");
+    const url = new URL("https://johnrigler.github.io/chisel_"+info.year+(info.path.endsWith(".tx")?"/wire.html":"/json.html"));
     url.searchParams.set("path","data/"+info.path);
     return url.href;
   }
@@ -306,11 +313,19 @@
       const json = get("portalRecordSource");
       if (json) { json.hidden = !source; if (source) json.href = source; }
       const archive = get("portalRecordArchive");
-      if (archive) { const target = archivePageUrl(row,source); archive.hidden = !target; if (target) archive.href = target; }
+      if (archive) {
+        const target = archivePageUrl(row,source), info = archiveInfo(row,source);
+        archive.hidden = !target;
+        if (target) {
+          archive.href = target;
+          archive.textContent = "CHISEL " + info.year + " RECORD" + (info.pending ? " (PENDING)" : "");
+          archive.title = info.pending ? "Expected archive location; publication not yet confirmed" : "Open the archived transaction in a new tab";
+        }
+      }
       const download = get("portalRecordDownload");
       if (download) download.disabled = !row.raw;
       const status = get("portalRecordStatus");
-      if (status) status.textContent = row.loadError || (!row.raw ? "Reading transaction…" : "");
+      if (status) status.textContent = row.loadError || (!row.raw ? "Reading transaction…" : (row.archiveCaptureStatus || ""));
       if (deps.onRefresh) deps.onRefresh(row);
     }
 

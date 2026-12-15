@@ -7116,7 +7116,8 @@
     const recordApi = window.CHISEL_PORTAL_RECORD;
     const archiveTarget = !row.draftRecord && recordApi && recordApi.archivePageUrl(row,recordDataUrl(row));
     if (archiveTarget) {
-      for (const [label,target] of [["OPEN ARCHIVE RECORD",archiveTarget],["ARCHIVE DIRECTORY",recordApi.archiveDirectoryUrl(row,recordDataUrl(row))]]) {
+      const info = recordApi.archiveInfo(row,recordDataUrl(row));
+      for (const [label,target] of [["CHISEL "+info.year+" RECORD"+(info.pending?" (PENDING)":""),archiveTarget],["ARCHIVE DIRECTORY",recordApi.archiveDirectoryUrl(row,recordDataUrl(row))]]) {
         if (!target) continue;
         const a = document.createElement("a");
         a.className = "secondaryButton";
@@ -8538,6 +8539,65 @@
     return candidates.map(function (url) { return api.publicDataUrl(url, window.location.href); }).find(Boolean) || "";
   }
 
+  // Explicit record opens contribute only a public identity and block hint.
+  // FileProxy verifies native bytes and Merkle membership before any Git write.
+  const mvcCaptureRequests = new WeakSet();
+  function contributeMvcCapture(row) {
+    const api = window.CHISEL_PORTAL_RECORD;
+    if (!row?.raw || canonicalCoinForRow(row) !== "mvc" || mvcCaptureRequests.has(row)) return;
+    const txid = String(row.txid || "").toLowerCase(), height = api.blockHeight(row);
+    if (!TXID_RE.test(txid) || height === null || height < 1 ||
+        api.archiveLocation(recordDataUrl(row)) || extractTxid(row.raw).toLowerCase() !== txid) return;
+    const base = getFileProxyUrl();
+    if (!base) return;
+    mvcCaptureRequests.add(row);
+    const update = message => {
+      row.archiveCaptureStatus = message;
+      if (recordView?.currentRow() === row) recordView.refresh(true);
+    };
+    (async function () {
+      let year = api.archiveInfo(row,recordDataUrl(row)).year;
+      if (!year) {
+        const block = await liveBlockInventory("mvc",liveBlockReaders.mvc,height);
+        year = new Date(block.stamp*1000).getUTCFullYear();
+      }
+      if (!/^20\d{2}$/.test(String(year))) throw Error("Archive year unavailable");
+      row.archiveYear = year;
+      update("Archive capture requested");
+      const request = async () => {
+        const controller = new AbortController(), timer = window.setTimeout(()=>controller.abort(),8000);
+        try {
+          const response = await fetch(base+"/v1/mvc-capture-candidate",{
+            method:"POST",headers:{"Content-Type":"application/json"},credentials:"omit",
+            referrerPolicy:"no-referrer",cache:"no-store",signal:controller.signal,
+            body:JSON.stringify({txid,block:height,year:Number(year)})
+          });
+          const result = await response.json();
+          if (!response.ok || !result.ok) throw Error("Archive queue unavailable");
+          return result;
+        } finally { window.clearTimeout(timer); }
+      };
+      for (let attempt=0;attempt<12;attempt++) {
+        const result = await request();
+        if (result.status === "published") {
+          const path = String(result.archivePath || "").replace(/^data\//,"");
+          const source = api.archiveDataUrl(result.archiveYear,path,txid,"mvc");
+          if (!source || Number(result.archiveYear)!==Number(year)) throw Error("Invalid archive location");
+          row.staticRawUrl = source;
+          row.archiveRoot = "chisel_"+year;
+          update("Archived in GitHub · Pages publication may follow");
+          return;
+        }
+        if (result.status === "failed") { update("Archive capture needs operator review"); return; }
+        update("Archive capture "+result.status);
+        await new Promise(resolve=>window.setTimeout(resolve,15000));
+        if (recordView?.currentRow() !== row) { mvcCaptureRequests.delete(row); return; }
+      }
+      update("Archive capture queued · refresh to check");
+      mvcCaptureRequests.delete(row);
+    })().catch(()=>{ mvcCaptureRequests.delete(row); update("Archive capture unavailable · record remains readable"); });
+  }
+
   function portalRecordUrl(row) {
     const api = window.CHISEL_PORTAL_RECORD;
     return api.recordUrl(row,window.location.href,recordDataUrl(row));
@@ -8557,6 +8617,7 @@
       const base = new URL("./",manifest).href;
       const paths = [];
       const prefix = "transactions/"+coin+"/", name = id+".json", byte = id.slice(0,2)+"/";
+      if (coin === "mvc" && height != null) paths.push(prefix+Math.floor(height/1000)+"/"+height+"/"+id+".tx");
       if (height !== null && height !== undefined) {
         paths.push(prefix+height+"/"+name,prefix+height+"/"+byte+name,
           prefix+Math.floor(height/1000)+"/"+height+"/"+name);
@@ -8884,7 +8945,7 @@
         if (route.blockHeight != null && window.CHISEL_PORTAL_RECORD.blockHeight(row) == null) row.blockHeight = route.blockHeight;
         if (route.archiveYear) row.archiveYear = route.archiveYear;
         if (route.dataUrl && !row.staticRawUrl) row.staticRawUrl = route.dataUrl;
-        if (row.raw) return row;
+        if (row.raw) { contributeMvcCapture(row); return row; }
         if (route.blockHeight != null || route.archiveYear) {
           // Boot binds the record reader before static config is assigned.
           // Yield once; then use the same configured registry as normal reads.
@@ -8899,6 +8960,7 @@
             (route.coin === "mvc" && !loaded.explicitMvcLookup)))
           loaded = await hydratePortalRow(row.key, settings);
         if (!loaded || !loaded.raw) throw new Error(loaded && loaded.loadError || "Transaction data is unavailable from the saved files and ledger services.");
+        contributeMvcCapture(loaded);
         return loaded;
       },
       onReturn: function () {
