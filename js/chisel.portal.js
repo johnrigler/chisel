@@ -11315,7 +11315,11 @@ function getPortalFirstCharacter() {
 
     if (!loadThunderword) return;
 
-    initializeRecordView().bind();
+    let qualifiedRecordBoot = false;
+    try { qualifiedRecordBoot = !!window.CHISEL_PORTAL_RECORD.parseRoute(window.location.href)?.coin; } catch (_) {}
+    let recordBootPending = qualifiedRecordBoot;
+    const initialRecordRead = initializeRecordView().bind();
+    if (qualifiedRecordBoot) Promise.resolve(initialRecordRead).finally(()=>{recordBootPending=false;}).catch(()=>{});
     renderDataCacheStatus();
     const coveragePanel = $("#portalBsvScanPanel"), coverageTarget = $("#portalBsvScanCoverage");
     if (coveragePanel && coverageTarget && window.CHISEL_BSV_COVERAGE) {
@@ -11411,7 +11415,7 @@ function getPortalFirstCharacter() {
       if(prepared&&document.body.dataset.mode==="send"&&document.body.dataset.sendNetwork!=="polygon"&&document.getElementById("currency")?.value===prepared.account.coin&&!window.CHISEL_ACTIVE_ACCOUNT?.address){
         window.openSendForPublicAccount?.(prepared.account.coin,prepared.account.address);
       }
-      if (prepared && !prepared.account.accountOnly && !state.urlMainThunderwordRequest) restorePersonalTxCache(prepared.account, prepared.entry);
+      if (!recordBootPending && prepared && !prepared.account.accountOnly && !state.urlMainThunderwordRequest) restorePersonalTxCache(prepared.account, prepared.entry);
     }
     window.addEventListener("chisel:identity-accounts", function (event) {
       receiveIdentityAccounts(event).catch(function (error) {
@@ -11420,7 +11424,7 @@ function getPortalFirstCharacter() {
     });
     if (document.body.dataset.mode === "portal") {
       if (!portalFiltersReady) applyPortalFilterConfig();
-      restoreRecentFeed();
+      if (!recordBootPending) restoreRecentFeed();
     }
     renderEmptyTransactionList(state.personalAccount ? "Restoring your account stream…" : "Loading bundled static dataset; live ledger searches can add newer records after first paint.");
     // Starter data is loaded when Portal or an explicit duplicate lookup needs it.
@@ -11693,11 +11697,12 @@ function getPortalFirstCharacter() {
       },0);
     });
     window.addEventListener("focus", function () {
+      if (recordBootPending) return;
       if (configBool("liveLedgerRefreshOnFocus", true)) refreshLiveLedger();
       if (recordCatalogConfig) recordCatalogConfig.then(function () { refreshDirectPolygon(); refreshOptionalFileProxy(); }).catch(function () {});
     });
     window.addEventListener("chisel:mode", function (event) {
-      if (event.detail && event.detail.mode === "portal") {
+      if (!recordBootPending && event.detail && event.detail.mode === "portal") {
         restoreRecentPolygon();
         revealRecentPolygon();
         refreshLiveLedger();
@@ -11705,7 +11710,7 @@ function getPortalFirstCharacter() {
       }
     });
     document.addEventListener("visibilitychange", function () {
-      if (!document.hidden && configBool("liveLedgerRefreshOnFocus", true)) { refreshLiveLedger(); refreshDirectPolygon(); }
+      if (!recordBootPending && !document.hidden && configBool("liveLedgerRefreshOnFocus", true)) { refreshLiveLedger(); refreshDirectPolygon(); }
     });
 
     recordCatalogConfig = loadPortalConfig().then(function (config) {
@@ -11714,7 +11719,7 @@ function getPortalFirstCharacter() {
     });
     let portalBackgroundStarted = false;
     function startPortalBackground() {
-      if (portalBackgroundStarted || document.body.dataset.mode !== "portal") return;
+      if (recordBootPending || portalBackgroundStarted || document.body.dataset.mode !== "portal") return;
       portalBackgroundStarted = true;
       applyPortalFilterConfig();
       restoreRecentFeed();
@@ -11785,10 +11790,14 @@ function getPortalFirstCharacter() {
     }
     window.addEventListener("chisel:mode", startPortalBackground);
     // Defer the initial Portal workload until after the shell can paint.
-    window.setTimeout(function () {
-      startPortalBackground();
-      if (document.body.dataset.mode === "portal") restoreRecentPolygon();
-    }, 0);
+    function resumePortalBackground() {
+      window.setTimeout(function () {
+        startPortalBackground();
+        if (document.body.dataset.mode === "portal") restoreRecentPolygon();
+      }, 0);
+    }
+    if (qualifiedRecordBoot) Promise.resolve(initialRecordRead).then(resumePortalBackground,resumePortalBackground);
+    else resumePortalBackground();
   }
 
   if (document.readyState === "loading") document.addEventListener("DOMContentLoaded", bind);
