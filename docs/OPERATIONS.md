@@ -143,6 +143,8 @@ cd ~/mnt/fileProxy
 python3 -m fileproxy.diagnostics
 python3 -m fileproxy.diagnostics --publish
 ```
+The FileProxy shell wrapper (`shell/fp.sh`, commit [044a076](https://github.com/johnrigler/fileProxy/commit/044a076c7d5d22e04ed073ca40798e6f1d43eee1)) exposes `fp.diagnostics` and its short alias `fp.diag`; use `fp.diag publish` for publication with the same lock as cron. After `fp.pull`, source `~/mnt/fileProxy/shell/fp.sh` to refresh functions in an already running shell. No daemon restart is required for shell-only changes.
+
 The publisher requires clean main and no unpushed local commits. It uses
 fast-forward-only updates and scoped Git publication. No automatic force
 push or reset. Confirm a successful cron/manual publication rather than
