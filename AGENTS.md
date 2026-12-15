@@ -1,5 +1,9 @@
 # Chisel engineering instructions for contributors and AI maintainers
 
+## Dispatch ownership boundary (2026-12-15)
+
+Chisel is the first solution profile for [Mogwai Dispatch](https://github.com/johnrigler/mogwai/blob/main/docs/DISPATCH.md). Mogwai owns the future reusable engine, job protocol, scheduling, synchronization, locks, configuration schema and result transport. Chisel owns ledger/archive-specific handlers and its multi-repository solution profile. Keep the existing working Chisel cron and dispatcher until a tested, explicitly approved cutover; do not migrate runtime or introduce competing schedulers now. Generalized design belongs in Mogwai. Existing c.dispatch.* entry points can remain as compatibility wrappers.
+
 ## Operator shell convention
 
 Expose recurring Chisel operator commands as dotted Bash functions in `shell/c.sh` (the Chisel function library sourced by the operator's `.bashrc`). Prefer `c.dispatch.status`, `c.pull`, etc. over long script paths or space-separated commands in operator instructions. Typing the short prefix, dot and Tab is an accessibility/workflow preference; preserve existing names and avoid redundant aliases. Update this library whenever adding a recurring debug command. After a fast-forward pull, a new Bash login sources the updated library; source `~/mnt/chisel/shell/c.sh` to refresh an existing shell. The heartbeat defaults to read-only; c.dispatch.sync.on explicitly opts into idle-only fast-forward main updates, and c.dispatch.sync.off disables them.

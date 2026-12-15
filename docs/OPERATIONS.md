@@ -1,5 +1,9 @@
 # Operational continuity / maintainer handoff
 
+## Dispatch ownership boundary (2026-12-15)
+
+Chisel is the first solution profile for [Mogwai Dispatch](https://github.com/johnrigler/mogwai/blob/main/docs/DISPATCH.md). Mogwai owns the future reusable engine, job protocol, scheduling, synchronization, locks, configuration schema and result transport. Chisel owns ledger/archive-specific handlers and its multi-repository solution profile. Keep the existing working Chisel cron and dispatcher until a tested, explicitly approved cutover; do not migrate runtime or introduce competing schedulers now. Generalized design belongs in Mogwai. Existing c.dispatch.* entry points can remain as compatibility wrappers.
+
 ## Operator shell shortcuts
 
 The rigler.org operator sources `~/mnt/chisel/shell/c.sh` from `.bashrc`. Use dotted function names for recurring operations, including `c.dispatch.status` for the local heartbeat and `c.dispatch` for a manual tick. Add new operator entry points to this library, rather than requiring long script paths. The operator uses dot and Tab for discovery. Pull via `c.pull`; the updated library is loaded at next login, or source it explicitly in an existing shell. The dispatcher defaults to read-only; idle fast-forward updates require local opt-in.
@@ -21,7 +25,7 @@ The operator authorized a fixed-output execution and transcript publication test
 
 ## Local archive v2 audit (2026-12-15)
 
-The dispatcher smoke transcript returned in commit 07b2a4c with exit 0. The next authorized fixed job is a read-only inventory of sibling annual checkouts 2019–2027 and their existing FileProxy transaction SQLite catalogs. It counts Git-index custody paths, exact catalog height recovery, bounded JSON fallback (1,000 reads per year), possible destination conflicts, and untracked/modified paths. It does not relocate, reconcile, rebuild, modify archives, call providers or publish transaction contents. Reports contain counts and revisions only. A complete transcript is published at debug/archive-v2-audit-v1.ts via the same isolated-index mechanism; this is the one-shot completion token. The exclusive dispatcher lock remains held, with a 900-second audit timeout. An absent result is not completion. A completed inventory may still contain blockers; no automatic apply stage is authorized by this result. Live audit execution and automatic retrieval of this revision remain unverified.
+The dispatcher smoke transcript returned in commit 07b2a4c with exit 0. The next authorized fixed job is a read-only inventory of sibling annual checkouts 2019–2027 and their existing FileProxy transaction SQLite catalogs. It counts Git-index custody paths, exact catalog height recovery, bounded JSON fallback (1,000 reads per year), possible destination conflicts, and untracked/modified paths. It does not relocate, reconcile, rebuild, modify archives, call providers or publish transaction contents. Reports contain counts and revisions only. A complete transcript is published at debug/archive-v2-audit-v1.ts via the same isolated-index mechanism; this is the one-shot completion token. The exclusive dispatcher lock remains held, with a 900-second audit timeout. An absent result is not completion. A completed inventory may still contain blockers; no automatic apply stage is authorized by this result. Verified on 2026-12-15: cron automatically retrieved the audit revision, executed the Python audit from 21:26:02Z to 21:27:17Z (exit 0), and published debug/archive-v2-audit-v1.ts in commit 1c68903aa49d3b8b26bc52e20a520a243bb28735. No physical migration was performed.
 
 ## Mogwai cron bootstrap (2026-12-15)
 
