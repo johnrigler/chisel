@@ -1,5 +1,10 @@
 # Chisel engineering instructions for contributors and AI maintainers
 
+## Operator shell convention
+
+Expose recurring Chisel operator commands as dotted Bash functions in `shell/c.sh` (the Chisel function library sourced by the operator's `.bashrc`). Prefer `c.dispatch.status`, `c.pull`, etc. over long script paths or space-separated commands in operator instructions. Typing the short prefix, dot and Tab is an accessibility/workflow preference; preserve existing names and avoid redundant aliases. Update this library whenever adding a recurring debug command. After a fast-forward pull, a new Bash login sources the updated library; source `~/mnt/chisel/shell/c.sh` to refresh an existing shell. The heartbeat currently detects remote changes only; it does not install code automatically.
+
+
 ## Operational continuity: read first
 
 Before investigating server processes, archive scanners, FileProxy,
