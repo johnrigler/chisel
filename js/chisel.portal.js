@@ -7982,7 +7982,7 @@
     const treechat=treechatForRow(row);
     const genericTitle = /^(?:transaction(?:\s+[0-9a-f…]+)?|untitled transaction)$/i.test(titleText.trim());
     const compactGeneric = !yamlText && !primaryUrl && !opText && genericTitle && thumb.classList.contains("isEmpty");
-    if (compactGeneric) item.classList.add("isCompactGeneric");
+    if (compactGeneric && !selectionIdentity(row)) item.classList.add("isCompactGeneric");
     titleWrap.title = !expanded && embeddedImagePreview
       ? "Embedded image · expand for full record"
       : compactGeneric ? (recordLink ? "Open Chisel record page" : "Expand for transaction details") : expanded ? titleText : compactPortalHeading(titleText);
@@ -8076,7 +8076,7 @@
     const url = rowExplorerUrl(row);
     if (!expanded && canonicalCoinForRow(row) === "mvc") {
       const explorers = mvcExplorerControls(row);
-      if (explorers) controls.prepend(explorers);
+      if (explorers) controls.insertBefore(explorers,controls.firstChild);
     }
     if (controls.childNodes.length) {
       titleWrap.insertBefore(controls,titleWrap.firstChild);
