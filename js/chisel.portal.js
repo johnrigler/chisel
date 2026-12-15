@@ -6350,6 +6350,52 @@
     return block;
   }
 
+  // Preserve original encoded bytes. Only rendered Base57 canvases are exported as PNG.
+  function portalImageFilename(row, mime, index) {
+    const extensions = {"image/jpeg":"jpg","image/png":"png","image/gif":"gif","image/webp":"webp","image/avif":"avif","image/bmp":"bmp","image/x-icon":"ico"};
+    const extension = extensions[String(mime).toLowerCase()];
+    if (!extension) throw new Error("Unsupported image format.");
+    const coin = String(row && canonicalCoinForRow(row) || "image").replace(/[^a-zA-Z0-9_-]/g,"");
+    const txid = String(row && row.txid || "").replace(/^0x/i,"").toLowerCase();
+    return "chisel-" + (coin || "image") + (/^[a-f0-9]{64}$/.test(txid) ? "-" + txid : "") + (index === undefined ? "" : "-" + (index+1)) + "." + extension;
+  }
+
+  function portalImageBlob(src) {
+    const match = /^data:(image\/(?:jpeg|png|gif|webp|avif|bmp|x-icon));base64,([A-Za-z0-9+/=]+)$/i.exec(String(src));
+    if (!match) throw new Error("No supported embedded image bytes.");
+    const binary = atob(match[2]);
+    if (!binary.length) throw new Error("Image is empty.");
+    const bytes = Uint8Array.from(binary, c => c.charCodeAt(0));
+    return new Blob([bytes], {type:match[1].toLowerCase()});
+  }
+
+  function appendPortalImageDownload(container, row, getBlob, index) {
+    const button = document.createElement("button");
+    button.type = "button"; button.className = "portalRowChip portalImageDownload";
+    button.textContent = "↓ Download image";
+    button.style.cssText = "padding:5px 8px;border:1px solid #78838d;border-radius:5px;background:#f8fafc;color:#152330;font-size:12px;cursor:pointer";
+    button.onclick = async function(event) {
+      event.preventDefault(); event.stopPropagation(); button.disabled = true;
+      let url = "", link;
+      try {
+        const blob = await getBlob();
+        if (!blob || !blob.size) throw new Error("No image bytes available.");
+        const filename = portalImageFilename(row, blob.type, index);
+        url = URL.createObjectURL(blob);
+        link = document.createElement("a"); link.href = url; link.download = filename;
+        document.body.appendChild(link); link.click();
+        setStatus("Image download requested: " + filename, false);
+      } catch (error) { setStatus("Image download failed: " + (error.message || String(error)), true); }
+      finally {
+        if (link) link.remove();
+        if (url) window.setTimeout(() => URL.revokeObjectURL(url), 60000);
+        button.disabled = false;
+      }
+    };
+    container.appendChild(button);
+    return button;
+  }
+
   function appendPortalEvmImages(container, row) {
     const images = collectEvmImageAssets(row);
     if (!images.length) return null;
@@ -6362,7 +6408,7 @@
     title.textContent = "EVM image asset";
     block.appendChild(title);
 
-    images.forEach(function (asset) {
+    images.forEach(function (asset, index) {
       const frame = document.createElement("div");
       frame.className = "portalInlineEvmImageFrame";
 
@@ -6384,6 +6430,17 @@
         asset.bytes ? asset.bytes + " bytes" : ""
       ].filter(Boolean).join(" | ");
       frame.appendChild(caption);
+      appendPortalImageDownload(frame, row, async function () {
+        if (asset.inline) return portalImageBlob(asset.path);
+        const src = CHISEL.safeWebUrl(img.currentSrc || img.src, window.location.href);
+        if (!src || !img.complete || !img.naturalWidth) throw new Error("Image has not loaded.");
+        const response = await fetch(src, {credentials:"omit"});
+        if (!response.ok) throw new Error("HTTP " + response.status);
+        const blob = await response.blob();
+        // Require an actual supported image content type; never download an HTML error as an image.
+        portalImageFilename(row, blob.type, index);
+        return blob;
+      }, index);
 
       block.appendChild(frame);
     });
@@ -6392,7 +6449,7 @@
     return block;
   }
 
-  function appendPortalInlineImage(container, imageLines, inlineImage) {
+  function appendPortalInlineImage(container, imageLines, inlineImage, row) {
     const lines = getImageLines(imageLines || []);
     if (!lines.length && !inlineImage) return null;
 
@@ -6407,13 +6464,14 @@
     if (inlineImage) {
       const image = document.createElement("img");
       image.className = "portalInlineBase64Image";
-      image.alt = "Image embedded in this BSV transaction";
+      image.alt = "Image embedded in this transaction";
       image.src = inlineImage.src;
       block.appendChild(image);
       const caption = document.createElement("p");
       caption.className = "muted";
       caption.textContent = inlineImage.mime + " · " + inlineImage.bytes.toLocaleString() + " bytes · Base64 data URI";
       block.appendChild(caption);
+      appendPortalImageDownload(block, row, () => portalImageBlob(inlineImage.src));
       container.appendChild(block);
       return block;
     }
@@ -6436,6 +6494,7 @@
     caption.className = "muted";
     caption.textContent = stats.rows + " rows × " + stats.cols + " cols | scale " + stats.scale + " | " + lines.length + " Base57 line(s)";
     block.appendChild(caption);
+    appendPortalImageDownload(block, row, () => new Promise(resolve => canvas.toBlob(resolve, "image/png")));
 
     container.appendChild(block);
     return block;
@@ -7437,7 +7496,7 @@
     }
 
     const summaryInlineImage = !row.raw ? bsvInlineImageForRow(row) : null;
-    if (summaryInlineImage) appendPortalInlineImage(supportTarget, [], summaryInlineImage);
+    if (summaryInlineImage) appendPortalInlineImage(supportTarget, [], summaryInlineImage, row);
 
     if (state.pendingHydration[row.key]) {
       const loading = document.createElement("p");
@@ -7479,7 +7538,7 @@
       body.className = "portalExpandedBody";
 
       const mediaColumn = document.createElement("div");
-      appendPortalInlineImage(mediaColumn, imageLines, bsvInlineImage);
+      appendPortalInlineImage(mediaColumn, imageLines, bsvInlineImage, row);
       body.appendChild(mediaColumn);
 
       dataContainer = document.createElement("div");

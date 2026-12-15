@@ -214,6 +214,21 @@
         if(!section.isConnected)return;
         img.hidden=false;img.style.display="block";button.hidden=true;
         imageErrors.delete(errorKey);showImageStatus(status,description);
+        const download=doc.createElement("button");
+        download.type="button";download.className="secondaryButton portalImageDownload";download.textContent="↓ Download image";
+        download.onclick=event=>{
+          event.preventDefault();event.stopPropagation();
+          const ext={"image/jpeg":"jpg","image/png":"png","image/gif":"gif","image/webp":"webp","image/avif":"avif","image/bmp":"bmp","image/x-icon":"ico"}[full.mime];
+          if(!ext)return;
+          const id=String(row.txid||"").replace(/[^a-fA-F0-9]/g,"");
+          const objectUrl=URL.createObjectURL(new Blob([full.data],{type:full.mime}));
+          const link=doc.createElement("a");
+          try{
+            link.href=objectUrl;link.download="chisel-"+scope(row)+"-"+id+"-output-"+selected.output+"."+ext;
+            doc.body.appendChild(link);link.click();
+          }finally{link.remove();root.setTimeout(()=>URL.revokeObjectURL(objectUrl),60000);}
+        };
+        section.appendChild(download);
       }catch(error){
         img.removeAttribute("src");img.hidden=true;img.style.display="none";
         showImageError(status,errorKey,description+" · "+stage+" failed: "+(error.message||String(error))+" · TXID "+row.txid+" · output "+selected.output);
