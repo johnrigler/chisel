@@ -7,7 +7,7 @@ The rigler.org operator sources `~/mnt/chisel/shell/c.sh` from `.bashrc`. Use do
 
 ## Chisel idle heartbeat and optional synchronization (2026-12-15)
 
-Operator confirmed the one-minute Chisel cron and a current heartbeat at 19:09:01Z. Mogwai inventory cron is commented out; Chisel is independent.
+Operator confirmed the one-minute Chisel cron and a current heartbeat at 19:09:01Z. Operator confirmed local sync opt-in on December 15, 2026; this documentation-only commit is the first automatic download test. Verify its revision in c.dispatch.status without a manual pull. Mogwai inventory cron is commented out; Chisel is independent.
 
 Use one cron entry: `* * * * * /bin/bash "$HOME/mnt/chisel/debug/dispatch.sh"`.
 
