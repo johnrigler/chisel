@@ -239,3 +239,34 @@ classification. The gallery cannot enumerate images in unclassified raw
 transactions until the catalog is enriched. Coordinate that derived-data
 backfill with the pending archive v2 migration; do not resume paused
 writers or create an alternative active transaction tree for the gallery.
+
+## Dispatcher archive v2 relocation preparation (2026-12-15)
+
+The operator requested the rigler.org dispatcher be used for archive
+reorganization. The next fixed job prepares a revision-pinned relocation
+plan from the current public `main` Git tree for each annual repository
+(2019–2027), using the local FileProxy SQLite copy catalog and bounded
+metadata fallback for height recovery. It checks local branch, revision,
+tracked/untracked changes, and remote-head stability. If a public commit
+is absent locally it fetches only objects from the canonical public URL
+without writing branch or tracking refs, FETCH_HEAD, or checkout files.
+It does not move, stage, delete, publish annual records, rebuild SQLite,
+start scanners, or restart services.
+
+Plans contain the exact destination, every source path, file mode, and
+Git object ID, with conflicts, unknown paths, and generated HTML separate.
+Identical duplicate groups are reported rather than removed; differing
+objects always block the corresponding destination. Complete or partial
+plans are retained privately under dispatcher state
+`archive-v2-plan-v1/`; SHA-256 plan digests and bounded examples from
+public Git trees appear in
+[debug/archive-v2-plan-v1.ts](../debug/archive-v2-plan-v1.ts).
+The transcript is a one-shot completion token, including a terminal
+execution exit code even on timeout/failure. A zero exit means the
+preparation completed, not that all years are ready or that apply is
+authorized. Review per-year blockers and local/remote differences before
+any write stage; refresh plans against new heads. Do not infer approval
+to resume old writers from a plan. Actual relocation and coordinated
+reader/writer changes remain pending. After cutover, rebuild the
+derived catalogs and media classification so the gallery follows the
+same archive source rather than an independent image tree.
