@@ -2,7 +2,7 @@
 
 ## Operator shell convention
 
-Expose recurring Chisel operator commands as dotted Bash functions in `shell/c.sh` (the Chisel function library sourced by the operator's `.bashrc`). Prefer `c.dispatch.status`, `c.pull`, etc. over long script paths or space-separated commands in operator instructions. Typing the short prefix, dot and Tab is an accessibility/workflow preference; preserve existing names and avoid redundant aliases. Update this library whenever adding a recurring debug command. After a fast-forward pull, a new Bash login sources the updated library; source `~/mnt/chisel/shell/c.sh` to refresh an existing shell. The heartbeat currently detects remote changes only; it does not install code automatically.
+Expose recurring Chisel operator commands as dotted Bash functions in `shell/c.sh` (the Chisel function library sourced by the operator's `.bashrc`). Prefer `c.dispatch.status`, `c.pull`, etc. over long script paths or space-separated commands in operator instructions. Typing the short prefix, dot and Tab is an accessibility/workflow preference; preserve existing names and avoid redundant aliases. Update this library whenever adding a recurring debug command. After a fast-forward pull, a new Bash login sources the updated library; source `~/mnt/chisel/shell/c.sh` to refresh an existing shell. The heartbeat defaults to read-only; c.dispatch.sync.on explicitly opts into idle-only fast-forward main updates, and c.dispatch.sync.off disables them.
 
 
 ## Operational continuity: read first

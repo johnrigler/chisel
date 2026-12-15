@@ -59,6 +59,14 @@ debug_job_start() {
     for tool in script flock setsid nohup realpath mktemp; do
         command -v "$tool" >/dev/null || { echo "Missing command: $tool" >&2; return 1; }
     done
+    # Shared gate survives the detached worker; dispatcher updates need exclusive access.
+    local dispatch_dir="${XDG_STATE_HOME:-$HOME/.local/state}/chisel/dispatch"
+    mkdir -p -- "$dispatch_dir" || return 1
+    exec 7>>"$dispatch_dir/worker.lock" || return 1
+    if ! flock -sn 7; then
+        echo "Dispatcher busy; retry worker launch after current tick." >&2
+        return 1
+    fi
     # Keep this FD open in the detached supervisor, not just the SSH shell.
     exec 9>"$lock"
     if ! flock -n 9; then

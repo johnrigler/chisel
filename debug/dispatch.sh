@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# Idle GitHub heartbeat. No checkout changes or remote command execution.
+# Idle heartbeat and locally enabled fast-forward synchronization.
 set -euo pipefail
 umask 077
 core=$(cd -- "$(dirname -- "$(realpath -- "$0")")/.." && pwd -P)
@@ -13,8 +13,10 @@ case "${1:-tick}" in
         else echo "No completed heartbeat yet."; fi
         if [[ -e "$state/pause" ]]; then echo "Dispatcher paused."; fi
         exit 0 ;;
+    sync-on) : > "$state/sync.enabled"; echo "Idle synchronization enabled."; exit 0 ;;
+    sync-off) rm -f -- "$state/sync.enabled"; echo "Idle synchronization disabled."; exit 0 ;;
     tick) ;;
-    *) echo "Usage: $0 [tick|status]" >&2; exit 2 ;;
+    *) echo "Usage: $0 [tick|status|sync-on|sync-off]" >&2; exit 2 ;;
 esac
 exec 8>"$state/worker.lock"
 flock -n 8 || exit 0
@@ -27,7 +29,7 @@ for lock in "${locks[@]}"; do
     [[ "$lock" != "$state/worker.lock" && -f "$lock" ]] || continue
     if ! flock -n "$lock" true; then exit 0; fi
 done
-# A heartbeat is read-only: no fetch/merge, no worktree modification, no eval.
+# Default is read-only; updates require local opt-in.
 export GIT_TERMINAL_PROMPT=0 GCM_INTERACTIVE=never
 unset GIT_TRACE GIT_TRACE_PACKET GIT_TRACE_CURL GIT_CURL_VERBOSE GIT_TRACE2 GIT_TRACE2_EVENT GIT_TRACE2_PERF
 local_rev=$(git -C "$core" rev-parse HEAD 2>/dev/null) || exit 1
@@ -41,8 +43,43 @@ if reply=$(timeout 20s git -C "$core" ls-remote --exit-code https://github.com/j
         else status=revision-differs; fi
     else remote_rev=; status=invalid-response; fi
 fi
+sync_enabled=false
+sync_status=disabled
+if [[ -f "$state/sync.enabled" ]]; then
+    sync_enabled=true
+    sync_status=not-needed
+    if [[ "$status" == revision-differs ]]; then
+        origin=$(git -C "$core" remote get-url origin 2>/dev/null || true)
+        case "$origin" in
+            https://github.com/johnrigler/chisel|https://github.com/johnrigler/chisel.git|git@github.com:johnrigler/chisel|git@github.com:johnrigler/chisel.git|ssh://git@github.com/johnrigler/chisel|ssh://git@github.com/johnrigler/chisel.git)
+                if [[ $(git -C "$core" branch --show-current) != main ]]; then
+                    sync_status=wrong-branch
+                elif ! changes=$(git -C "$core" status --porcelain --untracked-files=normal) || [[ -n "$changes" ]]; then
+                    sync_status=dirty-worktree
+                elif ! timeout 40s git -C "$core" fetch --quiet --no-tags origin refs/heads/main:refs/remotes/origin/main; then
+                    sync_status=fetch-failed
+                elif [[ $(git -C "$core" rev-parse refs/remotes/origin/main) != "$remote_rev" ]]; then
+                    sync_status=remote-changed
+                elif ! git -C "$core" merge-base --is-ancestor "$local_rev" "$remote_rev"; then
+                    sync_status=not-fast-forward
+                elif ! changes=$(git -C "$core" status --porcelain --untracked-files=normal) || [[ -n "$changes" ]] || [[ $(git -C "$core" rev-parse HEAD) != "$local_rev" ]]; then
+                    sync_status=checkout-changed
+                elif [[ ! -f "$state/sync.enabled" ]]; then
+                    sync_status=disabled
+                    sync_enabled=false
+                elif git -C "$core" -c core.hooksPath=/dev/null merge --quiet --ff-only "$remote_rev"; then
+                    local_rev=$(git -C "$core" rev-parse HEAD)
+                    sync_status=updated
+                    status=current
+                else
+                    sync_status=merge-failed
+                fi ;;
+            *) sync_status=wrong-origin ;;
+        esac
+    fi
+fi
 tmp=$(mktemp -- "$state/heartbeat.XXXXXXXX")
 trap 'rm -f -- "$tmp"' EXIT
-printf '{"schema":"chisel-dispatch-heartbeat-v1","observedAt":"%s","status":"%s","localRevision":"%s","remoteRevision":"%s"}\n' \
-    "$(date -u +%Y-%m-%dT%H:%M:%SZ)" "$status" "$local_rev" "$remote_rev" > "$tmp"
+printf '{"schema":"chisel-dispatch-heartbeat-v1","observedAt":"%s","status":"%s","localRevision":"%s","remoteRevision":"%s","syncEnabled":%s,"syncStatus":"%s"}\n' \
+    "$(date -u +%Y-%m-%dT%H:%M:%SZ)" "$status" "$local_rev" "$remote_rev" "$sync_enabled" "$sync_status" > "$tmp"
 mv -f -- "$tmp" "$state/heartbeat.json"

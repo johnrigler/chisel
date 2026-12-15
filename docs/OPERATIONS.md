@@ -2,17 +2,18 @@
 
 ## Operator shell shortcuts
 
-The rigler.org operator sources `~/mnt/chisel/shell/c.sh` from `.bashrc`. Use dotted function names for recurring operations, including `c.dispatch.status` for the local heartbeat and `c.dispatch` for a manual tick. Add new operator entry points to this library, rather than requiring long script paths. The operator uses dot and Tab for discovery. Pull via `c.pull`; the updated library is loaded at next login, or source it explicitly in an existing shell. The present dispatcher is a read-only remote revision check, not an automatic pull.
+The rigler.org operator sources `~/mnt/chisel/shell/c.sh` from `.bashrc`. Use dotted function names for recurring operations, including `c.dispatch.status` for the local heartbeat and `c.dispatch` for a manual tick. Add new operator entry points to this library, rather than requiring long script paths. The operator uses dot and Tab for discovery. Pull via `c.pull`; the updated library is loaded at next login, or source it explicitly in an existing shell. The dispatcher defaults to read-only; idle fast-forward updates require local opt-in.
 
 
-## Chisel idle heartbeat (2026-12-15)
+## Chisel idle heartbeat and optional synchronization (2026-12-15)
 
-`debug/dispatch.sh` is the initial read-only dispatcher. Schedule it once per minute using the existing rigler.org Chisel checkout: `* * * * * /bin/bash /mnt/volume_sfo3_03/chisel/debug/dispatch.sh`. Install only after the operator has fast-forwarded the reviewed revision. Existing Mogwai cron is retained until its consumers are audited. No live crontab installation has been confirmed.
+Operator confirmed the one-minute Chisel cron and a current heartbeat at 19:09:01Z. Mogwai inventory cron is commented out; Chisel is independent.
 
-The dispatcher serializes its ticks with its own worker.lock and skips when paused or when an existing debug worker.lock is held under the Chisel state directory (including the configured MVC state override when inherited). It uses a bounded git ls-remote query of Chisel main; it never pulls, modifies executable code, pushes a minute-by-minute commit, or interprets remote commands. A difference in commit hashes is a signal, not permission to execute anything. Status is atomically written locally to ${XDG_STATE_HOME:-$HOME/.local/state}/chisel/dispatch/heartbeat.json; `bash debug/dispatch.sh status` displays the last completed observation. The optional local pause file is in the same state directory. Existing running workers are not interrupted. A worker may start after the idle check, which is harmless for the read-only poll; future job dispatch must share an atomic execution gate rather than relying on this check alone. A continuously running scanner may suppress polling while held. No remote job execution or heartbeat publication is implemented yet; use the existing script/TypeScript publication convention for approved jobs.
+Use one cron entry: `* * * * * /bin/bash "$HOME/mnt/chisel/debug/dispatch.sh"`.
 
+After installing the reviewed revision with c.pull while workers are idle, c.dispatch.sync.on explicitly enables automatic fast-forward updates of canonical Chisel origin/main; c.dispatch.sync.off disables updates without stopping the heartbeat. The default is read-only. Enabling sync trusts future code committed to main, including the scheduled script itself. Wrong branch/origin, dirty or untracked files, non-fast-forward history or fetch mismatch block updates. No reset, stash or force. No arbitrary remote job instructions or periodic pushes.
 
-`debug/heartbeat.sh` is only a compatibility wrapper around `debug/dispatch.sh`. Install **one** cron entry, for dispatch.sh, not both. Check `bash debug/dispatch.sh status` after installation. A heartbeat is not an automatic pull; future request handling must use reviewed, allowlisted job definitions and the existing TypeScript publication mechanism.
+New debug workers hold a shared dispatcher lock throughout the detached lifecycle; the dispatcher takes it exclusively and also checks existing per-worker locks. FileProxy daemon closes inherited locks. Previously running workers and manual processes outside the shared gate are not fully covered; install while idle. This does not synchronize other repositories or restart services. c.dispatch.status reports syncEnabled and syncStatus. Use heartbeat.sh only as a compatibility wrapper, not a second cron entry. Live synchronization still needs testing.
 
 ## Mogwai cron bootstrap (2026-12-15)
 

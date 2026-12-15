@@ -112,7 +112,7 @@ PY
                 export CHISEL_FILE_TLS=0
                 nohup setsid python3 -u fp.py serve --host 127.0.0.1 --port "$port" \
                     --data-root "$(realpath "$data")" --activity-log "$private/activity.jsonl" \
-                    </dev/null >"$console" 2>&1 9>&- &
+                    </dev/null >"$console" 2>&1 9>&- 7>&- &
             )
             for ((i=0; i<12; i++)); do
                 if probe "http://127.0.0.1:$port/ping"; then break; fi

@@ -77,6 +77,14 @@ c.dispatch.status() {
     c.dispatch status
 }
 
+c.dispatch.sync.on() {
+    c.dispatch sync-on
+}
+
+c.dispatch.sync.off() {
+    c.dispatch sync-off
+}
+
 c.health() {
     c.debug health-check "$@"
 }
