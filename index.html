@@ -1254,6 +1254,23 @@
       color: #405367;
     }
 
+    .portalSelectionBar { display:flex; flex-wrap:wrap; align-items:center; gap:6px; padding:9px; margin:8px 0; border:1px solid #53677a; border-radius:8px; background:#182433; }
+    .portalSelectionBar[hidden] { display:none; }
+    .portalSelectionBar strong { margin-right:8px; color:#e4edf8; }
+    .portalSelectionBar button { min-height:34px; font-size:12px; padding:5px 9px; }
+    .portalSelectionDialog { width:min(760px,94vw); }
+    .portalSelectionDialog textarea { box-sizing:border-box; width:100%; min-height:12rem; font-family:monospace; }
+    .portalStreamItem.hasRowControls .portalStreamRow > .portalStreamTitle,
+    .portalStreamItem.hasRowControls .portalStreamRow > .portalStreamYaml { display:block; min-width:0; white-space:normal; -webkit-line-clamp:unset; overflow-wrap:anywhere; }
+    .portalRowControls { display:flex; flex-wrap:wrap; align-items:center; gap:4px; margin:0 0 4px; font-weight:500; white-space:normal; }
+    .portalRowControls .portalExplorerControls { max-width:100%; }
+    .portalRowControls .portalExplorerChip::after { content:none; }
+    .portalStreamRow .portalRowChip, .portalRowAction > summary { display:inline-flex; align-items:center; min-height:26px; padding:3px 6px; margin:0; border:1px solid #78838d; border-radius:5px; background:#f8fafc; color:#152330; font:600 11px/1.2 monospace; cursor:pointer; white-space:normal; }
+    .portalStreamRow .portalRowChip[aria-pressed="true"] { background:#5b48c8; color:white; border-color:#5b48c8; }
+    .portalRowAction { display:inline-block; margin:0; padding:0; }
+    .portalRowActionItems { display:flex; flex-wrap:wrap; gap:4px; padding:4px 0; }
+    .portalRowAction > summary::after { content:" ▾"; }
+    @media (pointer:coarse) { .portalStreamRow .portalRowChip, .portalRowAction > summary { min-height:32px; } }
     .portalStreamTitle {
       overflow: hidden;
       white-space: nowrap;
@@ -2530,7 +2547,7 @@
     </div>
   </section>
 
-  <script src="js/chisel.version.js?rev=20261214-public-hydration-v21023"></script>
+  <script src="js/chisel.version.js?rev=20261214-selection-v21024"></script>
   <main inert>
     <section class="panel">
       <div class="modeNav" aria-label="Chisel modes">
@@ -3261,6 +3278,24 @@
             <p id="portalMvcLookupLinks"></p>
             <p class="help">Use for MVC references only; a PIN alone does not identify its network. The Chisel route opens the transaction, not the specific PIN. External apps open only on an explicit click.</p>
           </details>
+          <div id="portalSelectionBar" class="portalSelectionBar" hidden aria-label="Selected records">
+            <strong id="portalSelectionCount" aria-live="polite">0 selected</strong>
+            <button type="button" id="portalSelectionTranslate" class="secondaryButton">Translate</button>
+            <button type="button" id="portalSelectionSummarize" class="secondaryButton">Summarize</button>
+            <button type="button" id="portalSelectionAsk" class="secondaryButton">Ask</button>
+            <button type="button" id="portalSelectionExport" class="secondaryButton">Export</button>
+            <button type="button" id="portalSelectionClear" class="secondaryButton">Clear</button>
+          </div>
+          <dialog id="portalSelectionDialog" class="portalSourceFilterDialog portalSelectionDialog" aria-labelledby="portalSelectionDialogTitle">
+            <h2 id="portalSelectionDialogTitle">Selected records</h2>
+            <p class="help">Review this context before copying it into ChatGPT or another tool. Nothing is sent automatically. Images and unavailable payloads are represented by their record links.</p>
+            <textarea id="portalSelectionText" aria-label="Selected records context" rows="16" spellcheck="false"></textarea>
+            <div class="actions">
+              <button type="button" id="portalSelectionCopy" class="secondaryButton">Copy context</button>
+              <button type="button" id="portalSelectionDownload" class="secondaryButton">Download</button>
+              <form method="dialog"><button type="submit" class="secondaryButton">Close</button></form>
+            </div>
+          </dialog>
           <div id="portalTransactionList" class="portalTransactionList portalStreamTable muted" tabindex="0">◷ Loading ThunderWords…</div>
           <script src="js/chisel.bundle.js?rev=20261210-ipfs-v2988"></script>
           <div id="portalPageControls" class="portalPageControls muted"></div>
@@ -3897,7 +3932,7 @@
   <script src="js/chisel.interactions.ui.js?rev=20261126-compact-comments-v28106"></script>
   <script src="js/chisel.portal.json.js?rev=20261127-json-formats-v2930"></script>
   <script src="js/chisel.metaid.js?rev=simplenote-v29106"></script>
-  <script src="js/chisel.portal.js?rev=20261214-public-hydration-v21023"></script>
+  <script src="js/chisel.portal.js?rev=20261214-selection-v21024"></script>
   <script src="js/chisel.record-preview.js?rev=20261031-publication-v2813"></script>
   <script src="js/chisel.portal.publication.js?rev=20261118-send-confirm-v2851"></script>
   <script src="fixtures/etch/etch-fixtures.js?rev=20261212-chain-context-v29111"></script>
