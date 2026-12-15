@@ -75,12 +75,70 @@ c.backfill() {
     c.debug health-backfill "$@"
 }
 
-c.mvc() {
+# Ledger workers
+
+c.l.mvc() {
     c.debug mvc-local "$@"
 }
 
-c.thunderword() {
+c.l.bsv() {
+    python3 "$CHISEL_HOME/../chisel_2026/run_bsv_local.py" --scanner "$CHISEL_HOME" "$@"
+}
+
+c.l.btc() {
     c.debug thunderword-local "$@"
+}
+
+c.l.pol() {
+    c.address --target polygon-main-thunderword "$@"
+}
+
+c.l.index() {
+    curl -s "https://rigler.org/fileproxy/tx-index?source=annual&coin=$1&limit=${2:-100}" | jq
+}
+
+c.l.tx() {
+    curl -s "https://rigler.org/fileproxy/tx?coin=$1&txid=$2" | jq
+}
+
+c.l.btc.index() {
+    c.l.index bitcoin "$@"
+}
+
+c.l.bsv.index() {
+    c.l.index bsv "$@"
+}
+
+c.l.mvc.index() {
+    c.l.index mvc "$@"
+}
+
+c.l.dgb.index() {
+    c.l.index digibyte "$@"
+}
+
+c.l.ltc.index() {
+    c.l.index litecoin "$@"
+}
+
+c.l.doge.index() {
+    c.l.index dogecoin "$@"
+}
+
+c.l.rvn.index() {
+    c.l.index ravencoin "$@"
+}
+
+c.l.xec.index() {
+    c.l.index ecash "$@"
+}
+
+c.l.pol.index() {
+    curl -s "https://rigler.org/fileproxy/tx-index?source=annual&coin=evm&chainId=137&limit=${1:-100}" | jq
+}
+
+c.l.commands() {
+    compgen -A function | grep '^c[.]l[.]' | sort
 }
 
 c.address() {
