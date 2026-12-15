@@ -7740,10 +7740,11 @@
     state.selectedTxid = row.txid;
     if ($("#portalTxid")) $("#portalTxid").value = row.txid;
     requestPortalRender();
-    if (rowCanHydrate(row) || canonicalCoinForRow(row) === "bsv") {
+    if (rowCanHydrate(row) || ["bsv","mvc"].includes(canonicalCoinForRow(row))) {
       await hydratePortalRow(key, {explicit:true});
       // A background request may have been in flight when the row was opened.
-      if (!row.raw && canonicalCoinForRow(row) === "bsv" && !row.explicitBsvLookup)
+      if (!row.raw && ((canonicalCoinForRow(row) === "bsv" && !row.explicitBsvLookup) ||
+          (canonicalCoinForRow(row) === "mvc" && !row.explicitMvcLookup)))
         await hydratePortalRow(key, {explicit:true});
     }
     return row;
@@ -7886,7 +7887,7 @@
         const current = state.portalRowKeys[entry.rowKey];
         let snapshot = entry.snapshot;
         if (current && selectionIdentity(current) === identity) {
-          if (!current.raw && rowCanHydrate(current)) {
+          if (!current.raw && (rowCanHydrate(current) || canonicalCoinForRow(current) === "mvc")) {
             setStatus("Reading selected record "+(records.length+1)+" of "+chosen.length+"…",false);
             await hydratePortalRow(current.key,{explicit:true,silent:true});
           }
@@ -8776,7 +8777,7 @@
       },
       renderPayload: appendReadablePortalText,
       open: openPortalRecord, recordUrl: portalRecordUrl, parentUrl: relatedRecordUrl, openParent: openRelatedRecord, showTwetch:showTwetchFeed,
-      hydrate: function (row) { return hydratePortalRow(row.key, {quiet: true, silent: true, suppressRender: true}); },
+      hydrate: function (row) { return hydratePortalRow(row.key, {quiet: true, silent: true, suppressRender: true, explicit: canonicalCoinForRow(row) === "mvc"}); },
       refresh: async function () {
         const results = await Promise.allSettled([loadConfiguredStaticDatasets({quiet: true, refresh: true}), listLocalTransactions()]);
         if (results.every(function (result) { return result.status === "rejected"; })) throw new Error("Catalog refresh failed; saved records remain available.");
@@ -8827,7 +8828,8 @@
         if (route.dataUrl) row.staticRawUrl = route.dataUrl;
         const settings = {quiet:true,silent:true,suppressRender:true,deferCache:true,explicit:true};
         let loaded = await hydratePortalRow(row.key, settings);
-        if (loaded && !loaded.raw && route.coin === "bsv" && !loaded.explicitBsvLookup)
+        if (loaded && !loaded.raw && ((route.coin === "bsv" && !loaded.explicitBsvLookup) ||
+            (route.coin === "mvc" && !loaded.explicitMvcLookup)))
           loaded = await hydratePortalRow(row.key, settings);
         if (!loaded || !loaded.raw) throw new Error(loaded && loaded.loadError || "Transaction data is unavailable from the saved files and ledger services.");
         return loaded;
@@ -8940,6 +8942,26 @@
         const local = await loadLocalTransaction(id, coin || (indexEntry && indexEntry.coin) || "");
         if (local && local.raw) return { json: local.raw, source: local.source || "local", path: local.path, coin: local.coin, url: local.url };
       } catch (error) {}
+    }
+
+    // Explicit reads must not depend on the address index or on annual scanner coverage.
+    // Do not fan out native requests for background catalog/date hydration.
+    if (normalizeCoinName(coin || (indexEntry && indexEntry.coin) || "") === "mvc" &&
+        (!opts || opts.explicit)) {
+      if (existingRow) existingRow.explicitMvcLookup = true;
+      const canonicalId = id.toLowerCase();
+      const url = liveBlockReaders.mvc.base + "/tx/" + canonicalId + "/raw";
+      try {
+        const json = await fetchVerifiedMvcTransaction(canonicalId);
+        try { window.CHISEL_DIAGNOSTICS?.record("portal.native", "MVC live recovery txid=" + canonicalId, {level:"info"}); } catch (_) {}
+        // The raw endpoint establishes identity, not block inclusion or year.
+        // Leave durable native custody to the annual ingestion pipeline.
+        return {json, source:"live", coin:"mvc", url};
+      } catch (error) {
+        const message = "MVC live recovery failed for " + canonicalId + ": " + (error.message || String(error));
+        try { window.CHISEL_DIAGNOSTICS?.record("portal.native", message, {level:"error"}); } catch (_) {}
+        throw new Error(message);
+      }
     }
 
     const api = getThunderwords();
@@ -9877,6 +9899,19 @@
     } finally { window.clearTimeout(timer); }
   }
 
+  // Shared by explicit record recovery and the bounded live-block reader.
+  async function fetchVerifiedMvcTransaction(txid) {
+    const id = String(txid || "").toLowerCase();
+    if (!TXID_RE.test(id)) throw Error("Invalid MVC transaction ID");
+    if (!window.CHISEL_UTXO_WIRE) throw Error("Native transaction decoder unavailable");
+    const value = await liveBlockJson(liveBlockReaders.mvc.base + "/tx/" + id + "/raw");
+    if (!/^(?:[0-9a-f]{2})+$/i.test(value?.hex || "")) throw Error("Invalid MVC transaction bytes");
+    const raw = await window.CHISEL_UTXO_WIRE.decodeTransaction(
+      Uint8Array.from(value.hex.match(/../g), x => parseInt(x,16)), "mvc");
+    if (raw.txid !== id) throw Error("MVC transaction ID mismatch");
+    return Object.assign({}, raw, {coin:"mvc", txidVerified:true});
+  }
+
   async function liveBlockInventory(coin, reader, height) {
     const b=await liveBlockJson(reader.base+(coin==="mvc"?"/block/":"/block/height/")+height);
     const hash=coin==="mvc"?b.blockHash:b.hash;
@@ -9928,10 +9963,7 @@
       if(!state.portalRowKeys[key]){
         let raw;
         if(coin==="mvc"){
-          const value=await liveBlockJson(reader.base+"/tx/"+id+"/raw");
-          if(!/^(?:[0-9a-f]{2})+$/i.test(value.hex||"")) throw Error("Invalid MVC transaction bytes");
-          raw=await window.CHISEL_UTXO_WIRE.decodeTransaction(Uint8Array.from(value.hex.match(/../g),x=>parseInt(x,16)),coin);
-          if(raw.txid!==id) throw Error("MVC transaction ID mismatch");
+          raw=await fetchVerifiedMvcTransaction(id);
         }else{
           raw=await liveBlockJson(reader.base+"/tx/hash/"+id);
           if(String(raw.txid||"").toLowerCase()!==id) throw Error("BSV transaction ID mismatch");
