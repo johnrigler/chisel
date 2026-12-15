@@ -3081,9 +3081,10 @@
           <a id="portalRecordSource" class="secondaryButton" target="_blank" rel="noopener noreferrer" hidden>SOURCE JSON</a>
         </div>
         <p id="portalRecordStatus" class="muted" role="status"></p>
-        <section id="portalRecordExplore" class="portalRecordExplore" aria-labelledby="portalRecordScope">
-          <section id="portalRecordFiles" hidden><h4 id="portalRecordFileStatus">Files in this transaction</h4></section>
-          <h3 id="portalRecordScope">Explore this chain</h3>
+        <article id="portalRecordContent" class="portalInlineDetails"></article>
+        <section id="portalRecordMedia" hidden><section id="portalRecordFiles" hidden><h4 id="portalRecordFileStatus">Files in this transaction</h4></section></section>
+        <details id="portalRecordExplore" class="portalRecordExplore">
+          <summary id="portalRecordScope">Explore this chain</summary>
           <div class="portalRecordSearchControls">
             <label>Search this chain<input id="portalRecordSearch" type="search" placeholder="Text, TXID, file name or MIME type" autocomplete="off"></label>
             <label>File type<select id="portalRecordFileType"><option value="all">All transactions</option><option value="images">Images only</option><option value="models">3D models</option><option value="text">Text / articles</option></select></label>
@@ -3092,8 +3093,7 @@
           <div class="actions"><button id="portalRecordRefreshCatalog" class="secondaryButton" type="button">REFRESH CATALOG</button></div>
           <p id="portalRecordServiceStatus" class="muted" role="status"></p>
           <details class="portalRecordMatches" open><summary id="portalRecordResultCount">Loaded transactions</summary><nav id="portalRecordResults" aria-label="Matching transactions"></nav></details>
-        </section>
-        <article id="portalRecordContent" class="portalInlineDetails"></article>
+        </details>
       </section>
       <div id="portalListView">
       <section class="portalExplorerShell">
