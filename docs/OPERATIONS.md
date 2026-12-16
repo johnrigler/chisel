@@ -270,3 +270,44 @@ to resume old writers from a plan. Actual relocation and coordinated
 reader/writer changes remain pending. After cutover, rebuild the
 derived catalogs and media classification so the gallery follows the
 same archive source rather than an independent image tree.
+
+### Preparation result and isolated staging
+
+Verified rigler.org transcript for the plan: 2026-12-15 23:58:02Z–
+23:58:50Z, exit 0, execution revision 38c8b0b. All nine public revisions
+were stable. The private plans contain 352,908 canonical destination
+files, including inventories and sidecars. The public 2026 plan has
+86,467 destinations and no reported path blockers. All nine local
+checkouts differ from their public revisions; several have tracked or
+untracked changes. Do not fast-forward or reset them without reviewing
+that state. Local unpublished data is not covered by the public plan.
+
+The five historical blockers were specifically inspected at the
+planned public revisions: the four 2022 `data/transactions/bsv.old/`
+captures have identical Git blob IDs to the corresponding active
+`data/transactions/bsv/00/` captures. Retire them only after that
+identity is rechecked against the pinned tree. The 2019
+`b742886801560f57b4dc824ce3a1719613d8b2d38530909fe988c1ca04cc82af.hex`
+is 17,360 native bytes after hexadecimal decoding. Its double-SHA-256
+TXID agrees with the name; native SHA-256 is
+`d41b4dbdfe15ad4bd00aa81eacb6e8691851356e626c2fd360efe401aef31751`.
+The companion JSON identifies block 566492. Preserve both the JSON
+and a verified native `.tx` file at the canonical coordinate; the
+old text encoding is preserved in Git history, not in active custody.
+
+The next one-shot dispatcher job consumes the exact private plans
+and verifies each SHA-256 against the published plan transcript.
+It stages candidate root-custody data trees in temporary isolated Git
+indexes on rigler.org, checks the whole staged tree's path/mode/blob
+mapping against the planned mapping, and reports tree object IDs and
+manifest digests in [debug/archive-v2-stage-v1.ts](../debug/archive-v2-stage-v1.ts).
+It removes only reviewed duplicate paths and generated HTML candidates
+in the candidate tree, and converts only the verified 2019 BSV anchor.
+It creates no annual commits, branch or tracking refs, pushes, checkout
+changes or live index changes. Tree objects are unreferenced and can
+eventually be garbage-collected; private reports are not backups.
+This is not a publishable migration: derived catalogs, shared reader,
+writer and Actions updates, local unpublished data and full validation
+still have to be coordinated before cutover. If a public revision has
+changed or an unreviewed blocker exists, the corresponding year is
+skipped/blocked rather than silently rebased.

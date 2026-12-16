@@ -107,3 +107,10 @@ if [[ "$status" == current && "$sync_enabled" == true && "$sync_status" == not-n
         printf 'Archive relocation preparation or publication failed; local transcript retained.\n' >&2
     fi
 fi
+
+# Stage exact public snapshots in isolated indexes only after the plan exists.
+if [[ "$status" == current && "$sync_enabled" == true && "$sync_status" == not-needed ]] && git -C "$core" cat-file -e "$local_rev:debug/archive-v2-plan-v1.ts" 2>/dev/null; then
+    if ! bash "$core/debug/dispatch-archive-stage.sh" "$core" "$state" "$local_rev"; then
+        printf 'Archive isolated staging or publication failed; local transcript retained.\n' >&2
+    fi
+fi
