@@ -177,32 +177,52 @@ def create_original(path, payload):
         tmp.unlink()
 
 
-def stage_raw(state, provider, choice):
-    paths = []
-    for txid, tx in sorted(choice.items()):
-        raw = wire.one(provider.raw_tx(txid), 1)
-        if not isinstance(raw, bytes) or len(raw) < 10 or hashlib.sha256(hashlib.sha256(raw).digest()).digest()[::-1].hex() != txid:
-            raise ValueError("raw transaction hash mismatch")
-        year = datetime.fromtimestamp(tx["timestamp"], timezone.utc).year
-        if not 2019 <= year <= 2027:
-            raise ValueError("block year outside configured archives")
-        relative = archive_paths.transaction_path("xec", tx["height"], txid).relative_to("data/transactions").with_suffix(".tx")
-        path = state / "archive-v2-stage" / str(year) / relative
-        # Match chisel_2026/native_custody.py; readers verify this sidecar
-        # independently of the provider envelope, which is deliberately not archived.
-        meta = {"schema": "chisel-native-transaction-v1", "coin": "xec", "txid": txid,
-                "size": len(raw), "blockHeight": tx["height"], "blockHash": tx["blockHash"],
-                "blockTime": tx["timestamp"], "source": "chronik",
-                "txidVerified": True, "txidAlgorithm": "sha256d",
-                "wireSha256": hashlib.sha256(raw).hexdigest(),
-                "selectionReasons": ["xec-communication-001-public-drop"]}
-        create_original(path, raw)
-        sidecar = path.with_suffix(".meta.json")
-        create_original(sidecar, (json.dumps(meta, sort_keys=True, separators=(",", ":")) + "\n").encode())
-        paths.append({"archive": f"chisel_{year}", "path": relative.as_posix(), "txid": txid,
-                      "metadata": relative.with_suffix(".meta.json").as_posix(),
-                      "blockHash": tx["blockHash"], "bytes": len(raw)})
-    return paths
+def stage_one(state, provider, txid, tx):
+    payload = provider.raw_tx(txid)
+    digest = lambda data: hashlib.sha256(hashlib.sha256(data).digest()).digest()[::-1].hex()
+    if len(payload) >= 10 and digest(payload) == txid:
+        raw = payload
+    else:
+        try:
+            raw = wire.one(payload, 1)
+        except ValueError:
+            raise ValueError("raw-envelope-invalid") from None
+        if not isinstance(raw, bytes) or len(raw) < 10 or digest(raw) != txid:
+            raise ValueError("raw-txid-mismatch")
+    year = datetime.fromtimestamp(tx["timestamp"], timezone.utc).year
+    if not 2019 <= year <= 2027:
+        raise ValueError("block year outside configured archives")
+    relative = archive_paths.transaction_path("xec", tx["height"], txid).relative_to("data/transactions").with_suffix(".tx")
+    path = state.resolve(strict=True) / "archive-v2-stage" / str(year) / relative
+    # Match chisel_2026/native_custody.py; readers verify this sidecar
+    # independently of the provider envelope, which is deliberately not archived.
+    meta = {"schema": "chisel-native-transaction-v1", "coin": "xec", "txid": txid,
+            "size": len(raw), "blockHeight": tx["height"], "blockHash": tx["blockHash"],
+            "blockTime": tx["timestamp"], "source": "chronik",
+            "txidVerified": True, "txidAlgorithm": "sha256d",
+            "wireSha256": hashlib.sha256(raw).hexdigest(),
+            "selectionReasons": ["xec-communication-001-public-drop"]}
+    create_original(path, raw)
+    sidecar = path.with_suffix(".meta.json")
+    create_original(sidecar, (json.dumps(meta, sort_keys=True, separators=(",", ":")) + "\n").encode())
+    return {"archive": f"chisel_{year}", "path": relative.as_posix(), "txid": txid,
+                  "metadata": relative.with_suffix(".meta.json").as_posix(),
+                  "blockHash": tx["blockHash"], "bytes": len(raw)}
+
+
+def stage_raw(state, provider, choice, failures=None):
+    records = []
+    for txid, tx in sorted(choice.items(), key=lambda kv: (kv[0] != voice.ORIGINAL, kv[0])):
+        try:
+            records.append(stage_one(state, provider, txid, tx))
+        except (ValueError, OSError) as exc:
+            if failures is None:
+                raise
+            label = str(exc) if type(exc) is ValueError and str(exc) in {
+                "raw-envelope-invalid", "raw-txid-mismatch", "archive destination conflict",
+                "symlink in archive stage", "block year outside configured archives"} else type(exc).__name__
+            failures.append({"txid": txid, "reason": label})
+    return records
 
 
 def main(argv=None):
@@ -213,18 +233,27 @@ def main(argv=None):
     p.add_argument("--state", type=Path, required=True)
     p.add_argument("--provider-state", type=Path, required=True)
     p.add_argument("--max-steps", type=int, choices=range(1, 13), default=8)
+    p.add_argument("--resume-staging", action="store_true")
     a = p.parse_args(argv)
     a.state.mkdir(mode=0o700, parents=True, exist_ok=True)
     graph = a.state / "graph.json"
     provider = Chronik(a.provider_state, workload="xec-communication-001", limit=100, delay=2)
     try:
-        outcome = engine.run(graph, ["tx:" + voice.ORIGINAL], make_expander(provider),
-                             max_depth=2, max_nodes=64, max_steps=a.max_steps)
+        if a.resume_staging:
+            outcome = engine.inspect(graph)
+            if outcome["status"] == "pending" or not outcome["records"]:
+                raise ValueError("incomplete checkpoint")
+        else:
+            outcome = engine.run(graph, ["tx:" + voice.ORIGINAL], make_expander(provider),
+                                 max_depth=2, max_nodes=64, max_steps=a.max_steps)
         report, selected = summarize(outcome, provider)
         if outcome["status"] == "pending":
             print(json.dumps(report, sort_keys=True))
             return 75
-        report["archive"] = {"status": "staged-only", "records": stage_raw(a.state, provider, selected),
+        failures = []
+        records = stage_raw(a.state, provider, selected, failures)
+        archive_status = ("partially-staged" if records else "blocked") if failures else "staged-only"
+        report["archive"] = {"status": archive_status, "records": records, "failures": failures,
                              "blocker": "annual archive v2 root custody cutover pending; no live archive change"}
     except (ProviderBackoff, BudgetExhausted, ProviderError, ValueError, OSError, OverflowError) as exc:
         if graph.is_file():
@@ -246,10 +275,10 @@ def main(argv=None):
             code = 1
         print(json.dumps(report, sort_keys=True))
         return code
-    report["status"] = "bounded-sample-finished"
+    report["status"] = "staging-partial" if failures else "bounded-sample-finished"
     report["provider"] = provider.status()
     print(json.dumps(report, sort_keys=True))
-    return 0
+    return 2 if failures else 0
 
 
 if __name__ == "__main__":

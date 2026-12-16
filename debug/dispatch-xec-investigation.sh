@@ -22,13 +22,20 @@ canonical() {
 }
 canonical "$core" chisel || exit 1
 entry=debug/xec-communication-001-v1.ts
-if git -C "$core" cat-file -e "$revision:$entry" 2>/dev/null; then exit 0; fi
+resume=()
+if git -C "$core" cat-file -e "$revision:$entry" 2>/dev/null; then
+    [[ $(git -C "$core" rev-parse "$revision:$entry") == 77a71f62b0c29631f636135adc7b78ce8b7dddc6 ]] || exit 0
+    entry=debug/xec-communication-001-staging-v2.ts
+    if git -C "$core" cat-file -e "$revision:$entry" 2>/dev/null; then exit 0; fi
+    resume=(--resume-staging)
+fi
 source "$core/debug/dispatch-worktree.sh"
 dispatch_worktree_safe || exit 1
 job="$state/xec-communication-001"
 mkdir -m 700 -p -- "$job"
 chmod 700 -- "$job"
 log="$job/terminal.ts"
+if (( ${#resume[@]} )); then log="$job/staging-v2.ts"; fi
 tmp=""
 idx=""
 deps=""
@@ -60,7 +67,7 @@ if [[ ! -f "$log" ]]; then
     if extract fileProxy "$fp" "$fp_pin" fileproxy/xec_chronik.py "$deps/fileproxy/xec_chronik.py" 2>/dev/null &&
        extract mogwai "$mog" "$mog_pin" tools/investigation.py "$deps/investigation.py" 2>/dev/null; then
         # Only the program's sanitized structured stdout is retained.
-        (cd -- "$core" && env -i PATH=/usr/bin:/bin PYTHONPATH="$deps" PYTHONNOUSERSITE=1             timeout 130s python3 -s tools/xec_investigation.py --state "$job"             --provider-state "${XDG_STATE_HOME:-$HOME/.local/state}/fileproxy/xec-chronik")             > "$tmp" 2>/dev/null || result=$?
+        (cd -- "$core" && env -i PATH=/usr/bin:/bin PYTHONPATH="$deps" PYTHONNOUSERSITE=1             timeout 130s python3 -s tools/xec_investigation.py --state "$job"             --provider-state "${XDG_STATE_HOME:-$HOME/.local/state}/fileproxy/xec-chronik" "${resume[@]}")             > "$tmp" 2>/dev/null || result=$?
     else
         printf '{"schema":"chisel-xec-investigation-v1","workload":"xec-communication-001","status":"blocked","stopReason":"pinned-dependency-unavailable"}\n' > "$tmp"
         result=78

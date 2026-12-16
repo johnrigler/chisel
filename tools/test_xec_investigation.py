@@ -72,6 +72,14 @@ class Investigation(unittest.TestCase):
             dest.write_bytes(b"existing")
             with self.assertRaisesRegex(ValueError, "conflict"):
                 x.stage_raw(base, Provider(), capture)
-            with self.assertRaisesRegex(ValueError, "hash mismatch"):
+            with self.assertRaisesRegex(ValueError, "raw-txid-mismatch"):
                 x.stage_raw(base, Provider(), {"a" * 64: capture[txid]})
             self.assertEqual(dest.read_bytes(), b"existing")
+            errors = []
+            self.assertEqual(x.stage_raw(base, Provider(), {"a" * 64: capture[txid]}, errors), [])
+            self.assertEqual(errors[0]["reason"], "raw-txid-mismatch")
+            class WireProvider:
+                def raw_tx(self, ident):
+                    return data
+            with tempfile.TemporaryDirectory() as direct:
+                self.assertEqual(len(x.stage_raw(Path(direct), WireProvider(), capture)), 1)
