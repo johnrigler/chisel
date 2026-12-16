@@ -160,3 +160,10 @@ if [[ "$status" == current && "$sync_enabled" == true && "$sync_status" == not-n
         printf 'Nausicaa fork or result publication failed; local transcript retained.\n' >&2
     fi
 fi
+
+# Fixed public upstream issue explicitly approved by the operator.
+if [[ "$status" == current && "$sync_enabled" == true && "$sync_status" == not-needed ]]; then
+    if ! bash "$core/debug/dispatch-nausicaa-introduction.sh" "$core" "$state" "$local_rev"; then
+        printf 'Nausicaa introduction or result publication failed; local transcript retained.\n' >&2
+    fi
+fi
