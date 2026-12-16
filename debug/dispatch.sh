@@ -146,3 +146,10 @@ if [[ "$status" == current && "$sync_enabled" == true && "$sync_status" == not-n
         printf 'FileProxy latency diagnostic or publication failed; local transcript retained.\n' >&2
     fi
 fi
+
+# Bounded read-only public conversation study, requested by operator.
+if [[ "$status" == current && "$sync_enabled" == true && "$sync_status" == not-needed ]]; then
+    if ! bash "$core/debug/dispatch-xec-voice-probe.sh" "$core" "$state" "$local_rev"; then
+        printf 'Public eCash voice probe or publication failed; local transcript retained.\n' >&2
+    fi
+fi
