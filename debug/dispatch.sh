@@ -153,3 +153,10 @@ if [[ "$status" == current && "$sync_enabled" == true && "$sync_status" == not-n
         printf 'Public eCash voice probe or publication failed; local transcript retained.\n' >&2
     fi
 fi
+
+# Fixed public GitHub fork explicitly requested by the operator.
+if [[ "$status" == current && "$sync_enabled" == true && "$sync_status" == not-needed ]]; then
+    if ! bash "$core/debug/dispatch-nausicaa-fork.sh" "$core" "$state" "$local_rev"; then
+        printf 'Nausicaa fork or result publication failed; local transcript retained.\n' >&2
+    fi
+fi
