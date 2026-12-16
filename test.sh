@@ -81,6 +81,7 @@ case "${1:-all}" in
     python3 -m unittest discover -s tests -p 'test_recast_audio.py' -v
     python3 -m unittest discover -s tests -p 'test_provider_address_scan.py' -v
     bash tests/test_debug_jobs.sh
+    python3 -m unittest discover -s tools -p 'test_xec*.py' -v
     python3 -m unittest discover -s tests -p 'test_fileproxy_latency_probe.py' -v
     python3 -m unittest discover -s tests -p 'test_archive_v2_*.py' -v
     python3 -m unittest discover -s tests -p 'test_archive_reconcile_audit.py' -v

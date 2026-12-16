@@ -335,3 +335,12 @@ c.transform() {
 c.commands() {
     compgen -A function | grep '^c[.]' | sort
 }
+
+# Mogwai owns these read-only investigation commands. Do not source state data.
+if [[ -r "$HOME/mogwai/tools/investigation-commands.sh" ]]; then
+    source "$HOME/mogwai/tools/investigation-commands.sh"
+    m.investigation.register c.L.XEC "${XDG_STATE_HOME:-$HOME/.local/state}/chisel/dispatch/xec-communication-001/graph.json"
+elif [[ -r "$HOME/mnt/mogwai/tools/investigation-commands.sh" ]]; then
+    source "$HOME/mnt/mogwai/tools/investigation-commands.sh"
+    m.investigation.register c.L.XEC "${XDG_STATE_HOME:-$HOME/.local/state}/chisel/dispatch/xec-communication-001/graph.json"
+fi

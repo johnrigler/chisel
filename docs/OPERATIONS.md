@@ -415,3 +415,42 @@ Next compare browser request timing under actual startup load
 with an external ping and initial annual page. Keep provider
 failures and catalog coverage separate; no SQLite optimization
 or daemon restart is justified by this sample.
+
+## XEC communication investigation (#97)
+
+The fixed `xec-communication-001` workload extends the prior voice probe
+rather than replacing its parsers. Chisel classifies scripts, OP_RETURN
+formats and graph evidence; FileProxy owns Chronik GET transport, shared
+request quota/cache/backoff; Mogwai owns the persistent frontier and read-only
+operator commands. Existing one-shot probes and legacy keyed provider jobs
+are not live consumers of the new Chronik quota. No network signing, wallet
+use or transaction broadcast is involved.
+
+The existing locally enabled, idle Chisel dispatcher runs bounded slices,
+not GitHub Actions or a second cron. It imports just the pinned module files
+from canonical origins using the established local checkouts, does not update
+their branches, and retains private progress under the Chisel state directory.
+The fixed request starts from the known public Nausicaa message, samples up to
+15 sender pages and two pages each for the first three distinct non-token
+recipient scripts, and follows up to two parents and two spender links per
+node to depth two. It does not infer ownership or confirm replies. The
+maximum is 441 returned transaction rows (21 history pages at 20 each plus
+at most 21 graph nodes); cache hits and requests are reported separately.
+A 429 pauses slices using persisted Retry-After; each workload is capped at
+100 requests including failed calls, with a shared daily cap of 100 and
+a minimum spacing of two seconds between requests. No full-history claim is
+made for capped or changing pages.
+
+Only the sanitized terminal result `debug/xec-communication-001-v1.ts` is
+returned to main by ordinary fast-forward publication. The receipt reports
+measured counts, source/dependency revisions and exit status. Recipient
+scripts, direct messages, and host configuration are not logged in the
+receipt. After the reviewed Mogwai revision is installed, a new Bash login
+can use `c.L.XEC.stat`, `c.L.XEC.tail`, `c.L.XEC.coverage` and
+`c.L.XEC.search` for private, local investigation state.
+
+Selected confirmed public-drop raw bytes are double-SHA256 checked against
+their txid and staged without overwrite at the v2 coordinates under private
+state. The annual root-custody cutover is still pending, so the job does not
+add root-layout files to live annual archives ahead of their readers and
+indexers. It reports this distinction explicitly.

@@ -173,3 +173,10 @@ if [[ "$status" == current && "$sync_enabled" == true && "$sync_status" == not-n
         printf 'Nausicaa follow-up or result publication failed; local transcript retained.\n' >&2
     fi
 fi
+
+# Bounded eCash investigation uses the existing locally enabled dispatcher only.
+if [[ "$status" == current && "$sync_enabled" == true && "$sync_status" == not-needed ]]; then
+    if ! bash "$core/debug/dispatch-xec-investigation.sh" "$core" "$state" "$local_rev"; then
+        printf 'eCash investigation or result publication failed; local state retained.\n' >&2
+    fi
+fi
