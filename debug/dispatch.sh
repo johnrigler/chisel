@@ -167,3 +167,9 @@ if [[ "$status" == current && "$sync_enabled" == true && "$sync_status" == not-n
         printf 'Nausicaa introduction or result publication failed; local transcript retained.\n' >&2
     fi
 fi
+# Fixed approved follow-up to upstream Nausicaa issue 2, with private payload.
+if [[ "$status" == current && "$sync_enabled" == true && "$sync_status" == not-needed ]]; then
+    if ! bash "$core/debug/dispatch-nausicaa-followup.sh" "$core" "$state" "$local_rev"; then
+        printf 'Nausicaa follow-up or result publication failed; local transcript retained.\n' >&2
+    fi
+fi
