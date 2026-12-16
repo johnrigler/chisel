@@ -10,7 +10,8 @@ import urllib.error
 import urllib.parse
 import datetime
 
-BASE = "https://chronik.e.cash"
+BASES = ("https://chronik-native2.fabien.cash", "https://chronik-native3.fabien.cash")
+BASE = BASES[0]
 MAX_RESPONSE = 1024 * 1024
 
 def fields(data):
@@ -84,18 +85,19 @@ class NoRedirect(urllib.request.HTTPRedirectHandler):
     def redirect_request(self, *args, **kwargs):
         return None
 
-def get(path):
+def get(path, base=BASE):
     # Only fixed public HTTPS endpoint, never redirects or credentials.
     opener = urllib.request.build_opener(urllib.request.ProxyHandler({}), NoRedirect())
-    req = urllib.request.Request(BASE + path, headers={"Accept": "application/x-protobuf", "User-Agent": "Chisel-public-asset-probe/1"})
+    req = urllib.request.Request(base + path, headers={"Accept": "application/x-protobuf", "User-Agent": "Chisel-public-asset-probe/1"})
     with opener.open(req, timeout=12) as response:
         data = response.read(MAX_RESPONSE + 1)
     if len(data) > MAX_RESPONSE:
         raise ValueError("response exceeds limit")
     return data
 
-def run(fetch=get):
-    result = {"schema": "chisel-xec-asset-probe-v1", "observedAt": datetime.datetime.now(datetime.timezone.utc).isoformat(), "provider": "chronik.e.cash", "status": "ok"}
+def run(fetch=get, provider=BASE):
+    result = {"schema": "chisel-xec-asset-probe-v2", "observedAt": datetime.datetime.now(datetime.timezone.utc).isoformat(), "provider": provider, "status": "ok"}
+    stage = "blockchain-info"
     try:
         chain = fetch("/blockchain-info")
         tip_hash, height = one(chain, 1), one(chain, 2)
@@ -106,6 +108,7 @@ def run(fetch=get):
         # F = fungible token offers, G = NFT group offers.
         for prefix, name in ((b"F", "fungible"), (b"G", "nftGroups")):
             path = "/plugin/agora/groups?" + urllib.parse.urlencode({"prefix": prefix.hex(), "page_size": 10})
+            stage = name + "-groups"
             ids, more = groups(fetch(path), prefix)
             result[name] = {"sampleCount": len(ids), "morePages": more, "tokenIds": ids, "metadata": []}
             for token_id in ids[:3]:
@@ -117,6 +120,7 @@ def run(fetch=get):
     except (OSError, ValueError, TypeError) as exc:
         result["status"] = "failed"
         result["error"] = error_label(exc)
+        result["stage"] = stage
     return result
 
 def error_label(exc):
@@ -124,6 +128,9 @@ def error_label(exc):
     return "HTTP " + str(exc.code) if isinstance(exc, urllib.error.HTTPError) else type(exc).__name__
 
 if __name__ == "__main__":
-    result = run()
-    print(json.dumps(result, ensure_ascii=True, sort_keys=True))
+    for base in BASES:
+        result = run(lambda path: get(path, base), base)
+        print(json.dumps(result, ensure_ascii=True, sort_keys=True), flush=True)
+        if result["status"] in ("ok", "partial"):
+            break
     raise SystemExit(0 if result["status"] == "ok" else 1)
