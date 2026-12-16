@@ -51,6 +51,7 @@ case "${1:-all}" in
     node --check js/chisel.interactions.ui.js
     node --check js/chisel.portal.queue.js
     node --check js/chisel.thunderwords.js
+    node --check js/chisel.marketplace.js
     node --check js/chisel.portal.js
     node --check js/chisel.evm.contracts.js
     node --check js/chisel.evm.write.js

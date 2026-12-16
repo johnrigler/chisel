@@ -1,0 +1,35 @@
+/* The marketplace is a full-document overlay, not a restyled Portal table. */
+#chiselMarketplace{--market-bg:#f4f2ea;--market-paper:#fffdf8;--market-ink:#172d2b;--market-muted:#526c65;--market-line:#d4dfd5;--market-accent:#0e6457;--market-soft:#dcebe2;color-scheme:light;background:var(--market-bg);color:var(--market-ink);font:16px/1.45 system-ui,sans-serif;position:fixed;inset:0;width:100vw;height:100dvh;max-width:none;max-height:none;margin:0;padding:0;border:0;border-radius:0;overflow:auto;box-sizing:border-box}
+#chiselMarketplace:not([open]){display:none}#chiselMarketplace *,#chiselMarketplace *::before,#chiselMarketplace *::after{box-sizing:border-box}
+#chiselMarketplace::backdrop{background:var(--market-bg)}
+#chiselMarketplace .market-head{position:sticky;top:0;z-index:2;background:var(--market-paper);border-bottom:1px solid var(--market-line);padding:12px max(16px,calc((100vw - 1180px)/2));display:flex;align-items:center;justify-content:space-between;gap:12px}
+#chiselMarketplace .market-head strong{font-size:19px;letter-spacing:-.5px}#chiselMarketplace .market-head small{display:block;color:var(--market-muted);font-size:12px}
+#chiselMarketplace button,#chiselMarketplace select,#chiselMarketplace input{font:inherit;color:var(--market-ink);background:var(--market-paper);border:1px solid var(--market-line);padding:10px 13px;min-height:44px;border-radius:9px;text-transform:none;letter-spacing:normal;box-shadow:none}
+#chiselMarketplace button{cursor:pointer}#chiselMarketplace button:hover{border-color:var(--market-accent)}#chiselMarketplace button:focus-visible,#chiselMarketplace a:focus-visible,#chiselMarketplace input:focus-visible,#chiselMarketplace select:focus-visible{outline:3px solid #cf872e;outline-offset:2px}
+#chiselMarketplace a{color:var(--market-accent);text-decoration:underline;text-underline-offset:3px}
+#chiselMarketplace .market-shell{max-width:1180px;margin:0 auto;padding:24px 16px 40px}
+#chiselMarketplace .market-tabs{display:flex;gap:8px;flex-wrap:wrap;margin-bottom:24px}
+#chiselMarketplace .market-tabs button[aria-pressed=true]{background:var(--market-accent);color:#fff;border-color:var(--market-accent)}
+#chiselMarketplace h1{font-size:clamp(25px,4vw,39px);line-height:1.12;letter-spacing:-1px;color:var(--market-ink);margin:0 0 8px}#chiselMarketplace h2{font-size:20px;margin:0 0 12px;color:var(--market-ink)}#chiselMarketplace h3{font-size:17px;color:var(--market-ink);margin:0 0 6px}
+#chiselMarketplace p{margin:0 0 12px}#chiselMarketplace .market-muted{color:var(--market-muted);font-size:13px;line-height:1.5}#chiselMarketplace .market-kicker{font-size:12px;font-weight:700;color:var(--market-accent);margin-bottom:6px}
+#chiselMarketplace .market-title{display:flex;justify-content:space-between;align-items:flex-start;gap:12px;flex-wrap:wrap;margin-bottom:18px}
+#chiselMarketplace .market-tools{display:flex;align-items:center;gap:8px;flex-wrap:wrap;margin:12px 0 18px}#chiselMarketplace .market-tools input{flex:1;min-width:160px}
+#chiselMarketplace .market-grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(165px,1fr));gap:12px}
+#chiselMarketplace button.market-card{background:var(--market-paper);padding:14px;text-align:left;display:flex;flex-direction:column;gap:5px;min-width:0;border-radius:14px}
+#chiselMarketplace .market-icon{width:82px;height:82px;display:grid;place-items:center;position:relative;background:var(--market-soft);border-radius:14px;overflow:hidden;margin-bottom:8px;color:var(--market-accent);font-size:24px;font-weight:800}
+#chiselMarketplace .market-icon img{position:absolute;inset:0;width:100%;height:100%;object-fit:contain;background:var(--market-paper)}
+#chiselMarketplace .market-icon img[hidden]{display:none}
+#chiselMarketplace .market-name{font-weight:730;line-height:1.25;overflow-wrap:anywhere}#chiselMarketplace .market-id{color:var(--market-muted);font:12px ui-monospace,monospace;overflow-wrap:anywhere}
+#chiselMarketplace .market-tags{display:flex;gap:5px;flex-wrap:wrap;margin-top:4px}#chiselMarketplace .market-tag{font-size:11px;padding:3px 7px;border-radius:20px;background:var(--market-soft);color:var(--market-accent);font-weight:650}
+#chiselMarketplace .market-panel{background:var(--market-paper);border:1px solid var(--market-line);border-radius:15px;padding:18px;margin:12px 0}
+#chiselMarketplace .market-details{display:flex;align-items:flex-start;gap:18px;flex-wrap:wrap}#chiselMarketplace .market-details .market-icon{width:126px;height:126px;font-size:35px}
+#chiselMarketplace .market-details>div:last-child{flex:1;min-width:180px}
+#chiselMarketplace .market-statgrid{display:grid;grid-template-columns:repeat(auto-fit,minmax(130px,1fr));gap:10px;margin:16px 0}
+#chiselMarketplace .market-stat{background:var(--market-soft);padding:12px;border-radius:10px}#chiselMarketplace .market-stat strong{display:block;font-size:20px;overflow-wrap:anywhere}
+#chiselMarketplace .market-chart svg{width:100%;display:block;overflow:visible;color:var(--market-ink)}#chiselMarketplace .market-chart{min-width:0}
+#chiselMarketplace .market-event{border-top:1px solid var(--market-line);padding:12px 0;display:flex;justify-content:space-between;align-items:flex-start;gap:10px;flex-wrap:wrap}
+#chiselMarketplace .market-event:first-of-type{border-top:0}#chiselMarketplace .market-event p{margin:4px 0 0}
+#chiselMarketplace .market-controls{display:flex;align-items:flex-end;gap:8px;flex-wrap:wrap}#chiselMarketplace .market-controls label{display:grid;gap:3px;font-size:12px;color:var(--market-muted);font-weight:600}
+#chiselMarketplace table{width:100%;border-collapse:collapse;font-size:13px;color:var(--market-ink)}#chiselMarketplace th,#chiselMarketplace td{border-bottom:1px solid var(--market-line);padding:8px;text-align:left}
+#chiselMarketplace .market-table-scroll{overflow:auto;max-height:380px}
+@media(max-width:520px){#chiselMarketplace .market-head{padding:9px 12px}#chiselMarketplace .market-shell{padding:16px 12px 32px}#chiselMarketplace .market-grid{grid-template-columns:repeat(2,minmax(0,1fr));gap:9px}#chiselMarketplace button.market-card{padding:10px}#chiselMarketplace .market-panel{padding:12px}#chiselMarketplace .market-controls select{max-width:calc(100vw - 52px)}#chiselMarketplace .market-icon{width:66px;height:66px}}

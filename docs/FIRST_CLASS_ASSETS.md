@@ -1,6 +1,6 @@
 # First-class assets and eCash discovery
 
-Status: design plus successful bounded public provider and distributor probes, 2026-12-15 Mountain time (2026-12-16 UTC). No browser feature or wallet import yet.
+Status: design plus successful bounded public provider and distributor probes, 2026-12-15 Mountain time (2026-12-16 UTC). Read-only marketplace browser prototype in release 2.10.44; no wallet import.
 
 ## Asset identity and views
 
@@ -75,3 +75,10 @@ All 10 sampled XECX tagged rounds were also confirmed and wholly funded by the k
 The initial annual registration and Voices collection live in [chisel_2026/ledger-registry](https://github.com/johnrigler/chisel_2026/tree/main/ledger-registry). A ledger's domain-specific application may have rich market, token and distribution activity; the common Chisel feed must remain a curated collection of meaningful native transactions. Do not automatically publish every token listing, transfer or recurring payment into the common feed. A native transaction may appear in more than one view without duplicating custody. One reviewed selection is stored in the annual `data/index/selected/ecash.json`; the annual catalog refresh merges explicit selections only.
 
 The first eCash selection is the September 10 GitHub invitation, block 966139, transaction `6a8bcab90a39afb366e5488cb30e52052551f7491d484185b8b834e9c805e607`. The Chronik serialized transaction was 65,119 bytes, independently SHA256d-verified against its TXID, with 1,901 outputs. Output 0 contains classic `drop`, the 32-byte XECX token ID and a UTF-8 message. Block coordinates/finality are provider-reported, not an independently verified inclusion proof. The current annual JSON capture retains exact wire hex and all decoded output scripts and atom values, compatible with the current reader; no new ledger transaction was constructed or broadcast. The shared payload reader recognizes this exact three-push message structure without dropping any original HEX/Base64 bytes. The registry and general stream reference the same archived native record, while other market observations remain unselected.
+
+
+## First marketplace release (2.10.44)
+
+Open `index.html?mode=portal&app=marketplace`. This is a full-screen dialog inside the running Chisel document, not a new Portal feed. Gallery, Distributions and Interactions share one cached public dataset. Asset details link stable token IDs and sample evidence; return closes the dialog without restarting Chisel. The public register owns the static snapshot in the origin year (2026), alongside the ledger profile. A deployment may set `marketplaceSnapshot` in the existing Portal configuration to a static mirror with the adjacent profile.
+
+Generate the sample with `python3 tools/build_marketplace_snapshot.py --market debug/xec-asset-probe-v2.ts --markers debug/xec-marker-probe-v1.ts --output <annual-register>/ecash-marketplace.json`. Source: existing dispatcher transcripts xec-asset-probe-v2 and xec-marker-probe-v1. It preserves 20 sampled Agora groups, 24 classic-drop token identities and ten tagged, distributor-funded XECX payout rounds; deduplicate token identities with the registered examples. No new scanner, credentials, or account history. Optional off-chain token images use the eTokens icon service, with explicit placeholders. Daily UTC observations are gaps when unknown; even observed dates may be incomplete. Normalize by the round-reported eligible token quantity, not by a user's wallet balance. FIRMA has no validated payout rounds in the input. Prices, actual offers/fills, personal payouts, complete history, NFT instances, and shared live indexing remain future work. No marketplace activity is added to the general feed.
