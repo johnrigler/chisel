@@ -368,3 +368,28 @@ measures requests and control reads, not browser frame timing.
 Recheck cold/warm diagnostics on the Chromebook before claiming
 a live wall-clock improvement. No change to index coverage,
 custody, provider calls or signing.
+
+### One-shot FileProxy latency diagnostic (2026-12-16)
+
+The operator approved a bounded dispatcher diagnostic after external
+samples returned HTTP 200 with 5.9 s ping and 4.1 s for an annual page.
+The existing idle, sync-enabled dispatcher runs the fixed job once,
+with a 180-second outer timeout. It measures two samples each of ping
+and the 100-record initial annual UTXO page over daemon loopback
+(127.0.0.1:47799), Apache loopback TLS (normal certificate verification
+and explicit loopback DNS resolution), and the public rigler.org
+hostname. Each GET is bounded to eight seconds, with no redirects,
+credentials or provider calls. Curl reports cumulative DNS, connect,
+TLS, first-byte and total timings. Only scalar timings, status,
+response sizes, counts and coverage counts leave the host.
+
+The SQLite phase reads the default FileProxy root registry privately,
+deduplicates annual catalogs and executes the existing listing SQL
+(first page, 101 candidates) read-only for up to 12 catalogs, with a
+two-second budget each and temporary sort detection. It does not
+enumerate transaction trees, rebuild catalogs, change config or
+restart services. A daemon started with a non-default config may
+use different roots; compare its coverage count to the SQL results.
+The fixed result path is debug/fileproxy-latency-v1.ts. Absence of
+the transcript means remote execution is not yet confirmed; a result
+with HTTP or SQL errors still provides bounded diagnostic evidence.

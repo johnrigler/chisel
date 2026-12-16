@@ -138,3 +138,11 @@ if [[ "$status" == current && "$sync_enabled" == true && "$sync_status" == not-n
         printf 'Public eCash marker probe or publication failed; local transcript retained.\n' >&2
     fi
 fi
+
+
+# One-shot read-only FileProxy latency comparison (operator approved).
+if [[ "$status" == current && "$sync_enabled" == true && "$sync_status" == not-needed ]]; then
+    if ! bash "$core/debug/dispatch-fileproxy-latency.sh" "$core" "$state" "$local_rev"; then
+        printf 'FileProxy latency diagnostic or publication failed; local transcript retained.\n' >&2
+    fi
+fi
