@@ -106,7 +106,10 @@ function serializeBundle(rows){
 
   function transactionTextUrlRanges(value) {
     const text = String(value || ""), links = [];
-    const pattern = /(?:https?|ipfs):\/\/[^\s'"<>]+/gi;
+    // In prose, unescaped CJK sentence punctuation separates a URL from
+    // adjacent words even without whitespace. Percent-encoded punctuation
+    // and ordinary Unicode path letters remain part of the link.
+    const pattern = /(?:https?|ipfs):\/\/[^\s'"<>\u3001\u3002\uFF01\uFF0C\uFF1B\uFF1F]+/gi;
     let match;
     while ((match = pattern.exec(text))) {
       // A Markdown label and its destination can contain adjacent URLs.

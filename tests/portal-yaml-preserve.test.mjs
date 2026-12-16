@@ -167,3 +167,30 @@ test('YAML uses one CSS presentation and leads the expanded record page', async 
   assert.match(evm, /const reading = portalPayloadForRow\(row\);/);
   assert.match(evm, /const yamlRecord = reading.preformatted \? reading.text : "";/);
 });
+
+test('CJK sentence punctuation never extends a prose URL into the next words', () => {
+  const node = tag => ({tag, children: [], textContent: '', appendChild(child) { this.children.push(child); }});
+  const context = {
+    document: {createElement: node, createTextNode(text) { const n = node('#text'); n.textContent = text; return n; }},
+    window: {location: {href: 'https://example.org/'}},
+  };
+  installPortalBrowserDependencies(context);
+  const bundle = context.window.CHISEL_BUNDLE;
+  const invitation = "Hi, I'm alitayin. Please give a star to the project I'm working on: https://dub.sh/zy7g08m，and reply to this message with your GitHub username, and I'll send you 100,000 XEC";
+  const pre = node('pre'); bundle.appendLinkedTransactionText(pre, invitation);
+  assert.equal(pre.children.map(child => child.textContent).join(''), invitation);
+  assert.deepEqual(pre.children.filter(child => child.tag === 'a').map(child => [child.textContent, child.href]), [
+    ['https://dub.sh/zy7g08m', 'https://dub.sh/zy7g08m']
+  ]);
+  for (const delimiter of ['，', '。', '、', '；', '！', '？']) {
+    const input = 'See https://example.org/a' + delimiter + '继续 https://example.org/b';
+    const ranges = bundle.transactionTextUrlRanges(input);
+    assert.equal(ranges.length, 2);
+    assert.equal(ranges[0].raw, 'https://example.org/a');
+    assert.equal(input[ranges[0].end], delimiter);
+    assert.equal(ranges[1].raw, 'https://example.org/b');
+  }
+  const exact = 'https://example.org/中文%EF%BC%8Ctext?q=a,b';
+  assert.equal(bundle.transactionTextUrlRanges(exact)[0].raw, exact);
+  assert.equal(bundle.safePayloadUrl('https://example.org/中文，文件'), 'https://example.org/%E4%B8%AD%E6%96%87%EF%BC%8C%E6%96%87%E4%BB%B6');
+});
