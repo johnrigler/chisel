@@ -71,3 +71,22 @@ test("BSV OP_FALSE OP_RETURN keeps the original script and recognizes provider t
   assert.equal(truncated.text, "");
   assert.match(truncated.label, /Truncated/);
 });
+
+
+test("eCash drop separates the token ID from the readable invitation without losing bytes", () => {
+  const script = "6a0464726f7020c67bf5c2b6d91cfb46a5c1772582eff80d88686887be10aa63b0945479cf4ed44caf48692c2049276d20616c69746179696e2e20506c6561736520676976652061207374617220746f207468652070726f6a6563742049276d20776f726b696e67206f6e3a2068747470733a2f2f6475622e73682f7a79376730386defbc8c616e64207265706c7920746f2074686973206d657373616765207769746820796f75722047697448756220757365726e616d652c20616e642049276c6c2073656e6420796f75203130302c30303020584543";
+  const payload = P.fromScript(script);
+  assert.equal(payload.protocol, "drop");
+  assert.equal(payload.tokenId, "c67bf5c2b6d91cfb46a5c1772582eff80d88686887be10aa63b0945479cf4ed4");
+  assert.equal(payload.text, "Hi, I'm alitayin. Please give a star to the project I'm working on: https://dub.sh/zy7g08m，and reply to this message with your GitHub username, and I'll send you 100,000 XEC");
+  assert.equal(payload.kind, "utf8");
+  assert.equal(payload.messageHex, Buffer.from(payload.text).toString("hex"));
+  assert.equal(payload.messageBytes, Buffer.byteLength(payload.text));
+  assert.equal(payload.hex, "64726f70" + payload.tokenId + payload.messageHex);
+  assert.equal(Buffer.from(payload.base64, "base64").toString("hex"), payload.hex);
+  assert.equal(payload.scriptHex, script);
+  const markerOnly = P.fromScript("6a0464726f7020" + payload.tokenId);
+  assert.equal(markerOnly.protocol, undefined);
+  assert.equal(markerOnly.text, "");
+  assert.equal(P.fromScript("6a0464726f7020" + payload.tokenId + "01ff").kind, "binary");
+});

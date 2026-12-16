@@ -35,6 +35,7 @@
     if (!/^(?:00)?6a(?:[0-9a-f]{2})*$/.test(clean)) throw new Error("Invalid OP_RETURN script HEX.");
     const bytes = Uint8Array.from(clean.match(/../g), function (pair) { return parseInt(pair, 16); });
     let offset = clean.startsWith("006a") ? 2 : 1, hex = "";
+    const pushes = [];
     while (offset < bytes.length) {
       const op = bytes[offset++];
       let length = op;
@@ -45,10 +46,23 @@
         for (let i = 0; i < width; i += 1) length += bytes[offset++] * Math.pow(256, i);
       } else if (op > 75) throw new Error("Non-push opcode in OP_RETURN.");
       if (offset + length > bytes.length) throw new Error("Truncated OP_RETURN payload.");
-      hex += clean.slice(offset * 2, (offset + length) * 2);
+      const push = clean.slice(offset * 2, (offset + length) * 2);
+      pushes.push(push);
+      hex += push;
       offset += length;
     }
-    return Object.assign(describe(hex), {scriptHex: clean});
+    const payload = describe(hex);
+    // eCash classic drop: Lokad ID, recipient token ID, optional message.
+    // A token ID is binary, so decode the third push alone; preserve the
+    // complete concatenated payload and script for exact-byte export.
+    if (clean.startsWith("6a") && pushes.length === 3 && pushes[0] === "64726f70" && pushes[1].length === 64) {
+      const message = describe(pushes[2]);
+      if (message.text && message.kind !== "binary") Object.assign(payload, {
+        protocol: "drop", tokenId: pushes[1], messageHex: pushes[2], messageBytes: message.bytes,
+        text: message.text, kind: message.kind, label: "drop message · " + message.bytes + " text bytes"
+      });
+    }
+    return Object.assign(payload, {scriptHex: clean});
   }
 
   function fromOutput(output) {
