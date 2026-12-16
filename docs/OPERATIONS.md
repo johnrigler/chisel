@@ -450,7 +450,7 @@ can use `c.L.XEC.stat`, `c.L.XEC.tail`, `c.L.XEC.coverage` and
 `c.L.XEC.search` for private, local investigation state.
 
 Selected confirmed public-drop raw bytes are double-SHA256 checked against
-their txid and staged without overwrite at the v2 coordinates under private
+their txid and staged with native metadata sidecars at the v2 coordinates under private
 state. The annual root-custody cutover is still pending, so the job does not
 add root-layout files to live annual archives ahead of their readers and
 indexers. It reports this distinction explicitly.

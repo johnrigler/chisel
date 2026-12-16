@@ -157,6 +157,26 @@ def summarize(frontier, provider):
             "graphEdges": edges}, selected
 
 
+def create_original(path, payload):
+    """Atomic append-only publication inside the private staging root."""
+    if any(ancestor.is_symlink() for ancestor in (path, *path.parents)):
+        raise ValueError("symlink in archive stage")
+    path.parent.mkdir(mode=0o700, parents=True, exist_ok=True)
+    with tempfile.NamedTemporaryFile(dir=path.parent, delete=False) as f:
+        tmp = Path(f.name)
+        f.write(payload)
+        f.flush()
+        os.fsync(f.fileno())
+    try:
+        try:
+            os.link(tmp, path)
+        except FileExistsError:
+            if path.read_bytes() != payload:
+                raise ValueError("archive destination conflict") from None
+    finally:
+        tmp.unlink()
+
+
 def stage_raw(state, provider, choice):
     paths = []
     for txid, tx in sorted(choice.items()):
@@ -168,21 +188,19 @@ def stage_raw(state, provider, choice):
             raise ValueError("block year outside configured archives")
         relative = archive_paths.transaction_path("xec", tx["height"], txid).relative_to("data/transactions").with_suffix(".tx")
         path = state / "archive-v2-stage" / str(year) / relative
-        path.parent.mkdir(mode=0o700, parents=True, exist_ok=True)
-        with tempfile.NamedTemporaryFile(dir=path.parent, delete=False) as f:
-            tmp = Path(f.name)
-            f.write(raw)
-            f.flush()
-            os.fsync(f.fileno())
-        try:
-            try:
-                os.link(tmp, path)
-            except FileExistsError:
-                if path.read_bytes() != raw:
-                    raise ValueError("archive destination conflict") from None
-        finally:
-            tmp.unlink()
+        # Match chisel_2026/native_custody.py; readers verify this sidecar
+        # independently of the provider envelope, which is deliberately not archived.
+        meta = {"schema": "chisel-native-transaction-v1", "coin": "xec", "txid": txid,
+                "size": len(raw), "blockHeight": tx["height"], "blockHash": tx["blockHash"],
+                "blockTime": tx["timestamp"], "source": "chronik",
+                "txidVerified": True, "txidAlgorithm": "sha256d",
+                "wireSha256": hashlib.sha256(raw).hexdigest(),
+                "selectionReasons": ["xec-communication-001-public-drop"]}
+        create_original(path, raw)
+        sidecar = path.with_suffix(".meta.json")
+        create_original(sidecar, (json.dumps(meta, sort_keys=True, separators=(",", ":")) + "\n").encode())
         paths.append({"archive": f"chisel_{year}", "path": relative.as_posix(), "txid": txid,
+                      "metadata": relative.with_suffix(".meta.json").as_posix(),
                       "blockHash": tx["blockHash"], "bytes": len(raw)})
     return paths
 

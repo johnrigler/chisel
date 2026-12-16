@@ -1,4 +1,5 @@
 import hashlib
+import json
 from pathlib import Path
 import tempfile
 import unittest
@@ -63,6 +64,10 @@ class Investigation(unittest.TestCase):
             self.assertEqual(rows[0]["path"], f"xec/1001/1001999/{txid}.tx")
             dest = base / "archive-v2-stage/2026" / rows[0]["path"]
             self.assertEqual(dest.read_bytes(), data)
+            meta = json.loads(dest.with_suffix(".meta.json").read_text())
+            self.assertEqual(meta["wireSha256"], hashlib.sha256(data).hexdigest())
+            self.assertEqual(meta["blockHeight"], 1_001_999)
+            self.assertTrue(meta["txidVerified"])
             x.stage_raw(base, Provider(), capture)
             dest.write_bytes(b"existing")
             with self.assertRaisesRegex(ValueError, "conflict"):
