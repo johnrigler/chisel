@@ -857,7 +857,7 @@ test("archive link is gated by deployed viewer revision and reachable native fil
   const seen=[];
   const request=async (url,opts)=>{
     seen.push(url);
-    return {ok:!url.endsWith(".tx"),text:async()=>'<script>const RAW_BASE = "https://raw.githubusercontent.com/johnrigler/chisel_2026/'+revision+'/";</script>'};
+    return {ok:!(opts.method === "HEAD" && url.endsWith(".tx")),text:async()=>'<script>const RAW_BASE = "https://raw.githubusercontent.com/johnrigler/chisel_2026/'+revision+'/";</script>'};
   };
   assert.equal(f.record.verifiedArchivePageUrl(row,""),"");
   assert.equal(await f.record.verifyArchivePage(row,"",request),"");

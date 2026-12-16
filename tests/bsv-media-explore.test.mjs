@@ -90,6 +90,9 @@ test('record controls, search results and file buttons retain node identity duri
     parentUrl: (_coin,id) => 'https://example.org/?txid='+id, openParent() {}, showTwetch() {}, hydrate: async row => row,
     checkFileProxy: async () => 'connected', checkScanner: async () => { throw new Error('HTTP 404'); }, refresh: async () => {}});
   controller.setRow(catalog[0]);
+  const panel = nodes.get('#portalRecordExplore');
+  assert.equal(nodes.get('#portalRecordResults').children.length, 0, 'collapsed Explore does not render results');
+  panel.open = true; panel.events.toggle();
   const query = nodes.get('#portalRecordSearch'), type = nodes.get('#portalRecordFileType');
   type.value = 'images'; query.value = 'jpeg'; query.events.input();
   const firstResult = nodes.get('#portalRecordResults').children[0];

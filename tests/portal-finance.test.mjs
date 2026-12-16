@@ -57,10 +57,10 @@ test('visible ledger data returns before a slow FileProxy save completes', async
   let finishSave, savedOptions;
   const saving = new Promise(resolve => { finishSave = resolve; });
   const load = new Function('TXID_RE', 'state', 'rowKey', 'configBool', 'getThunderwords',
-    'indexCanFetch', 'autoSaveTransactionMaybe', source.slice(start, end) + '\nreturn loadTransactionLocalFirst;')(
+    'indexCanFetch', 'autoSaveTransactionMaybe', 'normalizeCoinName', source.slice(start, end) + '\nreturn loadTransactionLocalFirst;')(
     /^[a-f0-9]{64}$/, {portalRowKeys: {}}, () => 'row', () => false,
     () => ({fetchTransaction: async () => ({json: raw, url: 'https://ledger.example/tx'})}), () => true,
-    (json, txid, entry, options) => { assert.equal(json, raw); savedOptions = options; return saving; }
+    (json, txid, entry, options) => { assert.equal(json, raw); savedOptions = options; return saving; }, coin => coin.toLowerCase()
   );
   const result = await Promise.race([
     load({coin: 'litecoin'}, raw.txid, 'litecoin', {deferCache: true}),

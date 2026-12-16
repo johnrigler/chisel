@@ -328,3 +328,26 @@ not full archive byte/chain validation or live cutover. No annual
 repository HEAD or working checkout was changed. Reconcile local
 unpublished data and coordinate shared reader/writer/Actions changes,
 catalog regeneration and gallery classification before publishing.
+
+### Portal stabilization (2.10.41, 2026-12-16)
+
+Reproduced the 2.10.40 core baseline (603 passing, 18 failing).
+All 18 failures were in test fixtures or stale assertions: the
+preview DOM lacked insertBefore; Explore now renders on opening;
+the link-policy inventory had omitted two local Blob downloads;
+the explicit expansion guard includes MVC as well as BSV;
+the finance harness lacked normalizeCoinName; the archive viewer
+fixture mistook the viewer's path query for a native-file HEAD.
+Preserve the existing safety and presentation assertions.
+
+A successful full manifest import now retains its small report
+per Portal load generation and canonical manifest URL. Concurrent
+callers join pending imports; sequential non-refresh callers reuse
+the report without downloading, parsing or merging the catalog.
+A failed import can be retried; explicit refresh and reset still
+allow new data. Discovery refresh does not also force a second full
+import through the selected annual archive. No changes to custody
+paths, weekly coverage, cache limits, ledger providers or signing.
+The 19 MB annual index exceeds the existing 16 MiB entry limit;
+this change removes repeat import work within the active generation
+rather than increasing persistent storage on mobile devices.

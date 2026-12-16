@@ -3746,7 +3746,41 @@
     return report;
   }
 
+  // A completed catalog is already represented by the row store. Retain
+  // only its small report, not the downloaded index or another parsed copy.
+  const staticManifestImports = new Map();
   async function loadStaticManifest(manifestUrl, opts) {
+    const generation = opts && opts.generation !== undefined ? opts.generation : state.portalLoadGeneration;
+    if (generation !== state.portalLoadGeneration) return null;
+    const key = new URL(manifestUrl, window.location.href).href;
+    const previous = staticManifestImports.get(key);
+    if (previous && previous.generation === generation) {
+      if (previous.pending) {
+        const report = await previous.promise;
+        return report && generation === state.portalLoadGeneration ?
+          Object.assign({}, report, {added:0, updated:0, reused:true}) : null;
+      }
+      if (!(opts && opts.refresh)) {
+        return Object.assign({}, previous.report, {added:0, updated:0, reused:true});
+      }
+    }
+    const entry = {generation, pending:true};
+    entry.promise = importStaticManifest(manifestUrl, Object.assign({}, opts, {generation}))
+      .then(report => {
+        if (report && generation === state.portalLoadGeneration) {
+          entry.report = report;
+          entry.pending = false;
+        } else if (staticManifestImports.get(key) === entry) staticManifestImports.delete(key);
+        return report;
+      }).catch(error => {
+        if (staticManifestImports.get(key) === entry) staticManifestImports.delete(key);
+        throw error;
+      });
+    staticManifestImports.set(key, entry);
+    return entry.promise;
+  }
+
+  async function importStaticManifest(manifestUrl, opts) {
     const label = (opts && opts.label) || manifestUrl;
     const generation = opts && opts.generation !== undefined ? opts.generation : state.portalLoadGeneration;
     const loaded = await staticTransport.loadManifest(manifestUrl, {
@@ -3906,14 +3940,19 @@
     // Discovery feeds supplement the legacy mirror fallbacks. Load every
     // configured feed so an available general mirror never hides BSV history.
     const discovery = normalizePathList(configValue("staticDiscoveryManifestPaths", null), []);
+    const discoveryLoaded = new Set();
     for (const manifest of discovery) {
-      try { reports.push(await loadStaticManifest(manifest, {label: manifest.includes("chisel_2026/") ? "Chisel 2026 archive" : "BSV public history", badge: "scan", silent: true, refresh: !!(opts && opts.refresh)})); }
+      try {
+        const report = await loadStaticManifest(manifest, {label: manifest.includes("chisel_2026/") ? "Chisel 2026 archive" : "BSV public history", badge: "scan", silent: true, refresh: !!(opts && opts.refresh)});
+        if (report) { reports.push(report); discoveryLoaded.add(manifest); }
+      }
       catch (error) { reports.push({source: manifest, error: error.message || String(error)}); }
     }
     reports.push.apply(reports, http.reports);
     const custodian=await loadCustodianFeed(opts);
     if(custodian)reports.push(custodian);
-    const archive = await loadSelectedPortalArchive({quiet: true, refresh: !!(opts && opts.refresh)});
+    const archive = await loadSelectedPortalArchive({quiet: true,
+      refresh: !!(opts && opts.refresh) && !discoveryLoaded.has(archiveManifestForYear(portalArchiveYear))});
     if (archive) reports.push(archive);
     requestPortalRender();
     setText("#portalThunderwordRaw", pretty({ staticDatasets: reports }));
@@ -5261,6 +5300,7 @@
     const publications = state.portalRows.filter(function (row) { return !!row.publication || !!row.recentPolygon; });
     state.portalLoadGeneration += 1;
     removeWeeklyCatalogPicker();
+    staticManifestImports.clear();
     staticTransport.resetPendingReads();
     loadingQueue.reset();
     state.liveLedgerHistories = Object.create(null);

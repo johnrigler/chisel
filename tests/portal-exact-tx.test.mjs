@@ -70,7 +70,7 @@ test('unknown archive year falls back to exact BSV provider without scanning all
   assert.equal(calls.length,3);
 });
 test('ordinary expansion enables explicit lookup without enabling it for background hydration',()=>{
-  assert.match(source,/rowCanHydrate\(row\) \|\| canonicalCoinForRow\(row\) === "bsv"/);
+  assert.match(source,/rowCanHydrate\(row\) \|\| \["bsv","mvc"\]\.includes\(canonicalCoinForRow\(row\)\)/);
   assert.match(source,/hydratePortalRow\(key, \{explicit:true\}\)/);
   assert.match(source,/opts && opts\.explicit && canonicalCoinForRow\(row\) === "bsv"/);
 });
