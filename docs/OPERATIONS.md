@@ -351,3 +351,20 @@ paths, weekly coverage, cache limits, ledger providers or signing.
 The 19 MB annual index exceeds the existing 16 MiB entry limit;
 this change removes repeat import work within the active generation
 rather than increasing persistent storage on mobile devices.
+
+### Portal rendering (2.10.42, 2026-12-16)
+
+The progressive importer still processes 500 records per batch,
+yields between batches and reports every batch's progress. It now
+requests stream rendering after the first batch, each four-batch
+group and the final batch rather than every batch. A deterministic
+22,000-row test requests 12 renders rather than 44, with all rows
+imported, 43 yields and 44 progress updates. Reset cancellation
+remains unchanged. Each synchronous filter pass reads the search
+field and enabled currencies once, with no cache across user
+actions or hydration. Tests cover exact TXID, address-history,
+ZERO, search, content-only, year and byte-size filters. This
+measures requests and control reads, not browser frame timing.
+Recheck cold/warm diagnostics on the Chromebook before claiming
+a live wall-clock improvement. No change to index coverage,
+custody, provider calls or signing.

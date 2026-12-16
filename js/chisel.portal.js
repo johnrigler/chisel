@@ -3717,6 +3717,7 @@
   // Static catalogs can contain tens of thousands of rich summaries. Import
   // bounded slices, yield to the UI, and preserve the entire discovery feed.
   const STATIC_IMPORT_PAGE_SIZE = 500;
+  const STATIC_IMPORT_RENDER_PAGES = 4;
   async function mergeStaticCatalogProgressively(dataset, context, options) {
     const opts = options || {};
     const generation = opts.generation === undefined ? state.portalLoadGeneration : opts.generation;
@@ -3737,12 +3738,15 @@
       report.processed += page.length;
       if (source.length > STATIC_IMPORT_PAGE_SIZE) {
         if (opts.onProgress) opts.onProgress(report.processed, source.length);
-        requestPortalRender();
+        // Yield every batch, but do not redraw/filter the growing stream on
+        // every yield. Publish first and last batches and intermediate groups.
+        if (!offset || report.processed === source.length ||
+            report.processed % (STATIC_IMPORT_PAGE_SIZE * STATIC_IMPORT_RENDER_PAGES) === 0) requestPortalRender();
         if (report.processed < source.length) await yieldPortalThread();
       }
     }
     if (!current()) report.cancelled = true;
-    if (!report.cancelled && !opts.silent) requestPortalRender();
+    if (!report.cancelled && !opts.silent && source.length <= STATIC_IMPORT_PAGE_SIZE) requestPortalRender();
     return report;
   }
 
@@ -4545,8 +4549,7 @@
 
   const skulkerFinds = new Map();
 
-  function portalRowMatchesSearch(row) {
-    const needle = getPortalSearchText();
+  function portalRowMatchesSearch(row, needle = getPortalSearchText(), words) {
     if (!needle) return true;
     if (needle==="thunderword:zero") return !!window.CHISEL_PORTAL_EXPLORE?.zeroMarkerEvidence(row);
     if (needle.startsWith("skulker:")) {
@@ -4567,7 +4570,7 @@
     }
     if(needle.startsWith("app:") && window.CHISEL_PORTAL_EXPLORE){try{return window.CHISEL_PORTAL_EXPLORE.matchesFacet(row,{kind:"app",value:decodeURIComponent(needle.slice(4))});}catch(_){return false;}}
     const hay = searchableTextForRow(row);
-    return needle.split(/\s+/).filter(Boolean).every(function (part) { return hay.indexOf(part) !== -1; });
+    return (words || needle.split(/\s+/).filter(Boolean)).every(function (part) { return hay.indexOf(part) !== -1; });
   }
 
   const initialPortalFilters = new URLSearchParams(window.location.search);
@@ -4877,30 +4880,48 @@
     });
   }
 
-  function portalContentAllows(row) {
-    if (!portalContentOnly) return true;
-    const query = getPortalSearchText();
-    if (query && exactPortalSearchId(query) === String(row.txid || "").replace(/^0x/i,"").toLowerCase()) return true;
-    // Explicit ZERO searches include native transfers with no readable payload.
-    if (query==="thunderword:zero" && window.CHISEL_PORTAL_EXPLORE?.zeroMarkerEvidence(row)) return true;
-    // Explicit address histories and rabbit-trail address searches may reveal payments.
+  // Use one synchronous snapshot for an entire filter pass. In particular,
+  // do not query the search field and currency checkboxes for every row.
+  // Do not retain this across renders: user input and hydrated rows can change.
+  function readPortalFilterPass() {
     const search = $("#portalEvmWordSearch")?.value.trim() || "";
-    const trail = state.mainThunderword?.source === "rabbit-trail" ? state.mainThunderword.address : "";
-    if (trail && portalRowAddresses(row).some(address => canonicalMainThunderwordAddress(address) === canonicalMainThunderwordAddress(trail))) return true;
-    if (search && isPublicMainThunderwordAddress(search) &&
-        portalRowAddresses(row).some(address => canonicalMainThunderwordAddress(address) === canonicalMainThunderwordAddress(search))) return true;
+    const query = search.toLowerCase();
+    const enabled = new Map(), addresses = new Set();
+    if (portalContentOnly) {
+      const trail = state.mainThunderword?.source === "rabbit-trail" ? state.mainThunderword.address : "";
+      if (trail) addresses.add(canonicalMainThunderwordAddress(trail));
+      if (search && isPublicMainThunderwordAddress(search)) addresses.add(canonicalMainThunderwordAddress(search));
+    }
+    return {query, words:query.split(/\s+/).filter(Boolean), contentOnly:portalContentOnly,
+      exactId:portalContentOnly && query ? exactPortalSearchId(query) : "",
+      addresses, year:portalArchiveYear, minBytes:portalMinBytes,
+      sourceEnabled(id) {
+        if (!enabled.has(id)) enabled.set(id,getPortalFilterValue(id));
+        return enabled.get(id);
+      }
+    };
+  }
+
+  function portalContentAllows(row, filter) {
+    if (!filter.contentOnly) return true;
+    if (filter.exactId && filter.exactId === String(row.txid || "").replace(/^0x/i,"").toLowerCase()) return true;
+    // Explicit ZERO searches include native transfers with no readable payload.
+    if (filter.query==="thunderword:zero" && window.CHISEL_PORTAL_EXPLORE?.zeroMarkerEvidence(row)) return true;
+    // Explicit address histories and rabbit-trail address searches may reveal payments.
+    if (filter.addresses.size && portalRowAddresses(row).some(address =>
+        filter.addresses.has(canonicalMainThunderwordAddress(address)))) return true;
     return portalRowHasContent(row);
   }
 
-  function portalRowIsVisible(row) {
+  function portalRowIsVisible(row, filter) {
     const bytes = Number(row.summary?.transactionBytes || row.raw?.size || row.raw?.tx?.size || 0);
-    if (portalMinBytes && bytes < portalMinBytes) return false;
-    if (portalArchiveYear) {
+    if (filter.minBytes && bytes < filter.minBytes) return false;
+    if (filter.year) {
       const stamp = rowTime(row);
       const year = stamp > 0 ? new Date(stamp * 1000).getUTCFullYear() : 0;
-      if (!year || (portalArchiveYear === "Legacy" ? year >= 2019 : year !== Number(portalArchiveYear))) return false;
+      if (!year || (filter.year === "Legacy" ? year >= 2019 : year !== Number(filter.year))) return false;
     }
-    return getPortalFilterValue(sourceIdForRow(row)) && portalRowMatchesSearch(row) && portalContentAllows(row);
+    return filter.sourceEnabled(sourceIdForRow(row)) && portalRowMatchesSearch(row,filter.query,filter.words) && portalContentAllows(row,filter);
   }
 
   function installPortalYearFilter() {
@@ -4962,8 +4983,9 @@
   }
 
   function getFilteredPortalRows() {
-    const rows = state.portalRows.filter(portalRowIsVisible);
-    const ids = skulkerFinds.get(getPortalSearchText());
+    const filter = readPortalFilterPass();
+    const rows = state.portalRows.filter(row => portalRowIsVisible(row,filter));
+    const ids = skulkerFinds.get(filter.query);
     if (ids) rows.sort(function (a, b) { return ids.indexOf(a.txid) - ids.indexOf(b.txid); });
     else if (rows.length && rows.every(row => sourceIdForRow(row) === "bsv")) {
       // A blockchain position is authoritative even when the date is missing.
