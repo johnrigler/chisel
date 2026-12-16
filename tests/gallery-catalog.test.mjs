@@ -95,3 +95,80 @@ test('native BSV archive bytes are decoded and txid verified',async()=>{
   const blob=await ctx.CHISEL_GALLERY.decodePreview(row,new AbortController().signal);
   assert.deepEqual(Buffer.from(await blob.arrayBuffer()),jpeg);
 });
+
+test('gallery swipe directions match the requested finger movement; short and diagonal moves do not act',async()=>{
+  const {CHISEL_GALLERY:g}=await fixture();
+  for (const [dx,dy,action] of [
+    [0,-70,'previous'],[0,70,'next'],[-70,0,'smaller'],[70,0,'larger'],
+    [-70,20,'smaller'],[20,70,'next'],[30,0,''],[0,47,''],[70,70,''],[-80,-70,'']
+  ]) assert.equal(g.swipeDirection(dx,dy),action);
+});
+
+test('gallery density changes both the thumbnail dimensions and the number of records in a viewport-sized page',async()=>{
+  const {CHISEL_GALLERY:g}=await fixture();
+  for (const [width,height] of [[328,500],[740,380],[1100,680]]) {
+    const layouts=Array.from({length:6},(_,i)=>g.galleryLayout(width,height,i));
+    for (const layout of layouts) {
+      const rowCount=layout.pageSize/layout.columns;
+      assert.ok(Number.isInteger(rowCount) && layout.pageSize>=1);
+      assert.ok(rowCount*(layout.imageHeight+22)+(rowCount-1)*12<=height);
+    }
+    for (let i=1;i<layouts.length;i++) {
+      assert.ok(layouts[i].pageSize<=layouts[i-1].pageSize);
+      assert.ok(layouts[i].imageHeight>=layouts[i-1].imageHeight);
+    }
+    assert.ok(layouts[0].pageSize>layouts.at(-1).pageSize);
+  }
+  assert.equal(g.galleryLayout(100,20,5).pageSize,1,'retain one accessible record in an unusually short viewport');
+});
+
+test('gallery pointer events turn pages, adjust density, suppress swipe clicks and preserve taps',async()=>{
+  const eventHandlers=new Map(), rootHandlers=new Map();
+  const dimensions={width:328,top:220};
+  const node=()=>({children:[],style:{setProperty(){}},append(...children){this.children.push(...children);},
+    replaceChildren(){this.children=[];},getBoundingClientRect(){return dimensions;},
+    addEventListener(type,callback){eventHandlers.set(type,callback);}});
+  const elements=Object.fromEntries(['gallery','status','page','year','coin','prev','next','smaller','larger','refresh'].map(id=>[id,node()]));
+  elements.coin.value='mvc';
+  const records=Array.from({length:180},(_,i)=>make('mvc',{imageAssetPath:'assets/mvc/ab/img.png',blockTime:1800000000-i},i.toString(16).padStart(64,'0')));
+  const ctx=vm.createContext({URL,URLSearchParams,AbortController,AbortSignal,Response,location:{href:'https://host.test/thumbnails.html',search:''},
+    innerHeight:780,scrollY:0,document:{getElementById:id=>elements[id],createElement:node},
+    addEventListener(type,callback){rootHandlers.set(type,callback);},
+    fetch:async url=>Response.json(String(url)==='chisel.portal.config.json'?{archiveManifests:{2026:base}}:
+      String(url)===base?{defaultIndex:'catalog.json'}:{transactions:records})});
+  vm.runInContext(await readFile(new URL('../js/chisel.gallery.js',import.meta.url),'utf8'),ctx);
+  for (let i=0;i<20 && !elements.gallery.children.length;i++) await new Promise(resolve=>setImmediate(resolve));
+  const count=()=>elements.gallery.children.length;
+  const visible=()=>elements.gallery.children.map(link=>link.href);
+  const label=()=>elements.page.textContent;
+  assert.match(label(),/^Page 1 of/);
+  const initial=count(), initialFirst=visible()[0];
+  assert.ok(initial>0);
+  function pointer(type,x=100,y=100,extra={}) {
+    eventHandlers.get(type)({pointerId:1,pointerType:'touch',isPrimary:true,clientX:x,clientY:y,...extra});
+  }
+  function click(detail=1) {
+    let prevented=false;
+    eventHandlers.get('click')({detail,preventDefault(){prevented=true;},stopImmediatePropagation(){}});
+    return prevented;
+  }
+  function swipe(dx,dy) {
+    pointer('pointerdown');pointer('pointermove',100+dx,100+dy);pointer('pointerup',100+dx,100+dy);
+    assert.equal(click(),true,'suppress the synthetic link click after the swipe');
+  }
+  swipe(0,80);assert.match(label(),/^Page 2 of/);assert.notEqual(visible()[0],initialFirst);
+  const beforeResize=visible()[0];
+  swipe(-80,0);assert.ok(count()>initial);assert.ok(visible().includes(beforeResize));
+  swipe(80,0);assert.equal(count(),initial);
+  elements.prev.onclick();assert.equal(visible()[0],initialFirst);
+  swipe(0,-80);assert.equal(visible()[0],initialFirst,'do not wrap at first page');
+  swipe(80,80);assert.equal(visible()[0],initialFirst,'diagonal drag ignored');
+  assert.equal(click(0),false,'keyboard activation remains available');
+  pointer('pointerdown');pointer('pointerup');assert.equal(click(),false,'ordinary tap remains a link');
+  pointer('pointerdown');pointer('pointercancel');pointer('pointerup',100,180);assert.equal(visible()[0],initialFirst);
+  pointer('pointerdown');pointer('pointerdown',200,200,{pointerId:2,isPrimary:false});pointer('pointerup',100,180);
+  assert.equal(visible()[0],initialFirst,'multi-touch does not turn page');
+  dimensions.width=700;dimensions.top=120;ctx.innerHeight=400;rootHandlers.get('resize')();
+  assert.ok(visible().includes(initialFirst));
+  assert.ok(count()>0);
+});

@@ -104,10 +104,41 @@
     if (row.rawUrl) target.searchParams.set("data",row.rawUrl);
     return target.href;
   }
-  root.CHISEL_GALLERY = Object.freeze({catalogRows,mergeRows,readCatalog,decodePreview,recordUrl});
+  // CSS pixels. Card heights include the single-line caption and its gap.
+  const DENSITIES = [[84,64],[112,84],[150,112],[220,168],[320,240],[480,360]];
+  const GRID_GAP=12, CAPTION_HEIGHT=22;
+  function galleryLayout(width,height,density) {
+    const [minWidth,preferredHeight]=DENSITIES[density];
+    const columns=Math.max(1,Math.floor((width+GRID_GAP)/(minWidth+GRID_GAP)));
+    const imageHeight=Math.max(48,Math.min(preferredHeight,Math.floor(height-CAPTION_HEIGHT)));
+    const rowCount=Math.max(1,Math.floor((height+GRID_GAP)/(imageHeight+CAPTION_HEIGHT+GRID_GAP)));
+    return {columns,imageHeight,pageSize:columns*rowCount};
+  }
+  function swipeDirection(dx,dy) {
+    const x=Math.abs(dx), y=Math.abs(dy);
+    if (x>=48 && x>=1.35*y) return dx<0?"smaller":"larger";
+    if (y>=48 && y>=1.35*x) return dy<0?"previous":"next";
+    return "";
+  }
+  root.CHISEL_GALLERY = Object.freeze({catalogRows,mergeRows,readCatalog,decodePreview,recordUrl,galleryLayout,swipeDirection});
   if (typeof document === "undefined") return;
-  const $ = id => document.getElementById(id), pageSize=48;
+  const $ = id => document.getElementById(id), gallery=$("gallery");
   let config={}, rows=[], page=0, generation=0, viewGeneration=0;
+  let density=2, layout=null, pageSize=48;
+  function updateLayout() {
+    const rect=gallery.getBoundingClientRect();
+    // Reserve the controls above the grid and the bottom body margin.
+    const height=root.innerHeight-(rect.top+root.scrollY)-16;
+    const next=galleryLayout(rect.width,height,density);
+    if (layout && Object.keys(next).every(key=>next[key]===layout[key])) return false;
+    // Keep the first previously displayed record somewhere on the new page.
+    page=Math.floor(page*pageSize/next.pageSize);
+    pageSize=next.pageSize;
+    layout=next;
+    gallery.style.setProperty("--gallery-columns",String(layout.columns));
+    gallery.style.setProperty("--gallery-image-height",layout.imageHeight+"px");
+    return true;
+  }
   let observer=null, viewController=null, objectUrls=[], pending=[], active=0;
   function resetView() {
     viewGeneration++;
@@ -133,6 +164,7 @@
     }
   }
   function render() {
+    updateLayout();
     resetView();
     const token=viewGeneration, signal=viewController.signal;
     const count=Math.ceil(rows.length/pageSize);
@@ -151,7 +183,7 @@
     for (const row of rows.slice(page*pageSize,(page+1)*pageSize)) {
       const link=document.createElement("a"), img=document.createElement("img"), label=document.createElement("small");
       link.href=recordUrl(row,location.href,$("year").value);
-      img.loading="lazy";img.alt=row.coin.toUpperCase()+" preview "+row.id.slice(0,12);
+      img.loading="lazy";img.draggable=false;link.draggable=false;img.alt=row.coin.toUpperCase()+" preview "+row.id.slice(0,12);
       label.textContent=row.coin.toUpperCase()+" · "+(row.block===null?"":row.block+" · ")+row.id;
       label.title=label.textContent;
       let fallback=0, queued=false;
@@ -168,8 +200,9 @@
       img.onerror=next;
       link.append(img,label);$("gallery").append(link);next();
     }
-    $("page").textContent=count?"Page "+(page+1)+" of "+count:"No pages";
+    $("page").textContent=count?"Page "+(page+1)+" of "+count+" · "+pageSize+"/page":"No pages";
     $("prev").disabled=page===0;$("next").disabled=page+1>=count;
+    $("smaller").disabled=density===0;$("larger").disabled=density===DENSITIES.length-1;
   }
   async function load() {
     const token=++generation,year=$("year").value,manifest=new URL(config.archiveManifests[year],location.href),coin=$("coin").value;
@@ -195,7 +228,52 @@
     $("status").textContent=parts.join(" · ");
     render();
   }
-  $("prev").onclick=()=>{page--;render();};$("next").onclick=()=>{page++;render();};
+  function turnPage(delta) {
+    const target=page+delta;
+    if (target<0 || target>=Math.ceil(rows.length/pageSize)) return;
+    page=target;
+    render();
+  }
+  function changeDensity(delta) {
+    const target=density+delta;
+    if (target<0 || target>=DENSITIES.length) return;
+    density=target;
+    render();
+  }
+  $("prev").onclick=()=>turnPage(-1);$("next").onclick=()=>turnPage(1);
+  $("smaller").onclick=()=>changeDensity(-1);$("larger").onclick=()=>changeDensity(1);
+  root.addEventListener("resize",()=>{if(updateLayout()) render();});
+  let gesture=null, suppressClickUntil=0;
+  gallery.addEventListener("pointerdown",event=>{
+    suppressClickUntil=0;
+    if (event.pointerType!=="touch" || !event.isPrimary) {gesture=null;return;}
+    gesture={id:event.pointerId,x:event.clientX,y:event.clientY,token:viewGeneration,dragged:false};
+  });
+  gallery.addEventListener("pointermove",event=>{
+    if (gesture?.id!==event.pointerId) return;
+    if (Math.hypot(event.clientX-gesture.x,event.clientY-gesture.y)>=16) gesture.dragged=true;
+  });
+  gallery.addEventListener("pointercancel",()=>{gesture=null;});
+  gallery.addEventListener("pointerup",event=>{
+    if (gesture?.id!==event.pointerId) return;
+    const start=gesture;gesture=null;
+    const dx=event.clientX-start.x,dy=event.clientY-start.y;
+    if (start.dragged || Math.hypot(dx,dy)>=16) suppressClickUntil=Date.now()+600;
+    if (start.token!==viewGeneration) return;
+    switch(swipeDirection(dx,dy)) {
+      case "previous": turnPage(-1);break;
+      case "next": turnPage(1);break;
+      case "smaller": changeDensity(-1);break;
+      case "larger": changeDensity(1);break;
+    }
+  });
+  // A touch swipe must never activate the record under the finger, even at a limit.
+  // The next pointerdown clears the guard, and keyboard-triggered clicks bypass it.
+  gallery.addEventListener("click",event=>{
+    if (event.detail!==0 && Date.now()<suppressClickUntil) {
+      event.preventDefault();event.stopImmediatePropagation();
+    }
+  },true);
   $("year").onchange=load;$("coin").onchange=load;$("refresh").onclick=load;
   root.addEventListener("pagehide",resetView);
   readJson("chisel.portal.config.json").then(doc=>{
