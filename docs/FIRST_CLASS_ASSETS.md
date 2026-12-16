@@ -1,6 +1,6 @@
 # First-class assets and eCash discovery
 
-Status: design and bounded provider probe, 2026-12-15. No browser feature or wallet import yet.
+Status: design plus successful bounded public provider and distributor probes, 2026-12-15 Mountain time (2026-12-16 UTC). No browser feature or wallet import yet.
 
 ## Asset identity and views
 
@@ -20,7 +20,7 @@ Status: design and bounded provider probe, 2026-12-15. No browser feature or wal
 
 Chronik is a Bitcoin ABC node indexer, not a Cashtab proprietary API. It serves protobuf rather than JSON. Use an independently operated Chronik node or a local node with the token index and Agora plugin enabled. The public node is a replaceable initial source; all provider responses are reported data, not independent proof.
 
-The public probe uses https://chronik.e.cash with fixed bounded GET requests:
+The public probe uses Agora-enabled https://chronik-native2.fabien.cash with bounded fallback to https://chronik-native3.fabien.cash; these are listed in upstream Cashtab configuration. It uses fixed bounded GET requests:
 - /blockchain-info
 - /plugin/agora/groups?prefix=46&page_size=10 (fungible groups)
 - /plugin/agora/groups?prefix=47&page_size=10 (NFT collections)
@@ -32,4 +32,15 @@ Future FileProxy ingestion should use existing local credentials for any Blockch
 
 ## One-shot execution
 
-The existing opt-in idle Chisel dispatcher runs the public probe on a synchronized tick, publishes only debug/xec-asset-probe-v1.ts through its isolated index, and treats that transcript as a terminal completion token. The probe may fail; inspect the explicit exit and reported status. It never publishes account data, credentials or raw local environment. Offline tests: `cd tools && python3 -m unittest -v test_xec_asset_probe`. An absent transcript means execution has not been verified.
+The existing opt-in idle Chisel dispatcher runs the public probe on a synchronized tick, publishes only debug/xec-asset-probe-v2.ts through its isolated index, and treats that transcript as a terminal completion token. The initial debug/xec-asset-probe-v1.ts remains historical. The probe may fail; inspect the explicit exit and reported status. It never publishes account data, credentials or raw local environment. Offline tests: `cd tools && python3 -m unittest -v test_xec_asset_probe`. An absent transcript means execution has not been verified.
+
+
+## Verified rigler.org results (December 15, 2026 Mountain time)
+
+- First probe (04:02 UTC, source revision f11768d): general Chronik instance reported tip 980123 but Agora endpoint returned HTTP 404. See debug/xec-asset-probe-v1.ts. It did not establish marketplace access.
+- Second probe (04:05 UTC, source revision 2e0c5f6): exit 0, Agora-enabled native2 server reported tip 980124. Samples returned 10 fungible active-offer token IDs and 10 NFT group IDs; both lists indicated more pages. Genesis metadata was resolved for three of each. Fhenix (FHE, ALP) and SHIBA COIN (SHIBC, SLP) IDs match the first two entries in the user's Cashtab screenshot. See debug/xec-asset-probe-v2.ts. These are provider-reported token groups, not independently validated offers or full catalogs.
+- Public reward distributor probe (04:07 UTC, source revision da8ebae): exit 0, 600 latest history transactions across 12 pages; 15 confirmed wholly distributor-funded batch transactions, 13,627 non-change non-token outputs totaling 183,129,936 XEC over the observed UTC dates November 30–December 16. The 585 excluded transactions were inbound or other/mixed funding. The sample does not prove all payments are rewards, complete day coverage, unique recipients or zero activity on absent days. See debug/xec-payout-probe-v1.ts. The public distributor was expressly identified by the operator; recipient addresses were not exported. A wallet-specific receive address is an additional local watch filter and must not be committed to public source.
+- Eight focused offline unit tests passed (four asset and four payout); shell syntax checks passed. Whole application regression suite not run; no browser runtime or release change. No archive migration or service restart. All results returned using existing Chisel dispatcher and isolated Git publication.
+- FileProxy's current provider allowlist does not yet contain XEC even though Blockchair's documented API has an eCash endpoint. Add keyed fallback separately if needed. No private key/config read or provider quota consumed by probes.
+
+Next: implement the read-only shared asset directory and independent Marketplace presentation with native token ID and offer/transaction links, plus a distributor chart (full paginated history with deduplication and explicit coverage, distinguish ordinary/token dust). User wallet view should accept a local public receive address, never hard-code it in public Git, and compute confirmed address-specific flows as a separate filter. Keep the current dispatcher unchanged in ownership and don't start a recurring market scan until the scope and cadence are approved.
