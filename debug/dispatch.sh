@@ -130,3 +130,11 @@ if [[ "$status" == current && "$sync_enabled" == true && "$sync_status" == not-n
         printf 'Public eCash payout probe or publication failed; local transcript retained.\n' >&2
     fi
 fi
+
+
+# Sample public token-distribution protocol markers using the same dispatcher.
+if [[ "$status" == current && "$sync_enabled" == true && "$sync_status" == not-needed ]] && git -C "$core" cat-file -e "$local_rev:debug/xec-payout-probe-v1.ts" 2>/dev/null; then
+    if ! bash "$core/debug/dispatch-xec-marker-probe.sh" "$core" "$state" "$local_rev"; then
+        printf 'Public eCash marker probe or publication failed; local transcript retained.\n' >&2
+    fi
+fi
