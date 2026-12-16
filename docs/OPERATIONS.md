@@ -311,3 +311,20 @@ writer and Actions updates, local unpublished data and full validation
 still have to be coordinated before cutover. If a public revision has
 changed or an unreviewed blocker exists, the corresponding year is
 skipped/blocked rather than silently rebased.
+
+Verified staging result: rigler.org ran the fixed job from
+2026-12-16 00:03:02Z to 00:03:56Z, exit 0, execution revision
+be353c0. All nine reports show `status: staged`, unchanged checkout
+state, stable public revision, and `published: false`. The isolated
+tree mapping includes 352,909 canonical destination files (one
+additional native conversion), retires 27,799 generated custody HTML
+files and the four verified redundant captures in the candidate trees,
+and preserves ordinary transaction blob IDs and modes. The 2026
+candidate tree is `e5c29b22028817f33430c55ff4ab64ac17f736e9` at
+public base `454eaa75dccaa0a3784c09c947d0e6fefa511d3a`, with
+86,467 canonical destination files. This verifies an isolated staged
+path/mode/blob comparison and the one native SHA-256 conversion,
+not full archive byte/chain validation or live cutover. No annual
+repository HEAD or working checkout was changed. Reconcile local
+unpublished data and coordinate shared reader/writer/Actions changes,
+catalog regeneration and gallery classification before publishing.
