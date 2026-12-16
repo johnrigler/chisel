@@ -114,3 +114,11 @@ if [[ "$status" == current && "$sync_enabled" == true && "$sync_status" == not-n
         printf 'Archive isolated staging or publication failed; local transcript retained.\n' >&2
     fi
 fi
+
+
+# One-shot public asset-discovery probe; no wallet data or private API keys.
+if [[ "$status" == current && "$sync_enabled" == true && "$sync_status" == not-needed ]]; then
+    if ! bash "$core/debug/dispatch-xec-asset-probe.sh" "$core" "$state" "$local_rev"; then
+        printf 'Public eCash asset probe or publication failed; local transcript retained.\n' >&2
+    fi
+fi
