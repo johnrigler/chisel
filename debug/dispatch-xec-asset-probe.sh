@@ -17,12 +17,12 @@ for url in "$(git -C "$core" remote get-url origin)" "$(git -C "$core" remote ge
         *) exit 1 ;;
     esac
 done
-entry=debug/xec-asset-probe-v1.ts
+entry=debug/xec-asset-probe-v2.ts
 # The published result is the durable completion token.
 if git -C "$core" cat-file -e "$revision:$entry" 2>/dev/null; then exit 0; fi
 source "$core/debug/dispatch-worktree.sh"
 dispatch_worktree_safe || exit 1
-log="$state/xec-asset-probe-v1.ts"
+log="$state/xec-asset-probe-v2.ts"
 tmp=""
 idx=""
 trap '[[ -z "$tmp" ]] || rm -f -- "$tmp"; [[ -z "$idx" ]] || rm -f -- "$idx" "$idx.lock"' EXIT
@@ -31,12 +31,12 @@ if [[ ! -f "$log" ]]; then
     # Fixed public, keyless reads only; no wallet address or private config.
     result=0
     (cd -- "$core" && env -i PATH=/usr/bin:/bin SHELL=/bin/bash TERM=xterm SOURCE_REVISION="$revision" \
-        timeout 120s script -q -e -f -c 'printf "sourceRevision=%s\n" "$SOURCE_REVISION"; python3 -I tools/xec_asset_probe.py' "$tmp" </dev/null >/dev/null) || result=$?
-    printf '\nCHISEL XEC ASSET PROBE EXIT CODE=%s\n' "$result" >> "$tmp"
+        timeout 180s script -q -e -f -c 'printf "sourceRevision=%s\n" "$SOURCE_REVISION"; python3 -I tools/xec_asset_probe.py' "$tmp" </dev/null >/dev/null) || result=$?
+    printf '\nCHISEL XEC ASSET PROBE V2 EXIT CODE=%s\n' "$result" >> "$tmp"
     mv -f -- "$tmp" "$log"
     tmp=""
 fi
-grep -q 'CHISEL XEC ASSET PROBE EXIT CODE=' "$log" || exit 1
+grep -q 'CHISEL XEC ASSET PROBE V2 EXIT CODE=' "$log" || exit 1
 [[ -f "$state/sync.enabled" && ! -e "$state/pause" ]] || exit 0
 # Publish only the fixed transcript, without changing the checkout or staging
 # unrelated files. Ordinary fast-forward push; retry a rejected push next tick.
@@ -48,5 +48,5 @@ git -C "$core" read-tree "$revision"
 blob=$(git -C "$core" hash-object -w -- "$log")
 git -C "$core" update-index --add --cacheinfo "100644,$blob,$entry"
 tree=$(git -C "$core" write-tree)
-commit=$(git -C "$core" commit-tree "$tree" -p "$revision" -m 'Record public eCash asset discovery probe')
+commit=$(git -C "$core" commit-tree "$tree" -p "$revision" -m 'Record second public eCash asset discovery probe')
 timeout 35s git -C "$core" push --quiet origin "$commit:refs/heads/main"
