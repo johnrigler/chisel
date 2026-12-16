@@ -393,3 +393,25 @@ use different roots; compare its coverage count to the SQL results.
 The fixed result path is debug/fileproxy-latency-v1.ts. Absence of
 the transcript means remote execution is not yet confirmed; a result
 with HTTP or SQL errors still provides bounded diagnostic evidence.
+
+Verified return: rigler.org executed source revision 3c47595 from
+2026-12-16 16:38:02Z to 16:38:03Z, exit 0, and published the
+[transcript](../debug/fileproxy-latency-v1.ts) in commit c373c3f.
+All 12 HTTP samples returned 200. Two-sample mean total times:
+daemon ping 1.72 ms / annual index 34.69 ms; Apache loopback TLS
+25.75 ms / 68.54 ms; public hostname from rigler.org 27.26 ms /
+60.62 ms. Eight catalogs were searched with no errors and 100
+records returned; 2027 was unavailable. The direct SQL phase took
+44.30 ms in total, including 14.75 ms executing the eight queries.
+Catalogs 2019, 2022 and 2026 each returned 101 candidates; the
+other five available catalog queries returned zero. Zero candidates
+do not establish absence of archived data. All plans used
+temporary sorting, but none reproduced the earlier seconds-long delay.
+
+These are idle samples from the server, including its own public
+hostname, not a measurement of the Chromebook's WAN or browser.
+Do not infer that intermittent service latency is impossible.
+Next compare browser request timing under actual startup load
+with an external ping and initial annual page. Keep provider
+failures and catalog coverage separate; no SQLite optimization
+or daemon restart is justified by this sample.
