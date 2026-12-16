@@ -99,8 +99,8 @@ test('native BSV archive bytes are decoded and txid verified',async()=>{
 test('gallery swipe directions match the requested finger movement; short and diagonal moves do not act',async()=>{
   const {CHISEL_GALLERY:g}=await fixture();
   for (const [dx,dy,action] of [
-    [0,-70,'previous'],[0,70,'next'],[-70,0,'smaller'],[70,0,'larger'],
-    [-70,20,'smaller'],[20,70,'next'],[30,0,''],[0,47,''],[70,70,''],[-80,-70,'']
+    [0,-70,'previous'],[0,70,'next'],[-70,0,'larger'],[70,0,'smaller'],
+    [-70,20,'larger'],[20,70,'next'],[30,0,''],[0,47,''],[70,70,''],[-80,-70,'']
   ]) assert.equal(g.swipeDirection(dx,dy),action);
 });
 
@@ -158,8 +158,8 @@ test('gallery pointer events turn pages, adjust density, suppress swipe clicks a
   }
   swipe(0,80);assert.match(label(),/^Page 2 of/);assert.notEqual(visible()[0],initialFirst);
   const beforeResize=visible()[0];
-  swipe(-80,0);assert.ok(count()>initial);assert.ok(visible().includes(beforeResize));
-  swipe(80,0);assert.equal(count(),initial);
+  swipe(80,0);assert.ok(count()>initial);assert.ok(visible().includes(beforeResize));
+  swipe(-80,0);assert.equal(count(),initial);
   elements.prev.onclick();assert.equal(visible()[0],initialFirst);
   swipe(0,-80);assert.equal(visible()[0],initialFirst,'do not wrap at first page');
   swipe(80,80);assert.equal(visible()[0],initialFirst,'diagonal drag ignored');

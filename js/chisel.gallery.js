@@ -116,7 +116,7 @@
   }
   function swipeDirection(dx,dy) {
     const x=Math.abs(dx), y=Math.abs(dy);
-    if (x>=48 && x>=1.35*y) return dx<0?"smaller":"larger";
+    if (x>=48 && x>=1.35*y) return dx<0?"larger":"smaller";
     if (y>=48 && y>=1.35*x) return dy<0?"previous":"next";
     return "";
   }
