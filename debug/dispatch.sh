@@ -494,3 +494,12 @@ if [[ "$status" == current && "$sync_enabled" == true && "$sync_status" == not-n
         fi
     fi
 fi
+
+
+# No second stop attempt: classify the exact failed age guard without signals.
+if [[ "$status" == current && "$sync_enabled" == true && "$sync_status" == not-needed ]] &&
+   [[ $(git -C "$core" rev-parse "$local_rev:debug/archive-v2-fileproxy-cutover-stop-v1.ts" 2>/dev/null || true) == 7320482bf2d0dbc79d73a23b09cfde276b58f509 ]]; then
+    if ! bash "$core/debug/dispatch-fileproxy-runtime-age.sh" "$core" "$state" "$local_rev"; then
+        printf 'FileProxy read-only runtime age receipt failed.\n' >&2
+    fi
+fi
