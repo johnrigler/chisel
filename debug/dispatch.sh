@@ -1002,3 +1002,11 @@ if [[ "$status" == current && "$sync_enabled" == true && "$sync_status" == not-n
         printf '2026 scoped private database classification needs verification.\n' >&2
     fi
 fi
+
+# Preserve the exact canonical SQLite source outside both custody trees.
+if [[ "$status" == current && "$sync_enabled" == true && "$sync_status" == not-needed ]] &&
+   [[ $(git -C "$core" rev-parse "$local_rev:debug/archive-v2-2026-current-private-preflight-v2.ts" 2>/dev/null || true) == a2653ec6411faf899651fae4f6d9666986efc4ea ]]; then
+    if ! bash "$core/debug/dispatch-archive-v2-2026-private-sqlite-backup.sh" "$core" "$state" "$local_rev"; then
+        printf '2026 SQLite preservation needs verification.\n' >&2
+    fi
+fi
