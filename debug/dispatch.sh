@@ -448,3 +448,12 @@ if [[ "$status" == current && "$sync_enabled" == true && "$sync_status" == not-n
         printf 'Canonical scratch 2025 draft or receipt publication failed.\n' >&2
     fi
 fi
+
+
+# Verify the reviewed 2025-only reference retirement and writer overlay in scratch.
+if [[ "$status" == current && "$sync_enabled" == true && "$sync_status" == not-needed ]] &&
+   [[ $(git -C "$core" rev-parse "$local_rev:debug/archive-v2-canary-2025-draft-v3.ts" 2>/dev/null || true) == 7f5e73a3ce057e733a180eb1c52e69d9cb1b2d25 ]]; then
+    if ! bash "$core/debug/dispatch-archive-canary-2025-draft-v4.sh" "$core" "$state" "$local_rev"; then
+        printf 'Complete private 2025 canary overlay or receipt publication failed.\n' >&2
+    fi
+fi
