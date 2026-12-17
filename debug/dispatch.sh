@@ -886,6 +886,15 @@ if [[ "$status" == current && "$sync_enabled" == true && "$sync_status" == not-n
     fi
 fi
 
+# The prior retry stopped before transport; publish only after checking every exact new object.
+if [[ "$status" == current && "$sync_enabled" == true && "$sync_status" == not-needed ]] &&
+   [[ $(git -C "$core" rev-parse "$local_rev:debug/archive-v2-2019-exact-pack-metrics-v1.ts" 2>/dev/null || true) == c99772d28c9066d7cc848ba046fc08ff563ef3c0 ]] &&
+   [[ $(git -C "$core" rev-parse "$local_rev:debug/archive-v2-2019-exact-transport-retry-v1.ts" 2>/dev/null || true) == 2f45bd7db54588b01f2dadc428b40e88e96225ee ]]; then
+    if ! bash "$core/debug/dispatch-archive-v2-2019-exact-checked-publish.sh" "$core" "$state" "$local_rev"; then
+        printf '2019 verified-closure publication needs reconciliation.\n' >&2
+    fi
+fi
+
 # One scoped retry after exact read-only reconciliation; never replay the original job.
 if [[ "$status" == current && "$sync_enabled" == true && "$sync_status" == not-needed ]] &&
    [[ $(git -C "$core" rev-parse "$local_rev:debug/archive-v2-2019-reconcile-attempt-v1.ts" 2>/dev/null || true) == e0df400b6e480ef776c6154e04fab94fe1c55225 ]] &&
