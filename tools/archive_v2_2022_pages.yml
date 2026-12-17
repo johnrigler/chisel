@@ -1,0 +1,282 @@
+name: Publish static archive directory
+on:
+  push:
+    branches: [main]
+    paths:
+      - 'archive-layout.json'
+      - 'data/transactions/**'
+      - '[a-zA-Z]*/[0-9]*/[0-9]*/**'
+      - 'evm/[0-9]*/[0-9]*/[0-9]*/**'
+      - 'data/index/**'
+      - 'data/manifest.json'
+      - '.github/workflows/pages.yml'
+  schedule:
+    - cron: '22 10 * * *'
+  workflow_dispatch:
+    inputs:
+      package:
+        description: Prebuilt release asset (leave blank to build on GitHub)
+        required: false
+        type: string
+      sha256:
+        description: SHA-256 of the prebuilt package
+        required: false
+        type: string
+  workflow_run:
+    workflows: ['Refresh annual archive indexes', 'Refresh weekly archive catalogs']
+    types: [completed]
+    branches: [main]
+permissions:
+  contents: read
+  pages: write
+  id-token: write
+concurrency:
+  group: pages
+  cancel-in-progress: false
+jobs:
+  package:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    outputs:
+      revision: ${{ steps.source.outputs.ref }}
+    steps:
+      - name: Pin archive source and check layout
+        id: source
+        env:
+          GH_TOKEN: ${{ github.token }}
+          ARCHIVE: ${{ github.repository }}
+        run: |
+          set -euo pipefail
+          REV="$(gh api "repos/$ARCHIVE/git/ref/heads/main" --jq .object.sha)"
+          [[ "$REV" =~ ^[0-9a-f]{40}$ ]]
+          TREE_SHA="$(gh api "repos/$ARCHIVE/git/commits/$REV" --jq .tree.sha)"
+          [[ "$TREE_SHA" =~ ^[0-9a-f]{40}$ ]]
+          TREE="$(gh api "repos/$ARCHIVE/git/trees/$TREE_SHA")"
+          TYPE="$(jq -r '.tree[] | select(.path == "archive-layout.json") | .type' <<< "$TREE")"
+          MODE="$(jq -r '.tree[] | select(.path == "archive-layout.json") | .mode' <<< "$TREE")"
+          LAYOUT=legacy
+          if [[ -n "$TYPE" ]]; then
+            [[ "$TYPE" == blob && "$MODE" == 100644 ]]
+            gh api -H 'Accept: application/vnd.github.raw+json' "repos/$ARCHIVE/contents/archive-layout.json?ref=$REV" |
+              jq -e '. == {"schema":"chisel-archive-layout-v2","pathBase":"root"}' >/dev/null
+            LAYOUT=v2
+          fi
+          echo "ref=$REV" >> "$GITHUB_OUTPUT"
+          echo "layout=$LAYOUT" >> "$GITHUB_OUTPUT"
+      - name: Download and verify prebuilt website
+        if: ${{ github.event_name == 'workflow_dispatch' && inputs.package != '' }}
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
+          PACKAGE: ${{ inputs.package }}
+          CHECKSUM: ${{ inputs.sha256 }}
+        run: |
+          set -euo pipefail
+          [[ "${{ steps.source.outputs.layout }}" != v2 ]] || { echo "V2 prebuilt deployment is not enabled"; exit 1; }
+          [[ "$PACKAGE" =~ ^site-([0-9a-f]{40})-[0-9a-f]{32}\.tar\.gz$ ]]
+          REVISION="${BASH_REMATCH[1]}"
+          [[ "$REVISION" == "${{ steps.source.outputs.ref }}" && "$REVISION" == "$GITHUB_SHA" ]]
+          [[ "$CHECKSUM" =~ ^[0-9a-f]{64}$ ]]
+          [[ "$(gh api "repos/$GH_REPO/git/ref/heads/main" --jq .object.sha)" == "$REVISION" ]]
+          gh release download chisel-pages-builds --repo "$GH_REPO" --pattern "$PACKAGE" --output "$RUNNER_TEMP/site.tar.gz"
+          printf '%s  %s\n' "$CHECKSUM" "$RUNNER_TEMP/site.tar.gz" | sha256sum -c -
+          python3 - <<'PY'
+          import os, tarfile
+          from pathlib import Path
+          with tarfile.open(Path(os.environ["RUNNER_TEMP"]) / "site.tar.gz", "r:gz") as archive:
+              members = archive.getmembers()
+              if any(not (m.isfile() or m.isdir()) for m in members):
+                  raise SystemExit("Unexpected non-regular archive member")
+              archive.extractall("site", members=members, filter="data")
+          PY
+      - name: Fetch archive Git tree without checking out transaction blobs
+        if: ${{ github.event_name != 'workflow_dispatch' || inputs.package == '' }}
+        env:
+          ARCHIVE: ${{ github.repository }}
+        run: |
+          git clone --depth 1 --filter=blob:none --no-checkout --branch main "https://github.com/$ARCHIVE.git" archive
+          test "$(git -C archive rev-parse HEAD)" = "${{ steps.source.outputs.ref }}"
+          if [[ "${{ steps.source.outputs.layout }}" == v2 ]]; then
+            [[ -z "$(git -C archive ls-tree HEAD -- data/transactions)" ]]
+          fi
+      - name: Resolve tested shared archive generator
+        if: ${{ github.event_name != 'workflow_dispatch' || inputs.package == '' }}
+        id: generator
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          if [[ "${{ steps.source.outputs.layout }}" == v2 ]]; then
+            REV="5892bc6b1af27d0f55695a7df645509e22dec000"
+          else
+            REV="3845a81d367192ec493cbd6b5445555dfd7411c7"
+          fi
+          [[ "$REV" =~ ^[0-9a-f]{40}$ ]]
+          echo "ref=$REV" >> "$GITHUB_OUTPUT"
+          echo "Shared archive generator: $REV"
+      - name: Check out shared directory generator
+        if: ${{ github.event_name != 'workflow_dispatch' || inputs.package == '' }}
+        uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6
+        with:
+          repository: johnrigler/chisel
+          ref: ${{ steps.generator.outputs.ref }}
+          path: core
+          sparse-checkout: |
+            tools/archive_browse.py
+            tools/archive_v2_pages.py
+            tools/test_archive_v2_pages.py
+            js/chisel.archive.v2.js
+            js/chisel.utxo.wire.js
+            js/chisel.bsv.media.js
+            js/chisel.portal.payload.js
+            js/chisel.transform.js
+            tools/test_archive_browse.py
+          sparse-checkout-cone-mode: false
+          persist-credentials: false
+      - name: Require exact committed V2 core manifest pin
+        if: steps.source.outputs.layout == 'v2'
+        env:
+          LAYOUT_CONTRACT: ${{ steps.source.outputs.layout }}
+          ARCHIVE_CONTRACT_REV: ${{ steps.source.outputs.ref }}
+        run: |
+          set -euo pipefail
+          if [[ "$LAYOUT_CONTRACT" == v2 ]]; then
+            python3 -I - "$ARCHIVE_CONTRACT_REV" <<'ARCHIVE_MANIFEST_PIN'
+          import argparse
+          import json
+          import re
+          import subprocess
+          from pathlib import Path
+          
+          CORE_REPOSITORY = "johnrigler/chisel"
+          CORE_REF = "5892bc6b1af27d0f55695a7df645509e22dec000"
+          CORE_VERSION = "2.10.50"
+          LAYOUT = {"schema": "chisel-archive-layout-v2", "pathBase": "root"}
+          
+          
+          def decode(raw):
+              if len(raw)>65536:
+                  raise ValueError("configuration too large")
+              def pairs(rows):
+                  d={}
+                  for k,v in rows:
+                      if k in d:
+                          raise ValueError("duplicate configuration key")
+                      d[k]=v
+                  return d
+              return json.loads(raw,object_pairs_hook=pairs)
+          
+          
+          def committed(root, ref, name, optional=False):
+              command=["git","-C",str(root)]
+              ls=subprocess.run([*command,"ls-tree","-z",ref,"--",name],capture_output=True,timeout=8,check=True).stdout
+              if not ls:
+                  if optional:
+                      return None
+                  raise ValueError("configuration absent")
+              match=re.fullmatch(rb"100644 blob [0-9a-f]{40}\t"+re.escape(name.encode())+rb"\0",ls)
+              if not match:
+                  raise ValueError("configuration not a regular committed file")
+              size=subprocess.run([*command,"cat-file","-s",f"{ref}:{name}"],capture_output=True,timeout=8,check=True).stdout
+              if int(size)>65536:
+                  raise ValueError("configuration too large")
+              return subprocess.run([*command,"show",f"{ref}:{name}"],capture_output=True,timeout=8,check=True).stdout
+          
+          
+          def validate(root, ref):
+              if not re.fullmatch(r"[0-9a-f]{40}",ref):
+                  raise ValueError("source revision not an exact Git SHA")
+              marker=committed(root,ref,"archive-layout.json",optional=True)
+              if marker is None:
+                  return {"layout":"v1","manifestPinProven":False}
+              if decode(marker)!=LAYOUT:
+                  raise ValueError("archive layout marker invalid")
+              manifest=decode(committed(root,ref,"archive.json"))
+              if not isinstance(manifest,dict) or not isinstance(manifest.get("core"),dict):
+                  raise ValueError("core manifest absent")
+              actual=manifest["core"]
+              if any(actual.get(k)!=v for k,v in {"repository":CORE_REPOSITORY,"ref":CORE_REF,"version":CORE_VERSION}.items()):
+                  raise ValueError("core manifest pin differs from reviewed Pages source")
+              return {"layout":"v2","manifestPinProven":True}
+          
+          
+          import sys
+          verified = validate(Path("archive"), sys.argv[1])
+          if verified != {"layout":"v2","manifestPinProven":True}:
+              raise SystemExit("Reviewed V2 pin contract not verified")
+          ARCHIVE_MANIFEST_PIN
+          fi
+
+      - name: Verify and render static directory pages
+        if: ${{ github.event_name != 'workflow_dispatch' || inputs.package == '' }}
+        env:
+          ARCHIVE: ${{ github.repository }}
+          GITHUB_TOKEN: ${{ github.token }}
+        run: |
+          python3 core/tools/test_archive_browse.py -v
+          if [[ "${{ steps.source.outputs.layout }}" == v2 ]]; then
+            python3 core/tools/test_archive_v2_pages.py -v
+          fi
+          python3 core/tools/archive_browse.py archive site "$ARCHIVE" --remote-metadata
+      - name: Verify website layout
+        env:
+          EXPECTED_REVISION: ${{ steps.source.outputs.ref }}
+          ARCHIVE: ${{ github.repository }}
+        run: |
+          test -f site/index.html
+          test -f site/.nojekyll
+          test ! -d site/js
+          if [[ "${{ steps.source.outputs.layout }}" == v2 ]]; then
+            jq -e '. == {"schema":"chisel-archive-layout-v2","pathBase":"root"}' site/archive-layout.json >/dev/null
+            test -f site/chisel.archive.v2.js
+            test -f site/data/index/archive-v2/networks.json
+            python3 - <<'PY'
+          import json, os
+          from html.parser import HTMLParser
+          from pathlib import Path
+          class Source(HTMLParser):
+              def __init__(self):
+                  super().__init__(); self.opened=False; self.values=[]
+              def handle_starttag(self, tag, attrs):
+                  self.opened = tag == "script" and dict(attrs).get("id") == "archive-source"
+              def handle_endtag(self, tag):
+                  if tag == "script": self.opened=False
+              def handle_data(self, text):
+                  if self.opened: self.values.append(text)
+          parser=Source(); parser.feed(Path("site/index.html").read_text())
+          expected=os.environ["EXPECTED_REVISION"]; repo=os.environ["ARCHIVE"]
+          actual=json.loads("".join(parser.values))
+          remote=f"https://raw.githubusercontent.com/{repo}/{expected}/"
+          if actual.get("revision")!=expected or actual.get("rawBase")!=remote:
+              raise SystemExit("V2 artifact identifies a different source")
+          PY
+            test ! -e site/json.html
+            test ! -e site/wire.html
+            test ! -d site/data/transactions
+          else
+            test ! -e site/archive-layout.json
+          fi
+      - uses: actions/configure-pages@45bfe0192ca1faeb007ade9deae92b16b8254a0d # v6
+      - uses: actions/upload-pages-artifact@fc324d3547104276b827a68afc52ff2a11cc49c9 # v5
+        with:
+          include-hidden-files: true
+          path: site
+  deploy:
+    environment:
+      name: github-pages
+      url: ${{ steps.deployment.outputs.page_url }}
+    runs-on: ubuntu-latest
+    needs: package
+    steps:
+      - name: Verify prepared source is still main
+        env:
+          GH_TOKEN: ${{ github.token }}
+          ARCHIVE: ${{ github.repository }}
+          EXPECTED: ${{ needs.package.outputs.revision }}
+        run: |
+          set -euo pipefail
+          [[ "$EXPECTED" =~ ^[0-9a-f]{40}$ ]]
+          [[ "$(gh api "repos/$ARCHIVE/git/ref/heads/main" --jq .object.sha)" == "$EXPECTED" ]]
+      - name: Deploy static archive
+        id: deployment
+        uses: actions/deploy-pages@368f82528645a54fb793d4d04e342629a3f51346 # v5

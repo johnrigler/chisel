@@ -740,3 +740,12 @@ if [[ "$status" == current && "$sync_enabled" == true && "$sync_status" == not-n
         printf 'Private 2019 preservation or writer proof needs verification.\n' >&2
     fi
 fi
+
+# Rehearse the combined 2022 archive only after exact byte carry and the previous runner result.
+if [[ "$status" == current && "$sync_enabled" == true && "$sync_status" == not-needed ]] &&
+   [[ $(git -C "$core" rev-parse "$local_rev:debug/archive-v2-2022-polygon-private-carry-v2.ts" 2>/dev/null || true) == 1da16d060c7d0206ecf48b39035b36cbe5bcc5a5 ]] &&
+   git -C "$core" cat-file -e "$local_rev:debug/archive-v2-2019-private-verdict-writer-v1.ts" 2>/dev/null; then
+    if ! bash "$core/debug/dispatch-archive-v2-2022-private-union.sh" "$core" "$state" "$local_rev"; then
+        printf 'Private 2022 combined rehearsal or receipt needs verification.\n' >&2
+    fi
+fi

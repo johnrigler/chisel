@@ -1,0 +1,54 @@
+name: Refresh weekly archive catalogs
+on:
+  workflow_dispatch:
+  push:
+    branches: [main]
+    paths:
+      - 'data/index/portal.index.json'
+      - '.github/workflows/refresh-weekly.yml'
+permissions:
+  contents: write
+concurrency:
+  group: weekly-catalog
+  cancel-in-progress: false
+jobs:
+  refresh:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803
+        with:
+          ref: main
+          path: archive
+          sparse-checkout: |
+            /archive-layout.json
+            /data/index/portal.index.json
+            /data/index/weekly/
+            /data/weekly.manifest.json
+          sparse-checkout-cone-mode: false
+      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803
+        with:
+          repository: johnrigler/chisel
+          ref: 2064bd8ce3b677a9aa5de103d55b247a366cc470
+          path: catalog-tools
+          sparse-checkout: tools/archive_weekly.py
+          sparse-checkout-cone-mode: false
+          persist-credentials: false
+      - name: Regenerate and publish derived weekly catalogs
+        shell: bash
+        run: |
+          set -euo pipefail
+          if [[ -e archive/archive-layout.json || -L archive/archive-layout.json ]]; then
+            echo 'Annual index maintenance owns weekly updates for root-layout archives.'
+            exit 0
+          fi
+          name="${GITHUB_REPOSITORY##*/}"
+          mv archive "$name"
+          python3 catalog-tools/tools/archive_weekly.py "$name" --apply
+          cd "$name"
+          git add -- data/weekly.manifest.json data/index/weekly/
+          if git diff --cached --quiet; then exit 0; fi
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git commit -m "Regenerate weekly archive catalog"
+          git push origin HEAD:main
