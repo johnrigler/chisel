@@ -1091,3 +1091,11 @@ if [[ "$status" == current && "$sync_enabled" == true && "$sync_status" == not-n
         printf 'FileProxy local archive root inventory needs verification.\n' >&2
     fi
 fi
+
+# Prepare replacement roots and sealed originals privately after reported cohort inventory.
+if [[ "$status" == current && "$sync_enabled" == true && "$sync_status" == not-needed ]] &&
+   [[ $(git -C "$core" rev-parse "$local_rev:debug/archive-v2-fileproxy-local-v2-cohort-v1.ts" 2>/dev/null || true) == 7baeb5e590724c5e399ff4c09d24a5aba71e79a9 ]]; then
+    if ! bash "$core/debug/dispatch-archive-v2-fileproxy-private-prepare.sh" "$core" "$state" "$local_rev"; then
+        printf 'FileProxy private annual cohort preparations need verification.\n' >&2
+    fi
+fi
