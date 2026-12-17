@@ -886,6 +886,15 @@ if [[ "$status" == current && "$sync_enabled" == true && "$sync_status" == not-n
     fi
 fi
 
+# Require the quiet-file diagnostic and independently repeat its queue guard before a single normal publication.
+if [[ "$status" == current && "$sync_enabled" == true && "$sync_status" == not-needed ]] &&
+   [[ $(git -C "$core" rev-parse "$local_rev:debug/archive-v2-2019-fileproxy-queue-observe-v1.ts" 2>/dev/null || true) == 75757e7e554deef9308ff1afd771783686ac40f8 ]] &&
+   [[ $(git -C "$core" rev-parse "$local_rev:debug/archive-v2-2019-exact-checked-publish-v1.ts" 2>/dev/null || true) == 05e73669f0b88f997b86335d7d0f289ddfaea8cb ]]; then
+    if ! bash "$core/debug/dispatch-archive-v2-2019-quiescent-publish.sh" "$core" "$state" "$local_rev"; then
+        printf 'Guarded 2019 queue-quiescent publication needs reconciliation.\n' >&2
+    fi
+fi
+
 # Observe the FileProxy queue guard that halted 2019, without another upload.
 if [[ "$status" == current && "$sync_enabled" == true && "$sync_status" == not-needed ]] &&
    [[ $(git -C "$core" rev-parse "$local_rev:debug/archive-v2-2019-exact-checked-publish-v1.ts" 2>/dev/null || true) == 05e73669f0b88f997b86335d7d0f289ddfaea8cb ]]; then
