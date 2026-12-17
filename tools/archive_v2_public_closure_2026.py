@@ -46,7 +46,9 @@ def classify(raw):
         out.add("unclassified-2026")
     return out
 
-def local_inventory():
+def local_inventory(exact_service_pid=None):
+    if exact_service_pid is not None and (type(exact_service_pid) is not int or exact_service_pid<=1):
+        raise ValueError("invalid-exact-service-pid")
     cron=subprocess.run(["crontab","-l"],capture_output=True,timeout=7,check=False)
     known=cron.returncode==0 or (cron.returncode==1 and b"no crontab" in cron.stderr.lower())
     jobs=Counter()
@@ -55,7 +57,7 @@ def local_inventory():
             jobs.update(classify(raw))
     procs=Counter()
     for proc in Path("/proc").iterdir():
-        if not proc.name.isdecimal() or int(proc.name)==os.getpid():continue
+        if not proc.name.isdecimal() or int(proc.name) in (os.getpid(),exact_service_pid):continue
         try:
             if proc.stat().st_uid!=os.getuid():continue
             args=(proc/"cmdline").read_bytes()[:32768]

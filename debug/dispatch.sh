@@ -1092,6 +1092,15 @@ if [[ "$status" == current && "$sync_enabled" == true && "$sync_status" == not-n
     fi
 fi
 
+# Recheck the startup while excluding only the exact independently verified listener PID.
+if [[ "$status" == current && "$sync_enabled" == true && "$sync_status" == not-needed ]] &&
+   [[ $(git -C "$core" rev-parse "$local_rev:debug/archive-v2-fileproxy-controlled-start-v1.ts" 2>/dev/null || true) == 0e807bc1231a6103306cffa74055c44487020805 ]] &&
+   ! git -C "$core" cat-file -e "$local_rev:debug/archive-v2-fileproxy-controlled-start-v2.ts" 2>/dev/null; then
+    if ! bash "$core/debug/dispatch-archive-v2-fileproxy-controlled-start-v2.sh" "$core" "$state" "$local_rev"; then
+        printf 'Exact listener verification needs review.\n' >&2
+    fi
+fi
+
 # Start the proven local FileProxy version with the annual write gate held.
 if [[ "$status" == current && "$sync_enabled" == true && "$sync_status" == not-needed ]] &&
    [[ $(git -C "$core" rev-parse "$local_rev:debug/archive-v2-fileproxy-local-production-switch-v1.ts" 2>/dev/null || true) == 3b58babb2c096ca55c0a72ab199a070ef44ca048 ]] &&
