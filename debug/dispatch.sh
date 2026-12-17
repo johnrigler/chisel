@@ -852,3 +852,11 @@ if [[ "$status" == current && "$sync_enabled" == true && "$sync_status" == not-n
         printf 'Private 2019 public canonical projection and parity need verification.\n' >&2
     fi
 fi
+
+# Read-only exact 2019 runtime and preservation readiness; no workflows changed.
+if [[ "$status" == current && "$sync_enabled" == true && "$sync_status" == not-needed ]] &&
+   [[ $(git -C "$core" rev-parse "$local_rev:debug/archive-v2-2019-final-promotion-v1.ts" 2>/dev/null || true) == 6e127c660ed1e94e197a35696ea27ed73cd26006 ]]; then
+    if ! bash "$core/debug/dispatch-archive-v2-2019-runtime-guard.sh" "$core" "$state" "$local_rev"; then
+        printf 'Read-only 2019 readiness receipt needs verification.\n' >&2
+    fi
+fi
