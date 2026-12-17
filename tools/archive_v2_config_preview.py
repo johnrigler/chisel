@@ -151,7 +151,7 @@ def preview_year(repo,year,row,classification,state):
     return result
 
 
-def writer_capabilities():
+def writer_capabilities(*, check_gh=True):
     patterns={"fileproxyServe":(b"fp.py",b"serve"),"targetedMvcCapture":(b"mvc-capture",),
               "addressScan":(b"address-scan.sh",),"skulker":(b"utxo_ingest.py",),
               "archiveDispatcher":(b"debug/dispatch.sh",)}
@@ -175,7 +175,7 @@ def writer_capabilities():
         result["archiveCronMatches"]={k:sum(1 for l in rows if marker in l) for k,marker in
           (("dispatcher",b"dispatch.sh"),("address",b"address-scan.sh"),("fileproxyDiagnostics",b"fileproxy.diagnostics"),
            ("skulker",b"utxo_ingest.py"))}
-    if shutil.which("gh"):
+    if check_gh and shutil.which("gh"):
         p=subprocess.run(["gh","api","user","--silent"],stdin=subprocess.DEVNULL,stdout=subprocess.DEVNULL,
                          stderr=subprocess.DEVNULL,timeout=12)
         result["githubCliAuthenticatedRead"]=p.returncode==0

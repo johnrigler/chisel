@@ -243,3 +243,12 @@ if [[ "$status" == current && "$sync_enabled" == true && "$sync_status" == not-n
         printf 'Archive V2 private config preview or receipt publication failed.\n' >&2
     fi
 fi
+
+# Check interactive credential availability using the dispatch user's real home,
+# without dumping credentials and without changing any Actions workflow state.
+if [[ "$status" == current && "$sync_enabled" == true && "$sync_status" == not-needed ]] &&
+   git -C "$core" cat-file -e "$local_rev:debug/archive-v2-config-preview-v1.ts" 2>/dev/null; then
+    if ! bash "$core/debug/dispatch-archive-writer-control-probe.sh" "$core" "$state" "$local_rev"; then
+        printf 'Archive V2 writer control probe or receipt publication failed.\n' >&2
+    fi
+fi
