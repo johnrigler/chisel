@@ -1,0 +1,7 @@
+Script started on 2026-12-17 12:09:07+00:00 [COMMAND="python3 -B -I tools/archive_v2_public_closure_2026.py --core "$CORE_REPO" --state "$REHEARSAL_DIR" --dispatch-state "$DISPATCH_STATE"" <not executed on terminal>]
+{"local": {"operatorCronReadable": true, "runningClasses": {"chisel-dispatcher": 2}, "scheduledClasses": {"chisel-dispatcher": 1, "mogwai-address-scan": 1}, "timers": {"system": {"available": true, "ecosystemTimerCount": 0, "unclassifiedTimerCount": 0}, "user": {"available": false, "ecosystemTimerCount": 0, "unclassifiedTimerCount": 0}}}, "productionMutation": false, "status": "2026-writer-inventory-read-only", "workflow": [{"id": 449390941, "nonterminal": 0, "state": "active"}, {"id": 451865713, "nonterminal": 0, "state": "active"}, {"id": 447892137, "nonterminal": 0, "state": "active"}, {"id": 451777032, "nonterminal": 0, "state": "active"}]}
+{"candidate": "bc80e9b34a32947628aca08acec7079a8ae45327", "largestNewBlob": 15282050, "newObjects": 2252, "organizationalFenceVerified": false, "packBytes": 16327851, "packSha256": "e347d39088c5e5c2c0941e6e5dfc0c9c67335336a2b888e4db94beecd22e95f1", "privateAlternateCount": 0, "productionMutation": false, "publicBase": "ea6da46ae3a8a4a3d70eae99c3f8fb635d749520", "sourceDataPublished": false, "status": "2026-isolated-public-closure-ready-no-mutation", "tree": "1da333dd88493ba764e3149ffb3415c705fd9920"}
+
+Script done on 2026-12-17 12:10:07+00:00 [COMMAND_EXIT_CODE="0"]
+
+CHISEL ARCHIVE STAGE EXIT CODE=0
