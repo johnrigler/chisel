@@ -774,3 +774,12 @@ if [[ "$status" == current && "$sync_enabled" == true && "$sync_status" == not-n
         printf 'Private 2022 Polygon publication-scope profile needs verification.\n' >&2
     fi
 fi
+
+# Retry the private 2022 union with exact sealed vendor reconstruction.
+if [[ "$status" == current && "$sync_enabled" == true && "$sync_status" == not-needed ]] &&
+   [[ $(git -C "$core" rev-parse "$local_rev:debug/archive-v2-2022-private-union-v1.ts" 2>/dev/null || true) == e9be69518f31032da65bdd208de22f6c907ed17f ]] &&
+   [[ $(git -C "$core" rev-parse "$local_rev:debug/archive-v2-2022-polygon-private-carry-v2.ts" 2>/dev/null || true) == 1da16d060c7d0206ecf48b39035b36cbe5bcc5a5 ]]; then
+    if ! bash "$core/debug/dispatch-archive-v2-2022-private-union-v2.sh" "$core" "$state" "$local_rev"; then
+        printf 'Private 2022 combined rehearsal retry or receipt needs verification.\n' >&2
+    fi
+fi
