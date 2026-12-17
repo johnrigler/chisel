@@ -878,6 +878,15 @@ if [[ "$status" == current && "$sync_enabled" == true && "$sync_status" == not-n
     fi
 fi
 
+# One scoped retry after exact read-only reconciliation; never replay the original job.
+if [[ "$status" == current && "$sync_enabled" == true && "$sync_status" == not-needed ]] &&
+   [[ $(git -C "$core" rev-parse "$local_rev:debug/archive-v2-2019-reconcile-attempt-v1.ts" 2>/dev/null || true) == e0df400b6e480ef776c6154e04fab94fe1c55225 ]] &&
+   [[ $(git -C "$core" rev-parse "$local_rev:debug/archive-v2-2019-operator-publish-v1.ts" 2>/dev/null || true) == 1c41e20e6dd9da666ef5ed0d0460ec32ce0f1158 ]]; then
+    if ! bash "$core/debug/dispatch-archive-v2-2019-exact-transport-retry.sh" "$core" "$state" "$local_rev"; then
+        printf '2019 exact-candidate retry needs reconciliation before any further action.\n' >&2
+    fi
+fi
+
 # Authorized 2019 publish, bound to the three successful exact receipts.
 if [[ "$status" == current && "$sync_enabled" == true && "$sync_status" == not-needed ]] &&
    [[ $(git -C "$core" rev-parse "$local_rev:debug/archive-v2-2019-activation-dry-v1.ts" 2>/dev/null || true) == aa601bbdc07f34d8e4e26fffa1649aad48ca8756 ]] &&
