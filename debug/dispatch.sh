@@ -1067,3 +1067,11 @@ if [[ "$status" == current && "$sync_enabled" == true && "$sync_status" == not-n
         printf '2026 complete public transport check needs verification.\n' >&2
     fi
 fi
+
+# Measure known 2026 pack modes; do not touch the live ref.
+if [[ "$status" == current && "$sync_enabled" == true && "$sync_status" == not-needed ]] &&
+   [[ $(git -C "$core" rev-parse "$local_rev:debug/archive-v2-2026-complete-history-transport-v1.ts" 2>/dev/null || true) == 9e7ca5b3b8d831225e1526fa494c8ecfe35c3908 ]]; then
+    if ! bash "$core/debug/dispatch-archive-v2-2026-exact-pack-mode.sh" "$core" "$state" "$local_rev"; then
+        printf '2026 bounded normal pack mode needs verification.\n' >&2
+    fi
+fi
