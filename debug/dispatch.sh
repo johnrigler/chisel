@@ -659,3 +659,12 @@ if [[ "$status" == current && "$sync_enabled" == true && "$sync_status" == not-n
         printf 'Full private 2021 candidate or receipt needs verification.\n' >&2
     fi
 fi
+
+# Publish only the verified 2021 candidate while FileProxy remains down.
+if [[ "$status" == current && "$sync_enabled" == true && "$sync_status" == not-needed ]] &&
+   [[ $(git -C "$core" rev-parse "$local_rev:debug/archive-v2-canary-2020-operator-publish-v1.ts" 2>/dev/null || true) == f1c8f7d522227f1d6c2076b0088808a220f89789 ]] &&
+   [[ $(git -C "$core" rev-parse "$local_rev:debug/archive-v2-canary-2021-full-draft-v1.ts" 2>/dev/null || true) == e2cb3dd9301dd3ada99e49940e4ef44a769cedc1 ]]; then
+    if ! bash "$core/debug/dispatch-archive-canary-2021-operator-publish.sh" "$core" "$state" "$local_rev"; then
+        printf 'Scoped 2021 activation or receipt needs verification.\n' >&2
+    fi
+fi
