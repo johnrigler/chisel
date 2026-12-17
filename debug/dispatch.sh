@@ -312,3 +312,11 @@ if [[ "$status" == current && "$sync_enabled" == true && "$sync_status" == not-n
         printf 'Sealed Pages step replacement or read-only anchor settings receipt failed.\n' >&2
     fi
 fi
+
+# Read-only service identity check after the sealed Pages step receipt.
+if [[ "$status" == current && "$sync_enabled" == true && "$sync_status" == not-needed ]] &&
+   [[ $(git -C "$core" rev-parse "$local_rev:debug/archive-v2-pages-step-replacement-v1.ts" 2>/dev/null || true) == bbcd1d8b46f8a8129c83b360685a1747d9063bbf ]]; then
+    if ! bash "$core/debug/dispatch-archive-fileproxy-runtime-preflight.sh" "$core" "$state" "$local_rev"; then
+        printf 'Read-only FileProxy runtime preflight or receipt publication failed.\n' >&2
+    fi
+fi
