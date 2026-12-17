@@ -861,6 +861,16 @@ if [[ "$status" == current && "$sync_enabled" == true && "$sync_status" == not-n
     fi
 fi
 
+# Seven annual V2 sites are independently verified; inspect 2022 without publishing.
+if [[ "$status" == current && "$sync_enabled" == true && "$sync_status" == not-needed ]] &&
+   [[ $(git -C "$core" rev-parse "$local_rev:debug/archive-v2-2019-verified-owner-ssh-publish-v1.ts" 2>/dev/null || true) == 0df655901c6a54e53855fc3ec257eda665e039ae ]] &&
+   [[ $(git -C "$core" rev-parse "$local_rev:debug/archive-v2-2022-final-bsv-assembly-v1.ts" 2>/dev/null || true) == 8d0d7676b30d064bf6f3ccaac19accb029e02dcb ]] &&
+   [[ $(git -C "$core" rev-parse "$local_rev:debug/archive-v2-2022-public-bsv-only-private-draft-v4.ts" 2>/dev/null || true) == c61520f970b4e7bb2ee1494062fe6af7f907671d ]]; then
+    if ! bash "$core/debug/dispatch-archive-v2-2022-production-dry.sh" "$core" "$state" "$local_rev"; then
+        printf '2022 exact BSV-only dry preflight needs verification.\n' >&2
+    fi
+fi
+
 # Assemble 2022's exact generated public BSV metadata after actual writer parity.
 if [[ "$status" == current && "$sync_enabled" == true && "$sync_status" == not-needed ]] &&
    [[ $(git -C "$core" rev-parse "$local_rev:debug/archive-v2-2022-public-bsv-only-private-draft-v4.ts" 2>/dev/null || true) == c61520f970b4e7bb2ee1494062fe6af7f907671d ]]; then
