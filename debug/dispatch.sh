@@ -783,3 +783,12 @@ if [[ "$status" == current && "$sync_enabled" == true && "$sync_status" == not-n
         printf 'Private 2022 combined rehearsal retry or receipt needs verification.\n' >&2
     fi
 fi
+
+# Verify exact 2019 host vendor bytes and categorize only the three residual entries.
+if [[ "$status" == current && "$sync_enabled" == true && "$sync_status" == not-needed ]] &&
+   [[ $(git -C "$core" rev-parse "$local_rev:debug/archive-v2-2019-public-vendor-proof-v1.ts" 2>/dev/null || true) == a506fa8cffb19af49982817230e844d395efb7c8 ]] &&
+   [[ $(git -C "$core" rev-parse "$local_rev:debug/archive-v2-2019-node-parity-v1.ts" 2>/dev/null || true) == dc3001793d8f879c93a22f21450bc45be66a6231 ]]; then
+    if ! bash "$core/debug/dispatch-archive-v2-2019-last-preflight.sh" "$core" "$state" "$local_rev"; then
+        printf 'Private 2019 residual or byte-parity receipt needs verification.\n' >&2
+    fi
+fi
