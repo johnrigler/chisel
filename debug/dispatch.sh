@@ -219,3 +219,11 @@ if [[ "$status" == current && "$sync_enabled" == true && "$sync_status" == not-n
         printf 'Archive V2 conflict classification or receipt publication failed.\n' >&2
     fi
 fi
+
+# Inspect sanitized field/line categories for the exact diagnosed conflict set.
+if [[ "$status" == current && "$sync_enabled" == true && "$sync_status" == not-needed ]] &&
+   [[ $(git -C "$core" rev-parse "$local_rev:debug/archive-v2-reconcile-classification-v1.ts" 2>/dev/null || true) == 259d42a77d4603285c2e2860f9e6df667a94493c ]]; then
+    if ! bash "$core/debug/dispatch-archive-reconcile-compare.sh" "$core" "$state" "$local_rev"; then
+        printf 'Archive V2 private conflict comparison or receipt publication failed.\n' >&2
+    fi
+fi
