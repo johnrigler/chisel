@@ -252,3 +252,11 @@ if [[ "$status" == current && "$sync_enabled" == true && "$sync_status" == not-n
         printf 'Archive V2 writer control probe or receipt publication failed.\n' >&2
     fi
 fi
+
+# Preview structured workflow reconciliation against pinned private operands.
+if [[ "$status" == current && "$sync_enabled" == true && "$sync_status" == not-needed ]] &&
+   [[ $(git -C "$core" rev-parse "$local_rev:debug/archive-v2-config-preview-v1.ts" 2>/dev/null || true) == 4d36aa2f44aa4797ccfaaac692e52db4cadbb52b ]]; then
+    if ! bash "$core/debug/dispatch-archive-pages-semantic-preview.sh" "$core" "$state" "$local_rev"; then
+        printf 'Archive V2 workflow semantic preview or receipt publication failed.\n' >&2
+    fi
+fi
