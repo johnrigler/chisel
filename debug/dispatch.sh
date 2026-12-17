@@ -1010,3 +1010,11 @@ if [[ "$status" == current && "$sync_enabled" == true && "$sync_status" == not-n
         printf '2026 SQLite preservation needs verification.\n' >&2
     fi
 fi
+
+# Recheck the retained private copy with the stock catalog's table/view contract.
+if [[ "$status" == current && "$sync_enabled" == true && "$sync_status" == not-needed ]] &&
+   [[ $(git -C "$core" rev-parse "$local_rev:debug/archive-v2-2026-private-sqlite-backup-v1.ts" 2>/dev/null || true) == cb4277d05ba5ac7d24c994c9f6e1a884384212bf ]]; then
+    if ! bash "$core/debug/dispatch-archive-v2-2026-private-sqlite-backup-v2.sh" "$core" "$state" "$local_rev"; then
+        printf 'Retained 2026 SQLite backup needs independent verification.\n' >&2
+    fi
+fi
