@@ -477,3 +477,20 @@ if [[ "$status" == current && "$sync_enabled" == true && "$sync_status" == not-n
         printf 'FileProxy stop or receipt publication held; inspect exact receipt and service state.\n' >&2
     fi
 fi
+
+
+# Only 2025, after the exact private writer/rollback proof and a confirmed
+# shutdown receipt created by John's explicitly authorized one-time stop.
+if [[ "$status" == current && "$sync_enabled" == true && "$sync_status" == not-needed ]] &&
+   [[ $(git -C "$core" rev-parse "$local_rev:debug/archive-v2-canary-2025-writer-proof-v1.ts" 2>/dev/null || true) == dca661db79a19cc1f5fba546f4c9b38bfc578e16 ]] &&
+   git -C "$core" cat-file -e "$local_rev:debug/archive-v2-fileproxy-cutover-stop-v1.ts" 2>/dev/null; then
+    outage_receipt=$(git -C "$core" show "$local_rev:debug/archive-v2-fileproxy-cutover-stop-v1.ts")
+    if grep -qx 'sourceRevision=6b1de86b7f1dca9f8e85a886309450d94f280641' <<< "$outage_receipt" &&
+       grep -qx 'CHISEL ARCHIVE STAGE EXIT CODE=0' <<< "$outage_receipt" &&
+       grep -q '"status": "legacy-fileproxy-confirmed-down"' <<< "$outage_receipt" &&
+       grep -q '"postStopPrivateQueueFilesSealed":' <<< "$outage_receipt"; then
+        if ! bash "$core/debug/dispatch-archive-canary-2025-publish.sh" "$core" "$state" "$local_rev"; then
+            printf 'The 2025 publication or its receipt requires verification.\n' >&2
+        fi
+    fi
+fi
