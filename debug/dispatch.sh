@@ -1018,3 +1018,12 @@ if [[ "$status" == current && "$sync_enabled" == true && "$sync_status" == not-n
         printf 'Retained 2026 SQLite backup needs independent verification.\n' >&2
     fi
 fi
+
+# Assemble the 2026 private candidate only after its source and SQLite backups proved.
+if [[ "$status" == current && "$sync_enabled" == true && "$sync_status" == not-needed ]] &&
+   [[ $(git -C "$core" rev-parse "$local_rev:debug/archive-v2-2026-private-sqlite-backup-v2.ts" 2>/dev/null || true) == ddbd6f987d69726de6c62199197582fa025311b2 ]] &&
+   [[ $(git -C "$core" rev-parse "$local_rev:tools/archive_v2_2026_rehearsal_overlay.json" 2>/dev/null || true) == 96f9c41a732bc54c376474f8107b859afcccab66 ]]; then
+    if ! bash "$core/debug/dispatch-archive-v2-2026-private-assembly.sh" "$core" "$state" "$local_rev"; then
+        printf '2026 standalone private assembly needs verification.\n' >&2
+    fi
+fi
