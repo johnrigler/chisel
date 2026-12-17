@@ -1092,6 +1092,16 @@ if [[ "$status" == current && "$sync_enabled" == true && "$sync_status" == not-n
     fi
 fi
 
+# One bounded read-only XEC announcement benchmark after verified custody publication.
+if [[ "$status" == current && "$sync_enabled" == true && "$sync_status" == not-needed ]] &&
+   [[ $(git -C "$core" rev-parse "$local_rev:debug/xec-communication-001-v2-publication-v1.ts" 2>/dev/null || true) == 88ce20b6ad7b5fc53b52298636a320b63f8a4732 ]] &&
+   [[ $(git -C "$core" rev-parse "$local_rev:debug/archive-v2-fileproxy-restore-original-writers-v1.ts" 2>/dev/null || true) == 0d930f49df3e220a40be04308ee47c3d2b7f92ea ]] &&
+   ! git -C "$core" cat-file -e "$local_rev:debug/xec-public-announcements-001-v1.ts" 2>/dev/null; then
+    if ! bash "$core/debug/dispatch-xec-public-announcement-benchmark.sh" "$core" "$state" "$local_rev"; then
+        printf 'eCash announcement benchmark needs review.\n' >&2
+    fi
+fi
+
 # Publish the ten approved eCash captures after original archive writers are restored.
 if [[ "$status" == current && "$sync_enabled" == true && "$sync_status" == not-needed ]] &&
    [[ $(git -C "$core" rev-parse "$local_rev:debug/archive-v2-fileproxy-restore-original-writers-v1.ts" 2>/dev/null || true) == 0d930f49df3e220a40be04308ee47c3d2b7f92ea ]] &&
