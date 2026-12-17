@@ -614,3 +614,12 @@ if [[ "$status" == current && "$sync_enabled" == true && "$sync_status" == not-n
         printf 'Exact private 2020 vendored rehearsal or receipt needs verification.\n' >&2
     fi
 fi
+
+# Rehearse the exact private 2020 deployment and writer together, never publish.
+if [[ "$status" == current && "$sync_enabled" == true && "$sync_status" == not-needed ]] &&
+   [[ $(git -C "$core" rev-parse "$local_rev:debug/archive-v2-canary-2023-operator-publish-v1.ts" 2>/dev/null || true) == 73922d5418384bb90d6cf962e817dabe41598fff ]] &&
+   [[ $(git -C "$core" rev-parse "$local_rev:debug/archive-v2-canary-2020-vendored-rehearsal-v1.ts" 2>/dev/null || true) == 6e8c5f93061928cde1ee8a19d8151cdb4c15dab9 ]]; then
+    if ! bash "$core/debug/dispatch-archive-canary-2020-full-draft.sh" "$core" "$state" "$local_rev"; then
+        printf 'Exact full private 2020 archive draft or receipt needs verification.\n' >&2
+    fi
+fi
