@@ -268,3 +268,12 @@ if [[ "$status" == current && "$sync_enabled" == true && "$sync_status" == not-n
         printf 'Archive V2 private workflow qualification or receipt publication failed.\n' >&2
     fi
 fi
+
+# Rehearse a disconnected FileProxy fixture after Pages qualification has
+# produced a result, even if some Pages candidates remain blocked.
+if [[ "$status" == current && "$sync_enabled" == true && "$sync_status" == not-needed ]] &&
+   git -C "$core" cat-file -e "$local_rev:debug/archive-v2-pages-qualify-v1.ts" 2>/dev/null; then
+    if ! bash "$core/debug/dispatch-fileproxy-fixture-maintenance-proof.sh" "$core" "$state" "$local_rev"; then
+        printf 'Isolated FileProxy writer pause proof or receipt publication failed.\n' >&2
+    fi
+fi
