@@ -878,6 +878,14 @@ if [[ "$status" == current && "$sync_enabled" == true && "$sync_status" == not-n
     fi
 fi
 
+# Measure the retained pack from the guarded retry that stopped before transport.
+if [[ "$status" == current && "$sync_enabled" == true && "$sync_status" == not-needed ]] &&
+   [[ $(git -C "$core" rev-parse "$local_rev:debug/archive-v2-2019-exact-transport-retry-v1.ts" 2>/dev/null || true) == 2f45bd7db54588b01f2dadc428b40e88e96225ee ]]; then
+    if ! bash "$core/debug/dispatch-archive-v2-2019-measure-pack.sh" "$core" "$state" "$local_rev"; then
+        printf '2019 read-only pack sizing needs verification.\n' >&2
+    fi
+fi
+
 # One scoped retry after exact read-only reconciliation; never replay the original job.
 if [[ "$status" == current && "$sync_enabled" == true && "$sync_status" == not-needed ]] &&
    [[ $(git -C "$core" rev-parse "$local_rev:debug/archive-v2-2019-reconcile-attempt-v1.ts" 2>/dev/null || true) == e0df400b6e480ef776c6154e04fab94fe1c55225 ]] &&
