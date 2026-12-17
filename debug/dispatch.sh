@@ -588,3 +588,11 @@ if [[ "$status" == current && "$sync_enabled" == true && "$sync_status" == not-n
         printf 'The corrected 2024 activation or its receipt requires verification.\n' >&2
     fi
 fi
+
+# Prepare the 2023 draft privately after 2024 publication. This stage never activates an archive.
+if [[ "$status" == current && "$sync_enabled" == true && "$sync_status" == not-needed ]] &&
+   [[ $(git -C "$core" rev-parse "$local_rev:debug/archive-v2-canary-2024-operator-publish-v2.ts" 2>/dev/null || true) == d9c22ea252fea9032fdd485c48378e246fed32e4 ]]; then
+    if ! bash "$core/debug/dispatch-archive-canary-2023-draft.sh" "$core" "$state" "$local_rev"; then
+        printf 'Exact private 2023 draft or receipt requires verification.\n' >&2
+    fi
+fi
