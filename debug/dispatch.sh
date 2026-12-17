@@ -329,3 +329,12 @@ if [[ "$status" == current && "$sync_enabled" == true && "$sync_status" == not-n
         printf 'Read-only FileProxy launch profile or receipt publication failed.\n' >&2
     fi
 fi
+
+# Preserve the active FileProxy checkout separately. Keep full Git history,
+# patches and untracked entries in private dispatcher state only.
+if [[ "$status" == current && "$sync_enabled" == true && "$sync_status" == not-needed ]] &&
+   [[ $(git -C "$core" rev-parse "$local_rev:debug/archive-v2-fileproxy-launch-profile-v1.ts" 2>/dev/null || true) == 158fb094c31bbc444eee83ffbff7405aeb40e75c ]]; then
+    if ! bash "$core/debug/dispatch-archive-fileproxy-preserve.sh" "$core" "$state" "$local_rev"; then
+        printf 'Private FileProxy checkout preservation or receipt publication failed.\n' >&2
+    fi
+fi
