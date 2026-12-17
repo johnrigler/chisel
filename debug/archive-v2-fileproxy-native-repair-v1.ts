@@ -1,0 +1,12 @@
+Script started on 2026-12-17 14:51:07+00:00 [COMMAND="python3 -B -I tools/archive_v2_fileproxy_native_repair.py --core "$CORE_REPO" --state "$REHEARSAL_DIR" --dispatch-state "$DISPATCH_STATE"" <not executed on terminal>]
+{"independentInclusionVerified": false, "path": "bsv/566/566492/b742886801560f57b4dc824ce3a1719613d8b2d38530909fe988c1ca04cc82af.meta.json", "sidecarBlob": "ed01b8b8b6c4e6993db20ea9e88667d5be1df9e6", "sourceJsonBlob": "f25b71a51735d21d438724deff57f1c06af6aa4c", "status": "reconstructed-sidecar-verified", "txidVerified": true, "year": 2019}
+{"copies": 22286, "currencies": {"bsv": 22286}, "dbBytes": 3690496, "dbSha256": "24f83da5f0c331337ce09f81c0a7c71bbfeb98a921739c9b6ee0af9fb839a05b", "pathBase": "root", "records": 22285, "sqliteContentsChecked": true, "status": "reconstructed-shadow-catalog-passed", "year": 2019}
+{"independentInclusionVerified": false, "path": "bsv/976/976367/002a8f76e179adf95e4b179831fb87bbb65a31bb2e6cadad6d4a88bf0668eaa1.meta.json", "sidecarBlob": "6140b63d1a7ddb9c3bcea838ccbf899bcb6ddcc7", "sourceJsonBlob": "219ba376a8f3de7bd5cae111fbd03259a8c72b22", "status": "reconstructed-sidecar-verified", "txidVerified": true, "year": 2026}
+{"independentInclusionVerified": false, "path": "bsv/976/976662/82630acc3c5d284ba07520a6dad3d749be32c67acee2ea308c438614c509837c.meta.json", "sidecarBlob": "a4b50fb2a27424b7efb9e97d833f9890f48d380c", "sourceJsonBlob": "e4c1d649bb45625adb72ac82be9df5bcea1972f4", "status": "reconstructed-sidecar-verified", "txidVerified": true, "year": 2026}
+{"independentInclusionVerified": false, "path": "mvc/202/202077/31d2c2200e80245eabd83df9a77896369b6d0893ff1c6d5fb39b728d06a48a6b.meta.json", "sidecarBlob": "4d8d0d1dbccb1cd1ab1daf69c77ba04752ccfbff", "sourceJsonBlob": "3320dc67cc82b2edbe96426c5882a3bb3e502132", "status": "reconstructed-sidecar-verified", "txidVerified": true, "year": 2026}
+{"copies": 67024, "currencies": {"bitcoin": 738, "bsv": 44456, "ecash": 1, "evm": 318, "litecoin": 1, "mvc": 21509, "ravencoin": 1}, "dbBytes": 12640256, "dbSha256": "9393f57bcf6f7f085f92ab6764985caea708d53d794b804a35e4f06d2aa52d78", "pathBase": "root", "records": 67021, "sqliteContentsChecked": true, "status": "reconstructed-shadow-catalog-passed", "year": 2026}
+{"activeChanges": false, "catalogsBuilt": 2, "previousCatalogsPreserved": 7, "publicChanges": false, "status": "four-pinned-sidecars-reconstructed-offline"}
+
+Script done on 2026-12-17 14:55:25+00:00 [COMMAND_EXIT_CODE="0"]
+
+CHISEL ARCHIVE STAGE EXIT CODE=0
