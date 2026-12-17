@@ -1092,6 +1092,15 @@ if [[ "$status" == current && "$sync_enabled" == true && "$sync_status" == not-n
     fi
 fi
 
+# Correct preflight's receipt envelope, then switch only proven local roots with service kept off.
+if [[ "$status" == current && "$sync_enabled" == true && "$sync_status" == not-needed ]] &&
+   [[ $(git -C "$core" rev-parse "$local_rev:debug/archive-v2-fileproxy-switch-preflight-v1.ts" 2>/dev/null || true) == 724658473d14597dd75cf9c4be9a8c5cf4124a89 ]] &&
+   ! git -C "$core" cat-file -e "$local_rev:debug/archive-v2-fileproxy-local-production-switch-v1.ts" 2>/dev/null; then
+    if ! bash "$core/debug/dispatch-archive-v2-fileproxy-local-production-switch.sh" "$core" "$state" "$local_rev"; then
+        printf 'FileProxy local production switch result needs verification.\n' >&2
+    fi
+fi
+
 # Re-pin only the inactive cohorts and verify reversible cutover inputs.
 if [[ "$status" == current && "$sync_enabled" == true && "$sync_status" == not-needed ]] &&
    [[ $(git -C "$core" rev-parse "$local_rev:debug/archive-v2-fileproxy-native-repair-v1.ts" 2>/dev/null || true) == 15cf9e3d805b0cf4668a4b687617366ca3c870e0 ]] &&

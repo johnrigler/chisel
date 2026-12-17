@@ -186,7 +186,7 @@ def run(a):
                   newDbPath=str(newdb),originalPush=rem))
             print(json.dumps(dict(status="local-archive-and-index-ready-for-reversible-switch",year=y,publicRevision=pin,
                       indexedTransactions=prior["records"],pushTransport=forms[rem],existingDb=had),sort_keys=True),flush=True)
-        fpseal=s["fileProxy"]["sealSha256"]
+        fpseal=s["summary"]["preservedFileProxy"]["sealSha256"]
         require(compare_seal(fileproxy,shadow/"sealed"/"fileProxy",fpseal)==FP_LOCAL,"fileproxy-preserved-head-drift")
         pinned=prepared/"fileProxy";g=commands(pinned)
         require(g("rev-parse","HEAD").decode().strip()==TARGET_FP and
