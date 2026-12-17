@@ -801,3 +801,11 @@ if [[ "$status" == current && "$sync_enabled" == true && "$sync_status" == not-n
         printf 'Private 2022 public-BSV rehearsal or receipt needs verification.\n' >&2
     fi
 fi
+
+# Review only the remaining three 2019 artifacts without unpacking packages or following links.
+if [[ "$status" == current && "$sync_enabled" == true && "$sync_status" == not-needed ]] &&
+   [[ $(git -C "$core" rev-parse "$local_rev:debug/archive-v2-2019-last-preflight-v2.ts" 2>/dev/null || true) == 669aeea3342598d3b87eed5a44514834f9601398 ]]; then
+    if ! bash "$core/debug/dispatch-archive-v2-2019-residual-disposition.sh" "$core" "$state" "$local_rev"; then
+        printf 'Private 2019 residual disposition needs verification.\n' >&2
+    fi
+fi
