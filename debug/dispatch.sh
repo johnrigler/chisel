@@ -1043,3 +1043,11 @@ if [[ "$status" == current && "$sync_enabled" == true && "$sync_status" == not-n
         printf 'Final annual archive publication needs reconciliation.\n' >&2
     fi
 fi
+
+# Continue only the 2026 partial hold whose exact prior receipt was reconciled.
+if [[ "$status" == current && "$sync_enabled" == true && "$sync_status" == not-needed ]] &&
+   [[ $(git -C "$core" rev-parse "$local_rev:debug/archive-v2-2026-guarded-production-publish-v1.ts" 2>/dev/null || true) == 5d5f98b8cb7a9fd24562a1604ec5dcb7533afef1 ]]; then
+    if ! bash "$core/debug/dispatch-archive-v2-2026-continue-production.sh" "$core" "$state" "$local_rev"; then
+        printf 'Reconciled final annual archive publication needs verification.\n' >&2
+    fi
+fi
