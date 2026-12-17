@@ -605,3 +605,12 @@ if [[ "$status" == current && "$sync_enabled" == true && "$sync_status" == not-n
         printf 'Scoped 2023 activation or receipt needs verification.\n' >&2
     fi
 fi
+
+# Read-only 2020 private vendored rehearsal, after verified 2023 production.
+if [[ "$status" == current && "$sync_enabled" == true && "$sync_status" == not-needed ]] &&
+   [[ $(git -C "$core" rev-parse "$local_rev:debug/archive-v2-canary-2023-operator-publish-v1.ts" 2>/dev/null || true) == 73922d5418384bb90d6cf962e817dabe41598fff ]] &&
+   [[ $(git -C "$core" rev-parse "$local_rev:debug/archive-v2-pages-vendored-contract-v1.ts" 2>/dev/null || true) == 72321870b86f7adee1f8e2bee6fa3f215886f3fa ]]; then
+    if ! bash "$core/debug/dispatch-archive-canary-2020-vendored-rehearsal.sh" "$core" "$state" "$local_rev"; then
+        printf 'Exact private 2020 vendored rehearsal or receipt needs verification.\n' >&2
+    fi
+fi
