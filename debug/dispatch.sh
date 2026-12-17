@@ -623,3 +623,12 @@ if [[ "$status" == current && "$sync_enabled" == true && "$sync_status" == not-n
         printf 'Exact full private 2020 archive draft or receipt needs verification.\n' >&2
     fi
 fi
+
+# Retry the private candidate using the exact pinned Git object and sealed local manifest.
+if [[ "$status" == current && "$sync_enabled" == true && "$sync_status" == not-needed ]] &&
+   [[ $(git -C "$core" rev-parse "$local_rev:debug/archive-v2-canary-2020-vendored-rehearsal-v1.ts" 2>/dev/null || true) == 6e8c5f93061928cde1ee8a19d8151cdb4c15dab9 ]] &&
+   [[ $(git -C "$core" rev-parse "$local_rev:debug/archive-v2-canary-2020-full-draft-v1.ts" 2>/dev/null || true) == c7963e3c45d711b8f136b46f662508e9dda8c07e ]]; then
+    if ! bash "$core/debug/dispatch-archive-canary-2020-full-draft-v2.sh" "$core" "$state" "$local_rev"; then
+        printf 'Private 2020 rehearsal retry or receipt needs verification.\n' >&2
+    fi
+fi

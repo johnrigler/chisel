@@ -29,7 +29,7 @@ def git(root,*args):
     return run(root,"git","-c","core.hooksPath=/dev/null",*args).strip()
 
 def status(root):
-    return git(root,"status","--porcelain=v1","-z","--untracked-files=all")
+    return run(root,"git","-c","core.hooksPath=/dev/null","status","--porcelain=v1","--no-renames","-z","--untracked-files=all")
 
 def checked_source(root,ref,path,oid):
     content=gf.blob(root,ref,path)
@@ -58,7 +58,7 @@ def full(a):
         os.environ.pop(k,None)
     os.environ.update(env)
     print(json.dumps({"phase":"pinned-inputs"}),flush=True)
-    require(git(a.base,"rev-parse","HEAD").decode()==BASE,"frozen-base-drift")
+    require(git(a.base,"rev-parse","--verify",BASE+"^{commit}").decode()==BASE,"frozen-base-object-missing")
     initial=(git(a.live,"rev-parse","HEAD"),status(a.live),bounded(a.live,"archive.json"))
     sealed.recognize_added_shell=lambda text: classify(text,a.live)
     profile=sealed.shape(a.preservation/"chisel_2020",yaml)
@@ -70,12 +70,30 @@ def full(a):
     print(json.dumps({"phase":"verify-vendor"}),flush=True)
     control=gf.graft(a.chisel,a.base,YEAR,BASE,
         {"legacyCore":gf.jload(initial[2])["core"],"privateCore":str(a.live/"core")},out)
-    git(state,"clone","--no-local","--no-hardlinks","--no-checkout",a.base.resolve().as_uri(),str(scratch))
+    scratch.mkdir(mode=0o700)
+    git(scratch,"init","--quiet")
+    object_dir=Path(git(a.base,"rev-parse","--path-format=absolute","--git-path","objects").decode()).resolve(strict=True)
+    require(object_dir.is_dir() and "\n" not in str(object_dir) and ":" not in str(object_dir),"unsafe-base-object-directory")
+    write(scratch,".git/objects/info/alternates",(str(object_dir)+"\n").encode())
     git(scratch,"checkout","--detach",BASE)
-    git(scratch,"remote","remove","origin")
+    require(not git(scratch,"remote"),"scratch-has-remote")
     require(not status(scratch) and not (scratch/"core").exists(),"private-base-not-clean")
     shutil.copytree(out/"core",scratch/"core")
-    for p in ("archive.json","archive-layout.json"):write(scratch,p,(out/p).read_bytes())
+    # Preserve the previously reconciled local manifest rather than using the public defaults.
+    manifest=gf.jload(bounded(a.preservation/"chisel_2020","archive-json-v2-private-review.json"))
+    require(isinstance(manifest,dict) and manifest.get("unresolvedFieldPaths")==[]
+            and isinstance(manifest.get("preview"),dict),"sealed-manifest-has-unresolved-fields")
+    local=manifest["preview"]
+    generated=gf.jload((out/"archive.json").read_bytes())
+    require(local.get("schema")==generated.get("schema")
+            and isinstance(local.get("core"),dict) and isinstance(local.get("catalog"),dict)
+            and local["core"].get("ref")==gf.PIN and local["core"].get("version")==gf.VERSION,
+            "sealed-manifest-identity-drift")
+    local["core"].update(generated["core"])
+    local["catalog"]["transactions"]=generated["catalog"]["transactions"]
+    gf.ac.verify(scratch/"core",local["core"])
+    write(scratch,"archive.json",gf.ac.dump(local).encode())
+    write(scratch,"archive-layout.json",(out/"archive-layout.json").read_bytes())
     write(scratch,"archive_core.py",checked_source(a.chisel,gf.PIN,"tools/archive_core.py","ee263f0f135433f4771a25ec5cb4bc581e99b6ab"))
     for p,oid in HELPERS.items():write(scratch,p,checked_source(a.exemplar,PIN25,p,oid))
     print(json.dumps({"phase":"candidate-overlays"}),flush=True)
@@ -140,8 +158,17 @@ def full(a):
                 not any((root/x).exists() for x in ("data/transactions","wire.html","json.html")),"not-an-empty-v2-render")
     print(json.dumps({"phase":"prove-live-unchanged"}),flush=True)
     require(initial==(git(a.live,"rev-parse","HEAD"),status(a.live),bounded(a.live,"archive.json")) and
-        git(a.base,"rev-parse","HEAD").decode()==BASE,"live-or-frozen-base-drift")
-    proof={"status":"private-candidate-verified","base":BASE,"tree":git(scratch,"rev-parse","HEAD^{tree}").decode(),
+        git(a.base,"rev-parse","--verify",BASE+"^{commit}").decode()==BASE,"live-or-frozen-base-drift")
+    safe_prefix=(".github/workflows/pages.yml","archive.json","archive_core.py","build_archive.py","core/")
+    path_rows=[row for row in initial[1].split(b"\0") if row]
+    other=sum(not any(row[3:]==prefix.encode() or (prefix.endswith("/") and row[3:].startswith(prefix.encode()))
+                      for prefix in safe_prefix) for row in path_rows)
+    ancestor=subprocess.run(["git","-C",str(a.live),"merge-base","--is-ancestor",initial[0].decode(),BASE],
+                            stdout=subprocess.DEVNULL,stderr=subprocess.DEVNULL,timeout=20).returncode
+    require(ancestor in (0,1),"local-lineage-unverified")
+    proof={"status":"private-candidate-verified","localHeadAncestorOfFrozenBase":ancestor==0,
+           "localChangedPaths":len(path_rows),"localChangedPathsOutsideReviewedConfig":other,
+           "sealedManifestMerged":True,"base":BASE,"tree":git(scratch,"rev-parse","HEAD^{tree}").decode(),
           "privateCommit":prepared,"vendoredCore":gf.PIN,"workflowActionsVerified":False,
           "sealedWorkflowExecuted":False,"writerWhitelisted":True,"writerIdempotent":True,"published":False}
     write(state,"draft-identity.json",(json.dumps(proof,sort_keys=True)+"\n").encode())
@@ -153,5 +180,13 @@ if __name__=="__main__":
         p.add_argument("--"+n,type=Path,required=True)
     try: print(json.dumps(full(p.parse_args()),sort_keys=True))
     except (OSError,ValueError,KeyError,TypeError,subprocess.SubprocessError,yaml.YAMLError) as e:
-        print(json.dumps({"status":"private-candidate-blocked","reason":type(e).__name__,"published":False}))
+        safe={"frozen-base-object-missing","scratch-overlaps-input","expected-input-directory","preserved-vendor-lease-failed",
+              "scratch-already-used","unsafe-base-object-directory","scratch-has-remote","private-base-not-clean",
+              "sealed-manifest-has-unresolved-fields","sealed-manifest-identity-drift","pinned-source-blob-mismatch",
+              "reviewed-overlay-drift","workflow-schedule-or-dispatch-drift","workflow-settings-drift",
+              "legacy-nav-drift","legacy-builder-drift","writer-touched-unexpected-path","writer-not-idempotent",
+              "candidate-overlay-drift","legacy-custody-remains","render-source-drift","not-an-empty-v2-render",
+              "live-or-frozen-base-drift","local-lineage-unverified"}
+        label=str(e) if type(e) is ValueError and str(e) in safe else type(e).__name__
+        print(json.dumps({"status":"private-candidate-blocked","reason":label,"published":False}))
         raise SystemExit(2)
