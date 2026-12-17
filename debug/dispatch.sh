@@ -766,3 +766,11 @@ if [[ "$status" == current && "$sync_enabled" == true && "$sync_status" == not-n
         printf 'Private 2019 Node parity draft or receipt needs verification.\n' >&2
     fi
 fi
+
+# Classify publication scope for byte-verified Polygon envelopes. Reports category counts only.
+if [[ "$status" == current && "$sync_enabled" == true && "$sync_status" == not-needed ]] &&
+   [[ $(git -C "$core" rev-parse "$local_rev:debug/archive-v2-2022-polygon-private-carry-v2.ts" 2>/dev/null || true) == 1da16d060c7d0206ecf48b39035b36cbe5bcc5a5 ]]; then
+    if ! bash "$core/debug/dispatch-archive-v2-2022-polygon-scope-profile.sh" "$core" "$state" "$local_rev"; then
+        printf 'Private 2022 Polygon publication-scope profile needs verification.\n' >&2
+    fi
+fi
