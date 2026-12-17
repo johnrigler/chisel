@@ -9,6 +9,10 @@ on:
       - 'js/chisel.portal.payload.js'
       - 'js/chisel.portal.static-data.js'
       - 'tools/test_archive_browse.py'
+      - 'tools/test_archive_browse_sparse.py'
+      - 'tools/archive_v2_pages.py'
+      - 'tools/test_archive_v2_pages.py'
+      - 'js/chisel.archive.v2.js'
       - 'tools/mvc_wire.py'
       - 'tools/test_mvc_wire.py'
       - 'tools/test_mvc_cat.py'
@@ -24,6 +28,10 @@ on:
       - 'js/chisel.portal.payload.js'
       - 'js/chisel.portal.static-data.js'
       - 'tools/test_archive_browse.py'
+      - 'tools/test_archive_browse_sparse.py'
+      - 'tools/archive_v2_pages.py'
+      - 'tools/test_archive_v2_pages.py'
+      - 'js/chisel.archive.v2.js'
       - 'tools/mvc_wire.py'
       - 'tools/test_mvc_wire.py'
       - 'tools/test_mvc_cat.py'
@@ -42,6 +50,8 @@ jobs:
           node-version: '24'
           package-manager-cache: false
       - run: python3 tools/test_archive_browse.py -v
+      - run: python3 tools/test_archive_browse_sparse.py -v
+      - run: python3 tools/test_archive_v2_pages.py -v
       - run: python3 tools/test_mvc_wire.py -v
       - run: python3 tests/test_mvc_skulker.py -v
       - name: Real MVC MetaID JPEG regression

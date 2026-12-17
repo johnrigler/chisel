@@ -550,9 +550,16 @@ def main():
     if args.portable and args.remote_metadata:
         p.error("--portable requires a full local checkout")
     revision = subprocess.check_output(["git", "-C", str(args.checkout), "rev-parse", "HEAD"], text=True).strip()
-    from archive_v2_pages import MARKER, build as build_v2
-    marker = subprocess.check_output(["git", "-C", str(args.checkout), "ls-tree", "-z", revision, "--", MARKER])
+    # Existing V1 Pages workflows have a deliberately sparse core checkout.
+    marker = subprocess.check_output(["git", "-C", str(args.checkout), "ls-tree", "-z", revision,
+                                      "--", "archive-layout.json"])
     if marker:
+        try:
+            from archive_v2_pages import build as build_v2
+        except ModuleNotFoundError as error:
+            if error.name != "archive_v2_pages":
+                raise
+            p.error("V2 archive marker requires the archive_v2_pages generator in the core checkout")
         build_v2(args.checkout, args.output, args.repository, revision, args.portable)
         return
     entries = subprocess.check_output(["git", "-C", str(args.checkout), "ls-tree", "-r", "-z", revision, "--", "data"])
