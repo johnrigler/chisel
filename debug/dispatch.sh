@@ -1092,6 +1092,16 @@ if [[ "$status" == current && "$sync_enabled" == true && "$sync_status" == not-n
     fi
 fi
 
+# Align the live FileProxy annual index after the separate benchmark attempt has finished.
+if [[ "$status" == current && "$sync_enabled" == true && "$sync_status" == not-needed ]] &&
+   [[ $(git -C "$core" rev-parse "$local_rev:debug/xec-communication-001-v2-publication-v1.ts" 2>/dev/null || true) == 88ce20b6ad7b5fc53b52298636a320b63f8a4732 ]] &&
+   [[ $(git -C "$core" rev-parse "$local_rev:debug/xec-public-announcements-001-v1.ts" 2>/dev/null || true) == 28531a1b9146ba4438424548875a86bd1236eec7 ]] &&
+   ! git -C "$core" cat-file -e "$local_rev:debug/xec-communication-001-fileproxy-catalog-v1.ts" 2>/dev/null; then
+    if ! bash "$core/debug/dispatch-xec-communication-001-fileproxy-catalog.sh" "$core" "$state" "$local_rev"; then
+        printf 'FileProxy eCash catalog refresh needs review.\n' >&2
+    fi
+fi
+
 # One bounded read-only XEC announcement benchmark after verified custody publication.
 if [[ "$status" == current && "$sync_enabled" == true && "$sync_status" == not-needed ]] &&
    [[ $(git -C "$core" rev-parse "$local_rev:debug/xec-communication-001-v2-publication-v1.ts" 2>/dev/null || true) == 88ce20b6ad7b5fc53b52298636a320b63f8a4732 ]] &&
