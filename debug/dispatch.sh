@@ -400,3 +400,12 @@ if [[ "$status" == current && "$sync_enabled" == true && "$sync_status" == not-n
         printf 'Read-only sealed Pages token class receipt failed.\n' >&2
     fi
 fi
+
+
+# Identify the known manifest verifier without executing any sealed shell.
+if [[ "$status" == current && "$sync_enabled" == true && "$sync_status" == not-needed ]] &&
+   [[ $(git -C "$core" rev-parse "$local_rev:debug/archive-v2-pages-shell-classes-v2.ts" 2>/dev/null || true) == 0e27bf41f4cc45a5b621da886c5358fdd5ed4b33 ]]; then
+    if ! bash "$core/debug/dispatch-archive-pages-vendored-contract.sh" "$core" "$state" "$local_rev"; then
+        printf 'Read-only vendored Pages contract inventory failed.\n' >&2
+    fi
+fi
