@@ -1092,6 +1092,15 @@ if [[ "$status" == current && "$sync_enabled" == true && "$sync_status" == not-n
     fi
 fi
 
+# Verify reconstructed metadata and rebuild the two failed catalogs in private.
+if [[ "$status" == current && "$sync_enabled" == true && "$sync_status" == not-needed ]] &&
+   [[ $(git -C "$core" rev-parse "$local_rev:debug/archive-v2-fileproxy-native-pair-proof-v1.ts" 2>/dev/null || true) == 70082e66c71b19d38237d1baaf52d8da107fd9fb ]] &&
+   ! git -C "$core" cat-file -e "$local_rev:debug/archive-v2-fileproxy-native-repair-v1.ts" 2>/dev/null; then
+    if ! bash "$core/debug/dispatch-archive-v2-fileproxy-native-repair.sh" "$core" "$state" "$local_rev"; then
+        printf 'Offline native metadata reconstruction needs review.\n' >&2
+    fi
+fi
+
 # Verify native file/sidecar custody from pinned public Git trees, without archive writes.
 if [[ "$status" == current && "$sync_enabled" == true && "$sync_status" == not-needed ]] &&
    [[ $(git -C "$core" rev-parse "$local_rev:debug/archive-v2-fileproxy-index-diagnosis-v1.ts" 2>/dev/null || true) == b1429258db9d7ec70616dd06f52c70cecf333e74 ]] &&
