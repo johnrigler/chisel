@@ -548,3 +548,13 @@ if [[ "$status" == current && "$sync_enabled" == true && "$sync_status" == not-n
         printf 'Operator-outage 2025 activation or receipt needs verification.\n' >&2
     fi
 fi
+
+
+# Resume only the persisted exact 2025 commit from the first operator-outage job;
+# separately prove old ref, held writer, offline FileProxy, and canonical transport.
+if [[ "$status" == current && "$sync_enabled" == true && "$sync_status" == not-needed ]] &&
+   [[ $(git -C "$core" rev-parse "$local_rev:debug/archive-v2-canary-2025-operator-publish-v1.ts" 2>/dev/null || true) == aa0e7672238782491a5e45f38d5a41346e08b030 ]]; then
+    if ! bash "$core/debug/dispatch-archive-canary-2025-transport-retry.sh" "$core" "$state" "$local_rev"; then
+        printf 'Exact 2025 transport retry or receipt requires verification.\n' >&2
+    fi
+fi
