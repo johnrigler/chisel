@@ -366,3 +366,22 @@ if [[ "$status" == current && "$sync_enabled" == true && "$sync_status" == not-n
         printf 'Private manifest Pages candidates or receipt publication failed.\n' >&2
     fi
 fi
+
+
+# Rehearse only exact vetted FileProxy commits and localhost fixture sockets.
+# Neither sealed local code nor the production listener is started or stopped.
+if [[ "$status" == current && "$sync_enabled" == true && "$sync_status" == not-needed ]] &&
+   [[ $(git -C "$core" rev-parse "$local_rev:debug/archive-v2-fileproxy-reconcile-v1.ts" 2>/dev/null || true) == 216356bb9664e0d28f7a85663a3258129415efd6 ]]; then
+    if ! bash "$core/debug/dispatch-fileproxy-socket-fixture-v1.sh" "$core" "$state" "$local_rev"; then
+        printf 'Isolated FileProxy socket fixture or receipt publication failed.\n' >&2
+    fi
+fi
+
+
+# Static classes for existing sealed Pages inputs; no local shell execution.
+if [[ "$status" == current && "$sync_enabled" == true && "$sync_status" == not-needed ]] &&
+   [[ $(git -C "$core" rev-parse "$local_rev:debug/archive-v2-pages-manifest-candidates-v1.ts" 2>/dev/null || true) == ecc21ad9af11da64495bf956b037019c344b4f10 ]]; then
+    if ! bash "$core/debug/dispatch-archive-pages-shell-classes.sh" "$core" "$state" "$local_rev"; then
+        printf 'Private Pages step shape check or receipt publication failed.\n' >&2
+    fi
+fi
