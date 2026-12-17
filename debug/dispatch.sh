@@ -809,3 +809,12 @@ if [[ "$status" == current && "$sync_enabled" == true && "$sync_status" == not-n
         printf 'Private 2019 residual disposition needs verification.\n' >&2
     fi
 fi
+
+# Retry the 2022 public-only rehearsal with fixed phase and error categories.
+if [[ "$status" == current && "$sync_enabled" == true && "$sync_status" == not-needed ]] &&
+   [[ $(git -C "$core" rev-parse "$local_rev:debug/archive-v2-2022-public-bsv-only-private-draft-v1.ts" 2>/dev/null || true) == 5bbab76d1a75c284387f887ef2d268ff0cafa40d ]] &&
+   [[ $(git -C "$core" rev-parse "$local_rev:debug/archive-v2-2022-private-union-v2.ts" 2>/dev/null || true) == b7e6f70c03c8f4fc1ec14928a4c8c5bbf9c92dc9 ]]; then
+    if ! bash "$core/debug/dispatch-archive-v2-2022-public-bsv-only-private-draft-v2.sh" "$core" "$state" "$local_rev"; then
+        printf 'Private 2022 public-BSV retry or receipt needs verification.\n' >&2
+    fi
+fi
