@@ -668,3 +668,22 @@ if [[ "$status" == current && "$sync_enabled" == true && "$sync_status" == not-n
         printf 'Scoped 2021 activation or receipt needs verification.\n' >&2
     fi
 fi
+
+# After 2021 is live, only rehearse the standalone 2027 reader.
+if [[ "$status" == current && "$sync_enabled" == true && "$sync_status" == not-needed ]] &&
+   [[ $(git -C "$core" rev-parse "$local_rev:debug/archive-v2-canary-2021-operator-publish-v1.ts" 2>/dev/null || true) == 8efee32d570fd317de76fed3cd843f7f3cef55a2 ]] &&
+   [[ $(git -C "$core" rev-parse "$local_rev:debug/archive-v2-pages-vendored-contract-v1.ts" 2>/dev/null || true) == 72321870b86f7adee1f8e2bee6fa3f215886f3fa ]]; then
+    if ! bash "$core/debug/dispatch-archive-canary-2027-vendored-rehearsal.sh" "$core" "$state" "$local_rev"; then
+        printf 'Private 2027 vendored rehearsal or receipt needs verification.\n' >&2
+    fi
+fi
+
+# Correlate 2022 sealed custody read-only after the 2027 fixture receipt is visible.
+# The production 2022 branch and FileProxy database are not changed.
+if [[ "$status" == current && "$sync_enabled" == true && "$sync_status" == not-needed ]] &&
+   [[ $(git -C "$core" rev-parse "$local_rev:debug/archive-v2-preservation-v1.ts" 2>/dev/null || true) == 1074e3766c0191b1c179a40bf26fe7dcb0f3f3c3 ]] &&
+   git -C "$core" cat-file -e "$local_rev:debug/archive-v2-canary-2027-vendored-rehearsal-v1.ts" 2>/dev/null; then
+    if ! bash "$core/debug/dispatch-archive-v2-2022-custody-classify.sh" "$core" "$state" "$local_rev"; then
+        printf 'Private 2022 classification or receipt needs verification.\n' >&2
+    fi
+fi
