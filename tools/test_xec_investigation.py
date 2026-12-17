@@ -51,6 +51,27 @@ class Investigation(unittest.TestCase):
         self.assertNotIn(MESSAGE.decode(), str(report))
         self.assertEqual(report["uniqueTransactions"], 1)
 
+    def test_expand_selection_only_from_confirmed_funded_matching_sender_drops(self):
+        rows = [
+            {"txid": f"{i:064x}", "height": 999999, "timestamp": 1782028800,
+             "direction": "funded", "messages": [{"kind": "drop", "gitHubRelated": True}]}
+            for i in range(1, 11)
+        ]
+        rows.extend([
+            dict(rows[0], txid="a" * 64, direction="received"),
+            dict(rows[0], txid="b" * 64, height=None),
+            dict(rows[0], txid="c" * 64, messages=[{"kind": "drop", "gitHubRelated": False}]),
+        ])
+        page = {"role": "sender", "providerReportedCount": len(rows),
+                "providerReportedPages": 1, "sampleCapReached": False, "transactions": rows}
+        checkpoint = {"status": "bounded-sample-finished", "coverage": {},
+                      "records": [{"key": "h:sender:fixture:0", "observation": page}]}
+        report, default = x.summarize(checkpoint, Fake())
+        _, expanded = x.summarize(checkpoint, Fake(), archive_limit=10)
+        self.assertEqual(len(default), 6)
+        self.assertEqual(set(expanded), {row["txid"] for row in rows[:10]})
+        self.assertEqual(len(report["history"][0]["publicSenderDropCandidates"]), 10)
+
     def test_raw_stage_requires_txid_match_and_never_overwrites(self):
         data = b"mock-native-data"
         txid = hashlib.sha256(hashlib.sha256(data).digest()).digest()[::-1].hex()

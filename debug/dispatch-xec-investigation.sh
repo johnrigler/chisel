@@ -26,8 +26,14 @@ resume=()
 if git -C "$core" cat-file -e "$revision:$entry" 2>/dev/null; then
     [[ $(git -C "$core" rev-parse "$revision:$entry") == 77a71f62b0c29631f636135adc7b78ce8b7dddc6 ]] || exit 0
     entry=debug/xec-communication-001-staging-v2.ts
-    if git -C "$core" cat-file -e "$revision:$entry" 2>/dev/null; then exit 0; fi
     resume=(--resume-staging)
+    if git -C "$core" cat-file -e "$revision:$entry" 2>/dev/null; then
+        # Only expand the successfully staged, reviewed checkpoint.
+        [[ $(git -C "$core" rev-parse "$revision:$entry") == 06ba2e297e2e9221c8ddec4a70247af87b94bb1e ]] || exit 0
+        entry=debug/xec-communication-001-staging-v3.ts
+        if git -C "$core" cat-file -e "$revision:$entry" 2>/dev/null; then exit 0; fi
+        resume=(--resume-staging --archive-limit 10)
+    fi
 fi
 source "$core/debug/dispatch-worktree.sh"
 dispatch_worktree_safe || exit 1
@@ -36,6 +42,7 @@ mkdir -m 700 -p -- "$job"
 chmod 700 -- "$job"
 log="$job/terminal.ts"
 if (( ${#resume[@]} )); then log="$job/staging-v2.ts"; fi
+if (( ${#resume[@]} > 1 )); then log="$job/staging-v3.ts"; fi
 tmp=""
 idx=""
 deps=""

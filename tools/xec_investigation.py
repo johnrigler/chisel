@@ -100,7 +100,7 @@ def make_expander(provider):
     return expand
 
 
-def summarize(frontier, provider):
+def summarize(frontier, provider, archive_limit=6):
     issue = {"txid": voice.ORIGINAL, "messageSha256": KNOWN_MESSAGE}
     graph = []
     histories = {}
@@ -130,7 +130,7 @@ def summarize(frontier, provider):
                         m["kind"] == "drop" and m["gitHubRelated"] for m in tx["messages"]):
                     candidates.append(tx["txid"])
                     # Budget archive storage independently; never archive recipient samples.
-                    if len(selected) < 6:
+                    if len(selected) < archive_limit:
                         selected.setdefault(tx["txid"], tx)
         result.append({"role": role, "pages": len(pages), "uniqueTransactions": len(rows),
                        "reportedCounts": sorted(counts), "reportedPages": sorted(page_counts),
@@ -234,7 +234,10 @@ def main(argv=None):
     p.add_argument("--provider-state", type=Path, required=True)
     p.add_argument("--max-steps", type=int, choices=range(1, 13), default=8)
     p.add_argument("--resume-staging", action="store_true")
+    p.add_argument("--archive-limit", type=int, choices=(6, 10), default=6)
     a = p.parse_args(argv)
+    if a.archive_limit != 6 and not a.resume_staging:
+        p.error("expanded archive selection requires a completed checkpoint")
     a.state.mkdir(mode=0o700, parents=True, exist_ok=True)
     graph = a.state / "graph.json"
     provider = Chronik(a.provider_state, workload="xec-communication-001", limit=100, delay=2)
@@ -246,7 +249,7 @@ def main(argv=None):
         else:
             outcome = engine.run(graph, ["tx:" + voice.ORIGINAL], make_expander(provider),
                                  max_depth=2, max_nodes=64, max_steps=a.max_steps)
-        report, selected = summarize(outcome, provider)
+        report, selected = summarize(outcome, provider, archive_limit=a.archive_limit)
         if outcome["status"] == "pending":
             print(json.dumps(report, sort_keys=True))
             return 75
