@@ -992,3 +992,13 @@ if [[ "$status" == current && "$sync_enabled" == true && "$sync_status" == not-n
         printf '2026 current-source private preflight needs verification.\n' >&2
     fi
 fi
+
+# The first dry 2026 job refused to follow an unclassified database entry.
+# This dry successor only classifies it; it cannot authorize activation.
+if [[ "$status" == current && "$sync_enabled" == true && "$sync_status" == not-needed ]] &&
+   [[ $(git -C "$core" rev-parse "$local_rev:debug/archive-v2-2022-bsv-only-production-publish-v1.ts" 2>/dev/null || true) == 4c2e527de5732200d6f751b85721587e9d1ca948 ]] &&
+   [[ $(git -C "$core" rev-parse "$local_rev:debug/archive-v2-2026-current-private-preflight-v1.ts" 2>/dev/null || true) == 4f4c0e4edb8b22f2317d14b059c9bad544b3a63f ]]; then
+    if ! bash "$core/debug/dispatch-archive-v2-2026-current-private-preflight-v2.sh" "$core" "$state" "$local_rev"; then
+        printf '2026 scoped private database classification needs verification.\n' >&2
+    fi
+fi
