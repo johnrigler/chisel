@@ -1083,3 +1083,11 @@ if [[ "$status" == current && "$sync_enabled" == true && "$sync_status" == not-n
         printf 'Measured non-sparse final annual publication needs verification.\n' >&2
     fi
 fi
+
+# Independently check actual rigler.org FileProxy roots after the final V2 deploy.
+if [[ "$status" == current && "$sync_enabled" == true && "$sync_status" == not-needed ]] &&
+   [[ $(git -C "$core" rev-parse "$local_rev:debug/archive-v2-2026-non-sparse-production-publish-v1.ts" 2>/dev/null || true) == ee31d24d7072ef5ec9f8bbba0588e4d113fb26e9 ]]; then
+    if ! bash "$core/debug/dispatch-archive-v2-fileproxy-local-cohort.sh" "$core" "$state" "$local_rev"; then
+        printf 'FileProxy local archive root inventory needs verification.\n' >&2
+    fi
+fi
