@@ -844,3 +844,11 @@ if [[ "$status" == current && "$sync_enabled" == true && "$sync_status" == not-n
         printf 'Fully materialized private 2022 BSV rehearsal needs verification.\n' >&2
     fi
 fi
+
+# Rehearse the 2019 canonical promotion derived solely from verified public metadata.
+if [[ "$status" == current && "$sync_enabled" == true && "$sync_status" == not-needed ]] &&
+   [[ $(git -C "$core" rev-parse "$local_rev:debug/archive-v2-2019-active-field-v1.ts" 2>/dev/null || true) == 2f5a9bf07a3a19292b749ea2a2296105892d2318 ]]; then
+    if ! bash "$core/debug/dispatch-archive-v2-2019-final-promotion.sh" "$core" "$state" "$local_rev"; then
+        printf 'Private 2019 public canonical projection and parity need verification.\n' >&2
+    fi
+fi
