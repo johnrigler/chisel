@@ -430,3 +430,12 @@ if [[ "$status" == current && "$sync_enabled" == true && "$sync_status" == not-n
         printf 'Private 2025 archive canary draft or receipt publication failed.\n' >&2
     fi
 fi
+
+
+# Classify the exact private canary blocker without logging private paths/content.
+if [[ "$status" == current && "$sync_enabled" == true && "$sync_status" == not-needed ]] &&
+   [[ $(git -C "$core" rev-parse "$local_rev:debug/archive-v2-canary-2025-draft-v1.ts" 2>/dev/null || true) == 42e31818cb15a1ea88278989ae0d03833fad1504 ]]; then
+    if ! bash "$core/debug/dispatch-archive-canary-2025-draft-v2.sh" "$core" "$state" "$local_rev"; then
+        printf 'Private 2025 canary classified retry receipt failed.\n' >&2
+    fi
+fi
