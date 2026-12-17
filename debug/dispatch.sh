@@ -535,3 +535,16 @@ if [[ "$status" == current && "$sync_enabled" == true && "$sync_status" == not-n
         fi
     fi
 fi
+
+
+# John directly confirmed he stopped FileProxy and asked to leave it down:
+# Sentinel_13bab2daf34481919874228a2f0cbcd6. We issue no signal or start.
+# Publish only the pretested 2025 candidate after independently witnessing
+# the outage and holding the exact legacy writer locks with a fresh seal.
+if [[ "$status" == current && "$sync_enabled" == true && "$sync_status" == not-needed ]] &&
+   [[ $(git -C "$core" rev-parse "$local_rev:debug/archive-v2-canary-2025-writer-proof-v1.ts" 2>/dev/null || true) == dca661db79a19cc1f5fba546f4c9b38bfc578e16 ]] &&
+   [[ $(git -C "$core" rev-parse "$local_rev:debug/archive-v2-canary-2025-draft-v4.ts" 2>/dev/null || true) == 4d2d9ea3ac1e0c3a7020946bc12ac4136d916e33 ]]; then
+    if ! bash "$core/debug/dispatch-archive-canary-2025-operator-publish.sh" "$core" "$state" "$local_rev"; then
+        printf 'Operator-outage 2025 activation or receipt needs verification.\n' >&2
+    fi
+fi
