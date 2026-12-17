@@ -723,3 +723,12 @@ if [[ "$status" == current && "$sync_enabled" == true && "$sync_status" == not-n
         printf 'Private 2022 Polygon carry or receipt needs verification.\n' >&2
     fi
 fi
+
+# Retry private 2022 carry after the classified evidence and earlier bounded result.
+if [[ "$status" == current && "$sync_enabled" == true && "$sync_status" == not-needed ]] &&
+   [[ $(git -C "$core" rev-parse "$local_rev:debug/archive-v2-2022-custody-classify-v1.ts" 2>/dev/null || true) == efccbee02c8760476a4b8aa95e71561e70dd2921 ]] &&
+   [[ $(git -C "$core" rev-parse "$local_rev:debug/archive-v2-2022-polygon-private-carry-v1.ts" 2>/dev/null || true) == 99d6534bef236e76f89f3991020c6a7b797da6b7 ]]; then
+    if ! bash "$core/debug/dispatch-archive-v2-2022-polygon-private-carry-v2.sh" "$core" "$state" "$local_rev"; then
+        printf 'Private 2022 Polygon carry retry or receipt needs verification.\n' >&2
+    fi
+fi

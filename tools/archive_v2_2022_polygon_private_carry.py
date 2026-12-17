@@ -126,19 +126,30 @@ def stage_check(repo, destinations):
     req(count==243775 and h.hexdigest()==STAGE_SHA,"stage-drift")
 
 def extraction(repo,sealed,evidence,out):
+    print(json.dumps({"phase":"verify-private-paths"}),flush=True)
     for d in (sealed,out):
         info=d.lstat()
-        req(d.resolve(strict=True)==d and stat.S_ISDIR(info.st_mode) and info.st_uid==os.getuid()
+        canonical=d.resolve(strict=True)
+        req(not d.is_symlink() and d.samefile(canonical) and stat.S_ISDIR(info.st_mode) and info.st_uid==os.getuid()
             and not info.st_mode&0o077,"not-private")
+    sealed=sealed.resolve(strict=True)
+    out=out.resolve(strict=True)
+    repo=repo.resolve(strict=True)
+    req(not evidence.is_symlink(),"evidence-link")
+    evidence=evidence.resolve(strict=True)
     req(not any(out.is_relative_to(x.resolve(strict=True)) or x.resolve(strict=True).is_relative_to(out)
                 for x in (repo,sealed,evidence.parent)),"overlapping-input")
+    print(json.dumps({"phase":"verify-sealed-inputs"}),flush=True)
     m=read_pinned(sealed/"manifest.json",SEALED,1<<20)
     req(m["archive"]=="chisel_2022" and m["base"]==PUBLIC and m["localRevision"]==LOCAL and
         m["fileCount"]==265 and set(m["artifactDigests"])==set(ARTIFACTS),"seal-identity")
     for n,d in m["artifactDigests"].items():req(hash_input(sealed/n)==d,"sealed-artifact-drift")
     ev=read_pinned(evidence,EVIDENCE,64*1024**2)
+    print(json.dumps({"phase":"verify-exact-evidence-map"}),flush=True)
     approved_rows=approved(ev)
+    print(json.dumps({"phase":"verify-pinned-bsv-stage"}),flush=True)
     stage_check(repo,[x[0] for x in approved_rows.values()])
+    print(json.dumps({"phase":"verify-and-copy-record-bytes"}),flush=True)
     candidate=out/"polygon-carry"
     candidate.mkdir(mode=0o700)  # isolated fallback, never annual or sealed tree
     raw_root=candidate/"custody"
@@ -188,5 +199,7 @@ if __name__=="__main__":
     os.umask(0o077)
     try:print(json.dumps(extraction(a.repo,a.sealed,a.evidence,a.out),sort_keys=True))
     except (OSError,TypeError,ValueError,KeyError,AttributeError,subprocess.SubprocessError,RecursionError,tarfile.TarError) as e:
-        print(json.dumps({"status":"private-carry-blocked","errorClass":type(e).__name__,"published":False}))
+        approved_reasons=set(["path","duplicate-json","raw-envelope","raw-identity","input-not-regular","input-changed","input-too-large","pinned-input-mismatch","evidence-identity","evidence-count","evidence-row","untracked-origin","polygon-source-path","polygon-source-proof","evidence-bijection","canonical-target-collision","stage-drift","not-private","evidence-link","overlapping-input","seal-identity","sealed-artifact-drift","duplicate-tar-path","record-not-regular","sealed-byte-drift","tar-set-drift","sealed-tar-changed","source-changed"])
+        reason=str(e) if type(e) is ValueError and str(e) in approved_reasons else type(e).__name__
+        print(json.dumps({"status":"private-carry-blocked","errorClass":type(e).__name__,"reason":reason,"published":False}))
         raise SystemExit(2)
