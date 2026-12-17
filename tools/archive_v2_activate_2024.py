@@ -11,7 +11,7 @@ import sys
 import time
 
 sys.path.insert(0,str(Path(__file__).resolve().parent))
-from archive_v2_canary_2024_draft_v4 import OLD,ROOT,ANCHORPATH,canonical_state,need
+from archive_v2_canary_2024_draft import OLD,ROOT,ANCHORPATH,canonical_state,need
 from archive_v2_prepare import public_tip
 
 REPO="johnrigler/chisel_2024"

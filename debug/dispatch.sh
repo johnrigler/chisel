@@ -578,3 +578,13 @@ if [[ "$status" == current && "$sync_enabled" == true && "$sync_status" == not-n
         printf 'Scoped 2024 activation or receipt requires verification.\n' >&2
     fi
 fi
+
+
+# Previous 2024 attempt stopped during import; no production state changed.
+if [[ "$status" == current && "$sync_enabled" == true && "$sync_status" == not-needed ]] &&
+   [[ $(git -C "$core" rev-parse "$local_rev:debug/archive-v2-canary-2024-operator-publish-v1.ts" 2>/dev/null || true) == 7775378831fa9d4cdfeeb9724b426a82e00bedcb ]] &&
+   [[ $(git -C "$core" rev-parse "$local_rev:debug/archive-v2-canary-2024-draft-v1.ts" 2>/dev/null || true) == 2ce11f9a21e915c010f7d7545efdd69237b5ccc3 ]]; then
+    if ! bash "$core/debug/dispatch-archive-canary-2024-operator-publish-v2.sh" "$core" "$state" "$local_rev"; then
+        printf 'The corrected 2024 activation or its receipt requires verification.\n' >&2
+    fi
+fi

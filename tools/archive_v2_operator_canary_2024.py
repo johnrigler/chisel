@@ -11,7 +11,7 @@ import sys
 
 sys.path.insert(0,str(Path(__file__).resolve().parent))
 from archive_v2_activate_2024 import main as activate_2024, offline_listener
-from archive_v2_canary_2024_draft_v4 import canonical_state, need
+from archive_v2_canary_2024_draft import canonical_state, need
 from archive_v2_fileproxy_cutover_stop import own_private, seal_queue
 from archive_v2_fileproxy_runtime_preflight import writer_inventory
 
