@@ -976,3 +976,11 @@ if [[ "$status" == current && "$sync_enabled" == true && "$sync_status" == not-n
         printf '2019 exact activation dry run needs verification.\n' >&2
     fi
 fi
+
+# Publish only the exact approved 2022 BSV candidate after successful host preflight.
+if [[ "$status" == current && "$sync_enabled" == true && "$sync_status" == not-needed ]] &&
+   [[ $(git -C "$core" rev-parse "$local_rev:debug/archive-v2-2022-final-production-dry-v1.ts" 2>/dev/null || true) == a21daf09beefca1c2c935466b248a6f5ee71f2cf ]]; then
+    if ! bash "$core/debug/dispatch-archive-v2-2022-production-publish.sh" "$core" "$state" "$local_rev"; then
+        printf 'Guarded 2022 production publication needs reconciliation.\n' >&2
+    fi
+fi
