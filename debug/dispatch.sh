@@ -419,3 +419,14 @@ if [[ "$status" == current && "$sync_enabled" == true && "$sync_status" == not-n
         printf 'Read-only FileProxy ingress inventory or receipt publication failed.\n' >&2
     fi
 fi
+
+
+# One historical canary draft after exact staging and Pages proof.
+# Write only private drafts and the existing dispatcher receipt.
+if [[ "$status" == current && "$sync_enabled" == true && "$sync_status" == not-needed ]] &&
+   [[ $(git -C "$core" rev-parse "$local_rev:debug/archive-v2-cutover-rehearsal-v1.ts" 2>/dev/null || true) == 16d0d0347097baa865ec46b9542d2b73b68eb8d9 ]] &&
+   [[ $(git -C "$core" rev-parse "$local_rev:debug/archive-v2-pages-manifest-candidates-v1.ts" 2>/dev/null || true) == ecc21ad9af11da64495bf956b037019c344b4f10 ]]; then
+    if ! bash "$core/debug/dispatch-archive-canary-2025-draft.sh" "$core" "$state" "$local_rev"; then
+        printf 'Private 2025 archive canary draft or receipt publication failed.\n' >&2
+    fi
+fi
