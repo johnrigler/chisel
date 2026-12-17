@@ -503,3 +503,14 @@ if [[ "$status" == current && "$sync_enabled" == true && "$sync_status" == not-n
         printf 'FileProxy read-only runtime age receipt failed.\n' >&2
     fi
 fi
+
+
+# Retry only after both audited HTTP serving modules are proven older than
+# the exact 1.0.22 listener and on-disk bytes match. Preserve all other guards.
+if [[ "$status" == current && "$sync_enabled" == true && "$sync_status" == not-needed ]] &&
+   [[ $(git -C "$core" rev-parse "$local_rev:debug/archive-v2-fileproxy-runtime-age-v1.ts" 2>/dev/null || true) == 277b187af6c36dedd68361c6a74abd159e94b159 ]] &&
+   [[ $(git -C "$core" rev-parse "$local_rev:debug/archive-v2-fileproxy-cutover-stop-v1.ts" 2>/dev/null || true) == 7320482bf2d0dbc79d73a23b09cfde276b58f509 ]]; then
+    if ! bash "$core/debug/dispatch-fileproxy-cutover-stop-v2.sh" "$core" "$state" "$local_rev"; then
+        printf 'Guarded FileProxy outage retry or its receipt requires review.\n' >&2
+    fi
+fi
