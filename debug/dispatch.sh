@@ -1092,6 +1092,16 @@ if [[ "$status" == current && "$sync_enabled" == true && "$sync_status" == not-n
     fi
 fi
 
+# Preserve untracked FileProxy state and verify indexes only in the private prepared roots.
+if [[ "$status" == current && "$sync_enabled" == true && "$sync_status" == not-needed ]] &&
+   [[ -r "$core/debug/dispatch-archive-v2-fileproxy-shadow-index.sh" ]] &&
+   ! git -C "$core" cat-file -e "$local_rev:debug/archive-v2-fileproxy-shadow-index-v1.ts" 2>/dev/null &&
+   [[ $(git -C "$core" rev-parse "$local_rev:debug/archive-v2-fileproxy-private-local-prep-v1.ts" 2>/dev/null || true) == f6f39741b2257a6000b8480434222dbde7e309c4 ]]; then
+    if ! bash "$core/debug/dispatch-archive-v2-fileproxy-shadow-index.sh" "$core" "$state" "$local_rev"; then
+        printf 'Offline FileProxy archive catalog verification needs review.\n' >&2
+    fi
+fi
+
 # Prepare replacement roots and sealed originals privately after reported cohort inventory.
 if [[ "$status" == current && "$sync_enabled" == true && "$sync_status" == not-needed ]] &&
    [[ $(git -C "$core" rev-parse "$local_rev:debug/archive-v2-fileproxy-local-v2-cohort-v1.ts" 2>/dev/null || true) == 7baeb5e590724c5e399ff4c09d24a5aba71e79a9 ]]; then
