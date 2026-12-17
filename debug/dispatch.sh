@@ -1092,6 +1092,16 @@ if [[ "$status" == current && "$sync_enabled" == true && "$sync_status" == not-n
     fi
 fi
 
+# Publish the ten approved eCash captures after original archive writers are restored.
+if [[ "$status" == current && "$sync_enabled" == true && "$sync_status" == not-needed ]] &&
+   [[ $(git -C "$core" rev-parse "$local_rev:debug/archive-v2-fileproxy-restore-original-writers-v1.ts" 2>/dev/null || true) == 0d930f49df3e220a40be04308ee47c3d2b7f92ea ]] &&
+   [[ $(git -C "$core" rev-parse "$local_rev:debug/xec-communication-001-staging-v3.ts" 2>/dev/null || true) == 8d983d84d63ae373667eabd144f384bf01568639 ]] &&
+   ! git -C "$core" cat-file -e "$local_rev:debug/xec-communication-001-v2-publication-v1.ts" 2>/dev/null; then
+    if ! bash "$core/debug/dispatch-xec-communication-001-v2-publication.sh" "$core" "$state" "$local_rev"; then
+        printf 'eCash archive publication needs review.\n' >&2
+    fi
+fi
+
 # Restore exactly the original writer schedule after verified FileProxy readback.
 if [[ "$status" == current && "$sync_enabled" == true && "$sync_status" == not-needed ]] &&
    [[ $(git -C "$core" rev-parse "$local_rev:debug/archive-v2-fileproxy-controlled-start-v2.ts" 2>/dev/null || true) == 60779f9ff12b8ee28c0d1a2619200ab63be7477d ]] &&
