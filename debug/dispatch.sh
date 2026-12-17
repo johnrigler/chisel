@@ -886,6 +886,14 @@ if [[ "$status" == current && "$sync_enabled" == true && "$sync_status" == not-n
     fi
 fi
 
+# Check GitHub permissions after the validated 2019 candidate reached transport but the ref did not move.
+if [[ "$status" == current && "$sync_enabled" == true && "$sync_status" == not-needed ]] &&
+   [[ $(git -C "$core" rev-parse "$local_rev:debug/archive-v2-2019-fresh-private-index-publish-v1.ts" 2>/dev/null || true) == aae642328b79b55198a2ca2d918e13663ed10de6 ]]; then
+    if ! bash "$core/debug/dispatch-archive-v2-2019-publish-access.sh" "$core" "$state" "$local_rev"; then
+        printf '2019 read-only publishing access needs verification.\n' >&2
+    fi
+fi
+
 # Privately rebuild Git's process-created read-only pack index; retain all checks on the annual publish.
 if [[ "$status" == current && "$sync_enabled" == true && "$sync_status" == not-needed ]] &&
    [[ $(git -C "$core" rev-parse "$local_rev:debug/archive-v2-2019-guarded-quiescent-publish-v1.ts" 2>/dev/null || true) == 616935c3d109844ecd05a6fb5acb7caf5364d094 ]] &&
