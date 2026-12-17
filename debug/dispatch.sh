@@ -320,3 +320,12 @@ if [[ "$status" == current && "$sync_enabled" == true && "$sync_status" == not-n
         printf 'Read-only FileProxy runtime preflight or receipt publication failed.\n' >&2
     fi
 fi
+
+# The live controller was not established; obtain allowlisted launch profile
+# classes from the exact same service without pausing or restarting it.
+if [[ "$status" == current && "$sync_enabled" == true && "$sync_status" == not-needed ]] &&
+   [[ $(git -C "$core" rev-parse "$local_rev:debug/archive-v2-fileproxy-runtime-preflight-v1.ts" 2>/dev/null || true) == 38c7c808ac5126a456b03eceb2058ea1a9edda30 ]]; then
+    if ! bash "$core/debug/dispatch-archive-fileproxy-launch-profile.sh" "$core" "$state" "$local_rev"; then
+        printf 'Read-only FileProxy launch profile or receipt publication failed.\n' >&2
+    fi
+fi
