@@ -558,3 +558,12 @@ if [[ "$status" == current && "$sync_enabled" == true && "$sync_status" == not-n
         printf 'Exact 2025 transport retry or receipt requires verification.\n' >&2
     fi
 fi
+
+
+# After the verified first live year, rehearse only 2024.
+if [[ "$status" == current && "$sync_enabled" == true && "$sync_status" == not-needed ]] &&
+   [[ $(git -C "$core" rev-parse "$local_rev:debug/archive-v2-canary-2025-transport-retry-v1.ts" 2>/dev/null || true) == 9076e89ae651619ec8feda95d7775fa0d755bf77 ]]; then
+    if ! bash "$core/debug/dispatch-archive-canary-2024-draft.sh" "$core" "$state" "$local_rev"; then
+        printf 'Exact private 2024 draft or receipt requires verification.\n' >&2
+    fi
+fi
