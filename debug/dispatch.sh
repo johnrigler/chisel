@@ -211,3 +211,11 @@ if [[ "$status" == current && "$sync_enabled" == true && "$sync_status" == not-n
         printf 'Archive V2 three-way rehearsal or receipt publication failed.\n' >&2
     fi
 fi
+
+# Classify the verified three-way conflict set without resolving or publishing private bytes.
+if [[ "$status" == current && "$sync_enabled" == true && "$sync_status" == not-needed ]] &&
+   [[ $(git -C "$core" rev-parse "$local_rev:debug/archive-v2-reconcile-rehearsal-v2.ts" 2>/dev/null || true) == 9a7a6adace365fc6a91aeb754e4daa1e8779fb32 ]]; then
+    if ! bash "$core/debug/dispatch-archive-reconcile-classification.sh" "$core" "$state" "$local_rev"; then
+        printf 'Archive V2 conflict classification or receipt publication failed.\n' >&2
+    fi
+fi
