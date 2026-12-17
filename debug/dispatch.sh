@@ -227,3 +227,11 @@ if [[ "$status" == current && "$sync_enabled" == true && "$sync_status" == not-n
         printf 'Archive V2 private conflict comparison or receipt publication failed.\n' >&2
     fi
 fi
+
+# Render agreed marker on the isolated staging trees, not on live Pages.
+if [[ "$status" == current && "$sync_enabled" == true && "$sync_status" == not-needed ]] &&
+   [[ $(git -C "$core" rev-parse "$local_rev:debug/archive-v2-cutover-rehearsal-v1.ts" 2>/dev/null || true) == 16d0d0347097baa865ec46b9542d2b73b68eb8d9 ]]; then
+    if ! bash "$core/debug/dispatch-archive-pages-rehearsal.sh" "$core" "$state" "$local_rev"; then
+        printf 'Archive V2 renderer rehearsal or receipt publication failed.\n' >&2
+    fi
+fi
