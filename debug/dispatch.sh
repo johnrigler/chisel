@@ -1027,3 +1027,11 @@ if [[ "$status" == current && "$sync_enabled" == true && "$sync_status" == not-n
         printf '2026 standalone private assembly needs verification.\n' >&2
     fi
 fi
+
+# Test the 2026 public publication package without editing any annual or writer.
+if [[ "$status" == current && "$sync_enabled" == true && "$sync_status" == not-needed ]] &&
+   [[ $(git -C "$core" rev-parse "$local_rev:debug/archive-v2-2026-private-standalone-assembly-v1.ts" 2>/dev/null || true) == e93f04e0e764330d2b5a62a31ddc2d03c4cc7a98 ]]; then
+    if ! bash "$core/debug/dispatch-archive-v2-2026-isolated-public-closure.sh" "$core" "$state" "$local_rev"; then
+        printf '2026 isolated public closure needs verification.\n' >&2
+    fi
+fi
