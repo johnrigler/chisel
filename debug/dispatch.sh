@@ -870,6 +870,14 @@ if [[ "$status" == current && "$sync_enabled" == true && "$sync_status" == not-n
 fi
 
 
+# Reconcile the one unsuccessful activation receipt without any annual mutation.
+if [[ "$status" == current && "$sync_enabled" == true && "$sync_status" == not-needed ]] &&
+   [[ $(git -C "$core" rev-parse "$local_rev:debug/archive-v2-2019-operator-publish-v1.ts" 2>/dev/null || true) == 1c41e20e6dd9da666ef5ed0d0460ec32ce0f1158 ]]; then
+    if ! bash "$core/debug/dispatch-archive-v2-2019-reconcile-attempt.sh" "$core" "$state" "$local_rev"; then
+        printf 'Read-only 2019 reconciliation needs verification.\n' >&2
+    fi
+fi
+
 # Authorized 2019 publish, bound to the three successful exact receipts.
 if [[ "$status" == current && "$sync_enabled" == true && "$sync_status" == not-needed ]] &&
    [[ $(git -C "$core" rev-parse "$local_rev:debug/archive-v2-2019-activation-dry-v1.ts" 2>/dev/null || true) == aa601bbdc07f34d8e4e26fffa1649aad48ca8756 ]] &&
