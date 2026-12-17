@@ -869,6 +869,17 @@ if [[ "$status" == current && "$sync_enabled" == true && "$sync_status" == not-n
     fi
 fi
 
+
+# Authorized 2019 publish, bound to the three successful exact receipts.
+if [[ "$status" == current && "$sync_enabled" == true && "$sync_status" == not-needed ]] &&
+   [[ $(git -C "$core" rev-parse "$local_rev:debug/archive-v2-2019-activation-dry-v1.ts" 2>/dev/null || true) == aa601bbdc07f34d8e4e26fffa1649aad48ca8756 ]] &&
+   [[ $(git -C "$core" rev-parse "$local_rev:debug/archive-v2-2019-runtime-guard-v1.ts" 2>/dev/null || true) == c661e50172ce4b2a6fea4155e80eabde2ba9544b ]] &&
+   [[ $(git -C "$core" rev-parse "$local_rev:debug/archive-v2-2019-final-promotion-v1.ts" 2>/dev/null || true) == 6e127c660ed1e94e197a35696ea27ed73cd26006 ]]; then
+    if ! bash "$core/debug/dispatch-archive-v2-2019-operator-publish.sh" "$core" "$state" "$local_rev"; then
+        printf '2019 activation result needs verification; reconcile before repeating.\n' >&2
+    fi
+fi
+
 # Dry only: recheck the exact 2019 activation and contain every write to private scratch.
 if [[ "$status" == current && "$sync_enabled" == true && "$sync_status" == not-needed ]] &&
    [[ $(git -C "$core" rev-parse "$local_rev:debug/archive-v2-2019-runtime-guard-v1.ts" 2>/dev/null || true) == c661e50172ce4b2a6fea4155e80eabde2ba9544b ]] &&
