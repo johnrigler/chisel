@@ -1051,3 +1051,11 @@ if [[ "$status" == current && "$sync_enabled" == true && "$sync_status" == not-n
         printf 'Reconciled final annual archive publication needs verification.\n' >&2
     fi
 fi
+
+# Reconcile the held single attempt and check a non-shallow public pack; no push.
+if [[ "$status" == current && "$sync_enabled" == true && "$sync_status" == not-needed ]] &&
+   [[ $(git -C "$core" rev-parse "$local_rev:debug/archive-v2-2026-reconciled-production-publish-v1.ts" 2>/dev/null || true) == 5962fdc8bfc1117e91e685e514dbbac8266aabd0 ]]; then
+    if ! bash "$core/debug/dispatch-archive-v2-2026-full-history-transport.sh" "$core" "$state" "$local_rev"; then
+        printf '2026 separated public transport check needs verification.\n' >&2
+    fi
+fi
