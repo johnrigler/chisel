@@ -90,10 +90,15 @@ def run(a):
     overlay_dir=Path(__file__).resolve().parent
     expected_originals={"pages.yml":"4816fd18cab843fe5b23b4b92b89f4927e978b7a",
        "archive-indexes.yml":"271976394ecc1fae47f396552023e696db31ac0a","refresh-weekly.yml":"6200904b9964c896926f7429e3e8ed1f02492dba"}
+    workflow_sha256={"pages.yml":"9dad055ba8aeac8eeb48caac491a1a3db569faf4246dbb92621271a858c2efc5",
+         "archive-indexes.yml":"b582419885db7c81db8dd9fb2cfa2c576ec64c9fb6401016f1360646c9f405d6",
+         "refresh-weekly.yml":"26dec9eaca48390be73af03bf393c23a09441dd8278222b93def9354b09d4bcb"}
     for name,h in expected_originals.items():
         path=f".github/workflows/{name}"
         require(source[path][2]==h,"workflow-baseline")
-        change[path]=(overlay_dir/f"archive_v2_2019_{name}").read_bytes()
+        payload=(overlay_dir/f"archive_v2_2019_{name}").read_bytes()
+        require(hashlib.sha256(payload).hexdigest()==workflow_sha256[name],"reviewed-workflow-overlay-drift")
+        change[path]=payload
     for p,h in {"archive_layout.py":"9d82d71a44558938ef5104ac2e6d85736a053d52",
                 "refresh_v2_custody.py":"74460c843068545c2fabd711f61e68478c552f25",
                 "archive_core.py":"ee263f0f135433f4771a25ec5cb4bc581e99b6ab"}.items():

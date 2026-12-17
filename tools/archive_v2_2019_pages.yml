@@ -123,6 +123,12 @@ jobs:
         run: |
           python3 core/tools/test_archive_browse.py -v
           python3 core/tools/archive_browse.py archive site "$ARCHIVE" --remote-metadata
+      - name: Set up Node for retained archive release checks
+        if: steps.source.outputs.layout == 'v2'
+        uses: actions/setup-node@249970729cb0ef3589644e2896645e5dc5ba9c38 # v6
+        with:
+          node-version: '24'
+          package-manager-cache: false
       - name: Verify the committed vendored core and render V2
         if: steps.source.outputs.layout == 'v2'
         env:
@@ -136,6 +142,7 @@ jobs:
           test "$(git -C archive rev-parse HEAD)" = "$REVISION"
           cd archive
           python3 archive_core.py verify core archive.json
+          node --test core/tests/evm-write.test.mjs core/tests/version-release.test.mjs
           python3 core/tools/test_archive_browse.py -v
           python3 core/tools/test_archive_v2_pages.py -v
           python3 core/tools/archive_browse.py . ../site "$ARCHIVE"
