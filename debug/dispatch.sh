@@ -596,3 +596,12 @@ if [[ "$status" == current && "$sync_enabled" == true && "$sync_status" == not-n
         printf 'Exact private 2023 draft or receipt requires verification.\n' >&2
     fi
 fi
+
+# Publish only the proven 2023 candidate, with FileProxy still down.
+if [[ "$status" == current && "$sync_enabled" == true && "$sync_status" == not-needed ]] &&
+   [[ $(git -C "$core" rev-parse "$local_rev:debug/archive-v2-canary-2024-operator-publish-v2.ts" 2>/dev/null || true) == d9c22ea252fea9032fdd485c48378e246fed32e4 ]] &&
+   [[ $(git -C "$core" rev-parse "$local_rev:debug/archive-v2-canary-2023-draft-v1.ts" 2>/dev/null || true) == 77f37b34c8759c1e4b97daf233c32044498ab396 ]]; then
+    if ! bash "$core/debug/dispatch-archive-canary-2023-operator-publish.sh" "$core" "$state" "$local_rev"; then
+        printf 'Scoped 2023 activation or receipt needs verification.\n' >&2
+    fi
+fi
