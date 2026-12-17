@@ -338,3 +338,11 @@ if [[ "$status" == current && "$sync_enabled" == true && "$sync_status" == not-n
         printf 'Private FileProxy checkout preservation or receipt publication failed.\n' >&2
     fi
 fi
+
+# Verify the precise FileProxy service only after private checkout preservation.
+if [[ "$status" == current && "$sync_enabled" == true && "$sync_status" == not-needed ]] &&
+   [[ $(git -C "$core" rev-parse "$local_rev:debug/archive-v2-fileproxy-preservation-v1.ts" 2>/dev/null || true) == bcc0bf044598a413de93c04998f6d8c5f1942fdf ]]; then
+    if ! bash "$core/debug/dispatch-archive-fileproxy-controller.sh" "$core" "$state" "$local_rev"; then
+        printf 'Read-only FileProxy controller check or receipt publication failed.\n' >&2
+    fi
+fi
