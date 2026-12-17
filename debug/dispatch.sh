@@ -860,3 +860,11 @@ if [[ "$status" == current && "$sync_enabled" == true && "$sync_status" == not-n
         printf 'Read-only 2019 readiness receipt needs verification.\n' >&2
     fi
 fi
+
+# Assemble 2022's exact generated public BSV metadata after actual writer parity.
+if [[ "$status" == current && "$sync_enabled" == true && "$sync_status" == not-needed ]] &&
+   [[ $(git -C "$core" rev-parse "$local_rev:debug/archive-v2-2022-public-bsv-only-private-draft-v4.ts" 2>/dev/null || true) == c61520f970b4e7bb2ee1494062fe6af7f907671d ]]; then
+    if ! bash "$core/debug/dispatch-archive-v2-2022-final-bsv-assembly.sh" "$core" "$state" "$local_rev"; then
+        printf 'Private 2022 exact final BSV assembly needs verification.\n' >&2
+    fi
+fi
