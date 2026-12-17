@@ -632,3 +632,12 @@ if [[ "$status" == current && "$sync_enabled" == true && "$sync_status" == not-n
         printf 'Private 2020 rehearsal retry or receipt needs verification.\n' >&2
     fi
 fi
+
+# Publish only the exact fully rehearsed 2020 candidate while FileProxy remains down.
+if [[ "$status" == current && "$sync_enabled" == true && "$sync_status" == not-needed ]] &&
+   [[ $(git -C "$core" rev-parse "$local_rev:debug/archive-v2-canary-2023-operator-publish-v1.ts" 2>/dev/null || true) == 73922d5418384bb90d6cf962e817dabe41598fff ]] &&
+   [[ $(git -C "$core" rev-parse "$local_rev:debug/archive-v2-canary-2020-full-draft-v2.ts" 2>/dev/null || true) == 41fd5838457cbbeee141a6e59bad4595151577e7 ]]; then
+    if ! bash "$core/debug/dispatch-archive-canary-2020-operator-publish.sh" "$core" "$state" "$local_rev"; then
+        printf 'Scoped 2020 activation or receipt needs verification.\n' >&2
+    fi
+fi
