@@ -514,3 +514,24 @@ if [[ "$status" == current && "$sync_enabled" == true && "$sync_status" == not-n
         printf 'Guarded FileProxy outage retry or its receipt requires review.\n' >&2
     fi
 fi
+
+
+# Same authorized 2025-only activation, but also accept the precisely
+# audited second shutdown if it confirms shutdown AND preservation.
+if [[ "$status" == current && "$sync_enabled" == true && "$sync_status" == not-needed ]] &&
+   [[ $(git -C "$core" rev-parse "$local_rev:debug/archive-v2-canary-2025-writer-proof-v1.ts" 2>/dev/null || true) == dca661db79a19cc1f5fba546f4c9b38bfc578e16 ]] &&
+   git -C "$core" cat-file -e "$local_rev:debug/archive-v2-fileproxy-cutover-stop-v2.ts" 2>/dev/null; then
+    scoped_outage_receipt=$(git -C "$core" show "$local_rev:debug/archive-v2-fileproxy-cutover-stop-v2.ts")
+    stop_source=$(sed -n -E 's/^sourceRevision=([0-9a-f]{40})$/\1/p' <<< "$scoped_outage_receipt")
+    if [[ "$stop_source" =~ ^[0-9a-f]{40}$ ]] &&
+       git -C "$core" merge-base --is-ancestor 9759c008b9bc0e3753128d0f019babc6108834d8 "$stop_source" &&
+       [[ $(git -C "$core" rev-parse "$stop_source:tools/archive_v2_fileproxy_cutover_stop_v2.py") == $(git -C "$core" rev-parse "9759c008b9bc0e3753128d0f019babc6108834d8:tools/archive_v2_fileproxy_cutover_stop_v2.py") ]] &&
+       grep -qx 'CHISEL ARCHIVE STAGE EXIT CODE=0' <<< "$scoped_outage_receipt" &&
+       grep -q '"status": "legacy-fileproxy-confirmed-down"' <<< "$scoped_outage_receipt" &&
+       grep -q '"shutdownContract": "stable-request-server-plus-locked-idle"' <<< "$scoped_outage_receipt" &&
+       grep -q '"postStopPrivateQueueFilesSealed":' <<< "$scoped_outage_receipt"; then
+        if ! bash "$core/debug/dispatch-archive-canary-2025-publish.sh" "$core" "$state" "$local_rev"; then
+            printf '2025 activation or receipt needs verification after the scoped stop.\n' >&2
+        fi
+    fi
+fi
