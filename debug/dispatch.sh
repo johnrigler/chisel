@@ -1092,6 +1092,16 @@ if [[ "$status" == current && "$sync_enabled" == true && "$sync_status" == not-n
     fi
 fi
 
+# Retry the bounded benchmark after the one-attempt tip/checkpoint failure; same quota and workload.
+if [[ "$status" == current && "$sync_enabled" == true && "$sync_status" == not-needed ]] &&
+   [[ $(git -C "$core" rev-parse "$local_rev:debug/xec-communication-001-fileproxy-catalog-v1.ts" 2>/dev/null || true) == c4673375211c8b1fb9cc148b5d8d635641955232 ]] &&
+   [[ $(git -C "$core" rev-parse "$local_rev:debug/xec-public-announcements-001-v2.ts" 2>/dev/null || true) == 0be2b4b2cd59bb20141bb50bfcd57621f6393c67 ]] &&
+   ! git -C "$core" cat-file -e "$local_rev:debug/xec-public-announcements-001-v3.ts" 2>/dev/null; then
+    if ! bash "$core/debug/dispatch-xec-public-announcement-benchmark-v3.sh" "$core" "$state" "$local_rev"; then
+        printf 'eCash benchmark checkpoint recovery needs review.\n' >&2
+    fi
+fi
+
 # Recover the benchmark after the prior attempt did not start and the local catalog job is terminal.
 if [[ "$status" == current && "$sync_enabled" == true && "$sync_status" == not-needed ]] &&
    [[ $(git -C "$core" rev-parse "$local_rev:debug/xec-public-announcements-001-v1.ts" 2>/dev/null || true) == 28531a1b9146ba4438424548875a86bd1236eec7 ]] &&

@@ -1,6 +1,8 @@
+import tempfile
+from pathlib import Path
 import unittest
 
-from xec_public_announcement_benchmark import scan_block, aggregate, kinds, SIZE
+from xec_public_announcement_benchmark import scan_block, aggregate, kinds, SIZE, Gap, private_workload_path
 
 
 def varint(n):
@@ -86,6 +88,19 @@ class AnnouncementBlockTests(unittest.TestCase):
             (Fake(total_outputs=3),"block-count-mismatch"),
         ]:
             self.assertEqual(self.scan(p)["gap"],gap)
+
+    def test_existing_mount_alias_is_resolved_but_workload_symlink_is_refused(self):
+        with tempfile.TemporaryDirectory() as temp:
+            root = Path(temp)/"real"
+            root.mkdir(mode=0o700)
+            alias = Path(temp)/"alias"
+            alias.symlink_to(root, target_is_directory=True)
+            actual = private_workload_path(alias/"benchmark")
+            self.assertEqual(actual, root/"benchmark")
+            redirected = root/"wrong"
+            redirected.symlink_to(actual, target_is_directory=True)
+            with self.assertRaisesRegex(Gap, "invalid-private-workload-directory"):
+                private_workload_path(redirected)
 
     def test_plain_and_unknown_stay_separate(self):
         v=list(kinds([(b"\x6a\x0bhello world",0,False),(b"\x6a\x01\x00",0,False),

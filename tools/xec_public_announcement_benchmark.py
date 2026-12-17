@@ -4,6 +4,8 @@ import argparse
 from collections import Counter
 import hashlib
 import json
+import os
+import stat
 from pathlib import Path
 import time
 
@@ -166,6 +168,25 @@ def aggregate(rows, section):
             "timeToFirstMessageSeconds":min(timing) if timing else None,
             "anchorVerified": any(r["anchorVerified"] for r in good)}
 
+def private_workload_path(path):
+    path.mkdir(mode=0o700,parents=True,exist_ok=True)
+    # The dispatch root may be reached through the operator's mount alias.
+    # Resolve that alias before using the existing strict append-only helper.
+    # The workload directory itself must never be a link or shared.
+    info = path.lstat()
+    if not stat.S_ISDIR(info.st_mode) or info.st_uid != os.getuid() or info.st_mode & 0o077:
+        raise Gap("invalid-private-workload-directory")
+    root = path.resolve(strict=True)
+    for name in ("plan.json", "blocks.json", "blocks.json.lock", "graph-seeds.json"):
+        p = root/name
+        if p.is_symlink():
+            raise Gap("unsafe-existing-checkpoint")
+        if p.exists():
+            info = p.lstat()
+            if not stat.S_ISREG(info.st_mode) or info.st_uid != os.getuid() or info.st_nlink != 1 or info.st_mode & 0o077:
+                raise Gap("unsafe-existing-checkpoint")
+    return root
+
 def main(argv=None):
     import investigation as frontier
     from fileproxy.xec_chronik import Chronik, ProviderError, ProviderBackoff, BudgetExhausted
@@ -174,16 +195,20 @@ def main(argv=None):
     p.add_argument("--state",type=Path,required=True)
     p.add_argument("--provider-state",type=Path,required=True)
     args = p.parse_args(argv)
-    args.state.mkdir(mode=0o700,parents=True,exist_ok=True)
-    manifest = args.state/"plan.json"
-    graph = args.state/"blocks.json"
-    provider = Chronik(args.provider_state,workload=WORKLOAD,limit=LIMIT,delay=2)
     report = dict(schema="chisel-xec-block-announcement-benchmark-v1",workload=WORKLOAD,
-                  provider=provider.status(), confirmations=CONFIRMATIONS, pageSize=SIZE, maxPagesPerBlock=MAX_PAGES,
+                  confirmations=CONFIRMATIONS, pageSize=SIZE, maxPagesPerBlock=MAX_PAGES,
                   methodology="One Chronik mirror; counts and per-transaction block identity checked; "
                               "provider observation, not full consensus validation. Plain text is heuristic; "
                               "funding scripts are not people. Positive control excluded from recent discoveries.")
+    provider = None
+    stage = "private-checkpoint-directory"
     try:
+        args.state = private_workload_path(args.state)
+        manifest = args.state/"plan.json"
+        graph = args.state/"blocks.json"
+        stage = "provider-state-open"
+        provider = Chronik(args.provider_state,workload=WORKLOAD,limit=LIMIT,delay=2)
+        stage = "canonical-tip"
         if not manifest.exists():
             started=time.time()
             tip=provider.chain_tip()
@@ -193,7 +218,9 @@ def main(argv=None):
             if newest-1 <= CONTROL:
                 raise Gap("provider-tip-too-old")
             data={"startedAt":started,"reportedTip":height,"reportedTipHash":tiphash,"recent":[newest-1,newest]}
+            stage = "checkpoint-write"
             create_original(manifest,(json.dumps(data)+"\n").encode())
+        stage = "checkpoint-read"
         plan=json.loads(manifest.read_bytes())
         report.update({k:v for k,v in plan.items() if k!="startedAt"})
         def expand(key,_):
@@ -201,8 +228,10 @@ def main(argv=None):
             return scan_block(provider,int(h),role,plan["startedAt"],
                               provider_errors=(ProviderError,), transient_errors=(ProviderBackoff, BudgetExhausted)),[]
         expected=[f"recent:{h}" for h in plan["recent"]]+[f"control:{CONTROL}"]
+        stage = "block-frontier"
         data=frontier.run(graph,expected,expand,max_depth=0,max_nodes=3,max_steps=3)
         rows=[r["observation"] for r in data["records"]]
+        stage = "final-canonical-verification"
         for r in rows:
             if not r["verified"]:
                 continue
@@ -220,6 +249,7 @@ def main(argv=None):
         # confirmed recent transaction seeds; don't run that workload in this benchmark.
         seeds=[f"tx:{tx}" for r in rows if r["verified"] and r["role"]=="recent"
                for tx in r["messageTransactions"][:3]][:6]
+        stage = "graph-seed-checkpoint"
         if seeds:
             create_original(args.state/"graph-seeds.json",(json.dumps(seeds)+"\n").encode())
         report.update(recent=aggregate(rows,"recent"),control=aggregate(rows,"control"),
@@ -232,11 +262,17 @@ def main(argv=None):
                       control=aggregate([r["observation"] for r in prior],"control"))
         shared=isinstance(exc,ProviderBackoff) or provider.status()["requests"]<LIMIT
         code=75 if shared else 2
-        report.update(status="paused" if shared else "benchmark-with-gaps",stopReason=type(exc).__name__)
+        report.update(status="paused" if shared else "benchmark-with-gaps",stopReason=type(exc).__name__,stage=stage)
     except (ProviderError,ValueError,OSError,TypeError,OverflowError) as exc:
-        report.update(status="failed",stopReason=type(exc).__name__)
+        reason = str(exc)
+        labels = {"invalid-private-workload-directory","unsafe-existing-checkpoint","provider-tip-too-old",
+                  "malformed-count","malformed-protobuf","truncated varint","oversized varint",
+                  "invalid field","truncated field","unsupported wire type","archive destination conflict",
+                  "symlink in archive stage"}
+        report.update(status="failed",stage=stage,stopReason=reason if reason in labels else type(exc).__name__)
         code=2
-    report["provider"]=provider.status()
+    if provider is not None:
+        report["provider"]=provider.status()
     print(json.dumps(report,sort_keys=True))
     return code
 
