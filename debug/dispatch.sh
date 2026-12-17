@@ -1059,3 +1059,11 @@ if [[ "$status" == current && "$sync_enabled" == true && "$sync_status" == not-n
         printf '2026 separated public transport check needs verification.\n' >&2
     fi
 fi
+
+# Determine whether partial objects blocked the final Git transfer. No push.
+if [[ "$status" == current && "$sync_enabled" == true && "$sync_status" == not-needed ]] &&
+   [[ $(git -C "$core" rev-parse "$local_rev:debug/archive-v2-2026-full-history-transport-v1.ts" 2>/dev/null || true) == 9ac5fb7ae58a2b0072799c7ba7299e2156891176 ]]; then
+    if ! bash "$core/debug/dispatch-archive-v2-2026-complete-history-transport.sh" "$core" "$state" "$local_rev"; then
+        printf '2026 complete public transport check needs verification.\n' >&2
+    fi
+fi
