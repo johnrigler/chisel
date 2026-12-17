@@ -206,7 +206,14 @@ def scope(a):
     git(candidate,"fsck","--connectivity-only","--no-reflogs",commit)
     req(tree(candidate,commit)==dict(staged,**replacements),"standalone-tree-drift")
     step("materialize-full-public-worktree")
-    git(candidate,"checkout","--detach",commit)
+    # read-tree above preloaded the disposable index without populating the worktree.
+    # Replace only files in this new, private, no-remote clone, never an annual checkout.
+    req(candidate.parent == a.out and candidate.name == "chisel_2022" and
+        candidate.resolve(strict=True) == candidate and not git(candidate,"remote"),
+        "not-disposable-checkout")
+    req(not (candidate/".git/objects/info/alternates").exists()
+        and {item.name for item in candidate.iterdir()}=={".git"}, "scratch-worktree-not-fresh")
+    git(candidate,"checkout","--force","--detach",commit)
     req(git(candidate,"rev-parse","HEAD").decode().strip()==commit and not git(candidate,"status","--porcelain"),"scratch-checkout-drift")
     ac.verify(candidate/"core",CORE)
     env={**os.environ,**ENV,"PYTHONDONTWRITEBYTECODE":"1"}

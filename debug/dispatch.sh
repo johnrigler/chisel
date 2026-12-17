@@ -836,3 +836,11 @@ if [[ "$status" == current && "$sync_enabled" == true && "$sync_status" == not-n
     fi
 fi
 
+
+# Populate the previously index-only scratch before exercising the exact 2022 writer.
+if [[ "$status" == current && "$sync_enabled" == true && "$sync_status" == not-needed ]] &&
+   [[ $(git -C "$core" rev-parse "$local_rev:debug/archive-v2-2022-public-bsv-only-private-draft-v3.ts" 2>/dev/null || true) == a45c7d34adf0eb41e6178e1d1337ce768c74b24f ]]; then
+    if ! bash "$core/debug/dispatch-archive-v2-2022-public-bsv-only-private-draft-v4.sh" "$core" "$state" "$local_rev"; then
+        printf 'Fully materialized private 2022 BSV rehearsal needs verification.\n' >&2
+    fi
+fi
