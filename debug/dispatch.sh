@@ -260,3 +260,11 @@ if [[ "$status" == current && "$sync_enabled" == true && "$sync_status" == not-n
         printf 'Archive V2 workflow semantic preview or receipt publication failed.\n' >&2
     fi
 fi
+
+# Qualify reviewed private Pages candidates only after exact prior preview.
+if [[ "$status" == current && "$sync_enabled" == true && "$sync_status" == not-needed ]] &&
+   [[ $(git -C "$core" rev-parse "$local_rev:debug/archive-v2-pages-semantic-preview-v1.ts" 2>/dev/null || true) == 5b5152a9ef0637b63c67260f054b352b9c27e307 ]]; then
+    if ! bash "$core/debug/dispatch-archive-pages-qualify.sh" "$core" "$state" "$local_rev"; then
+        printf 'Archive V2 private workflow qualification or receipt publication failed.\n' >&2
+    fi
+fi
