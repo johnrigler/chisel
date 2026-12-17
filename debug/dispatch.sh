@@ -641,3 +641,12 @@ if [[ "$status" == current && "$sync_enabled" == true && "$sync_status" == not-n
         printf 'Scoped 2020 activation or receipt needs verification.\n' >&2
     fi
 fi
+
+# Prepare 2021 in isolation after the verified 2020 publication.
+if [[ "$status" == current && "$sync_enabled" == true && "$sync_status" == not-needed ]] &&
+   [[ $(git -C "$core" rev-parse "$local_rev:debug/archive-v2-canary-2020-operator-publish-v1.ts" 2>/dev/null || true) == f1c8f7d522227f1d6c2076b0088808a220f89789 ]] &&
+   [[ $(git -C "$core" rev-parse "$local_rev:debug/archive-v2-pages-vendored-contract-v1.ts" 2>/dev/null || true) == 72321870b86f7adee1f8e2bee6fa3f215886f3fa ]]; then
+    if ! bash "$core/debug/dispatch-archive-canary-2021-vendored-rehearsal.sh" "$core" "$state" "$local_rev"; then
+        printf 'Private 2021 vendor rehearsal or receipt needs verification.\n' >&2
+    fi
+fi
