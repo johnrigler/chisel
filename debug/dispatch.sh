@@ -385,3 +385,18 @@ if [[ "$status" == current && "$sync_enabled" == true && "$sync_status" == not-n
         printf 'Private Pages step shape check or receipt publication failed.\n' >&2
     fi
 fi
+
+
+# Read-only inventories. Exact preceding proofs gate both bounded observations.
+if [[ "$status" == current && "$sync_enabled" == true && "$sync_status" == not-needed ]] &&
+   [[ $(git -C "$core" rev-parse "$local_rev:debug/archive-v2-fileproxy-socket-fixture-v1.ts" 2>/dev/null || true) == 1148c83d321feff9ccb001851ba788d76792b292 ]]; then
+    if ! bash "$core/debug/dispatch-fileproxy-source-inventory-v1.sh" "$core" "$state" "$local_rev"; then
+        printf 'Read-only FileProxy source inventory or receipt publication failed.\n' >&2
+    fi
+fi
+if [[ "$status" == current && "$sync_enabled" == true && "$sync_status" == not-needed ]] &&
+   [[ $(git -C "$core" rev-parse "$local_rev:debug/archive-v2-pages-shell-classes-v1.ts" 2>/dev/null || true) == 6eff2f07f99c3f93bdb5a61b633f2ee6cea63642 ]]; then
+    if ! bash "$core/debug/dispatch-archive-pages-shell-classes-v2.sh" "$core" "$state" "$local_rev"; then
+        printf 'Read-only sealed Pages token class receipt failed.\n' >&2
+    fi
+fi
