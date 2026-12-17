@@ -1092,6 +1092,15 @@ if [[ "$status" == current && "$sync_enabled" == true && "$sync_status" == not-n
     fi
 fi
 
+# Restore exactly the original writer schedule after verified FileProxy readback.
+if [[ "$status" == current && "$sync_enabled" == true && "$sync_status" == not-needed ]] &&
+   [[ $(git -C "$core" rev-parse "$local_rev:debug/archive-v2-fileproxy-controlled-start-v2.ts" 2>/dev/null || true) == 60779f9ff12b8ee28c0d1a2619200ab63be7477d ]] &&
+   ! git -C "$core" cat-file -e "$local_rev:debug/archive-v2-fileproxy-restore-original-writers-v1.ts" 2>/dev/null; then
+    if ! bash "$core/debug/dispatch-archive-v2-fileproxy-restore-original-writers.sh" "$core" "$state" "$local_rev"; then
+        printf 'Archive writer restoration needs review.\n' >&2
+    fi
+fi
+
 # Recheck the startup while excluding only the exact independently verified listener PID.
 if [[ "$status" == current && "$sync_enabled" == true && "$sync_status" == not-needed ]] &&
    [[ $(git -C "$core" rev-parse "$local_rev:debug/archive-v2-fileproxy-controlled-start-v1.ts" 2>/dev/null || true) == 0e807bc1231a6103306cffa74055c44487020805 ]] &&
