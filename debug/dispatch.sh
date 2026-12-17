@@ -732,3 +732,11 @@ if [[ "$status" == current && "$sync_enabled" == true && "$sync_status" == not-n
         printf 'Private 2022 Polygon carry retry or receipt needs verification.\n' >&2
     fi
 fi
+
+# Review the exact 2019 draft and replay both scheduled writer paths in isolation.
+if [[ "$status" == current && "$sync_enabled" == true && "$sync_status" == not-needed ]] &&
+   [[ $(git -C "$core" rev-parse "$local_rev:debug/archive-v2-canary-2019-private-draft-v1.ts" 2>/dev/null || true) == 034109ecdbe095a5dcf0b1120dad2d7b495203b7 ]]; then
+    if ! bash "$core/debug/dispatch-archive-v2-2019-private-verdict-writer.sh" "$core" "$state" "$local_rev"; then
+        printf 'Private 2019 preservation or writer proof needs verification.\n' >&2
+    fi
+fi
