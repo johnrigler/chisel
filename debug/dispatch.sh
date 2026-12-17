@@ -1092,6 +1092,15 @@ if [[ "$status" == current && "$sync_enabled" == true && "$sync_status" == not-n
     fi
 fi
 
+# Read the exact guarded failure evidence without rebuilding or switching any live paths.
+if [[ "$status" == current && "$sync_enabled" == true && "$sync_status" == not-needed ]] &&
+   [[ $(git -C "$core" rev-parse "$local_rev:debug/archive-v2-fileproxy-shadow-index-v1.ts" 2>/dev/null || true) == 599ee2138f99bd8636beff78d4f68cfc474d7167 ]] &&
+   ! git -C "$core" cat-file -e "$local_rev:debug/archive-v2-fileproxy-index-diagnosis-v1.ts" 2>/dev/null; then
+    if ! bash "$core/debug/dispatch-archive-v2-fileproxy-index-diagnosis.sh" "$core" "$state" "$local_rev"; then
+        printf 'FileProxy index diagnosis needs review.\n' >&2
+    fi
+fi
+
 # Preserve untracked FileProxy state and verify indexes only in the private prepared roots.
 if [[ "$status" == current && "$sync_enabled" == true && "$sync_status" == not-needed ]] &&
    [[ -r "$core/debug/dispatch-archive-v2-fileproxy-shadow-index.sh" ]] &&
