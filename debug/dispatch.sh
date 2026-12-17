@@ -749,3 +749,11 @@ if [[ "$status" == current && "$sync_enabled" == true && "$sync_status" == not-n
         printf 'Private 2022 combined rehearsal or receipt needs verification.\n' >&2
     fi
 fi
+
+# Review archival vendor provenance against the fixed public Chisel history.
+if [[ "$status" == current && "$sync_enabled" == true && "$sync_status" == not-needed ]] &&
+   [[ $(git -C "$core" rev-parse "$local_rev:debug/archive-v2-2019-private-verdict-writer-v1.ts" 2>/dev/null || true) == 5d3224f2de3c2bf258736614c413e683bd69279e ]]; then
+    if ! bash "$core/debug/dispatch-archive-v2-2019-public-vendor-proof.sh" "$core" "$state" "$local_rev"; then
+        printf 'Private 2019 vendor provenance proof needs verification.\n' >&2
+    fi
+fi
