@@ -409,3 +409,13 @@ if [[ "$status" == current && "$sync_enabled" == true && "$sync_status" == not-n
         printf 'Read-only vendored Pages contract inventory failed.\n' >&2
     fi
 fi
+
+
+# Read-only ingress and documented configtest policy listing; no elevation,
+# configuration changes, listener commands, or injected requests.
+if [[ "$status" == current && "$sync_enabled" == true && "$sync_status" == not-needed ]] &&
+   [[ $(git -C "$core" rev-parse "$local_rev:debug/archive-v2-fileproxy-source-inventory-v1.ts" 2>/dev/null || true) == 31dc2b81f528e6507d7b55994b19c6c59ac0091b ]]; then
+    if ! bash "$core/debug/dispatch-fileproxy-ingress-readiness.sh" "$core" "$state" "$local_rev"; then
+        printf 'Read-only FileProxy ingress inventory or receipt publication failed.\n' >&2
+    fi
+fi
