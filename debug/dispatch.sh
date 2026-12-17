@@ -1035,3 +1035,11 @@ if [[ "$status" == current && "$sync_enabled" == true && "$sync_status" == not-n
         printf '2026 isolated public closure needs verification.\n' >&2
     fi
 fi
+
+# Authorized final annual fast-forward, bound to exact public-only closure.
+if [[ "$status" == current && "$sync_enabled" == true && "$sync_status" == not-needed ]] &&
+   [[ $(git -C "$core" rev-parse "$local_rev:debug/archive-v2-2026-isolated-public-closure-v1.ts" 2>/dev/null || true) == 4a824cac92206b8c6e2dc0c73b2a038710420a19 ]]; then
+    if ! bash "$core/debug/dispatch-archive-v2-2026-production-publish.sh" "$core" "$state" "$local_rev"; then
+        printf 'Final annual archive publication needs reconciliation.\n' >&2
+    fi
+fi
