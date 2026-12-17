@@ -1092,6 +1092,136 @@ if [[ "$status" == current && "$sync_enabled" == true && "$sync_status" == not-n
     fi
 fi
 
+# Recover the benchmark after the prior attempt did not start and the local catalog job is terminal.
+if [[ "$status" == current && "$sync_enabled" == true && "$sync_status" == not-needed ]] &&
+   [[ $(git -C "$core" rev-parse "$local_rev:debug/xec-public-announcements-001-v1.ts" 2>/dev/null || true) == 28531a1b9146ba4438424548875a86bd1236eec7 ]] &&
+   git -C "$core" show "$local_rev:debug/xec-communication-001-fileproxy-catalog-v1.ts" 2>/dev/null |
+       grep -E '^CHISEL ARCHIVE STAGE EXIT CODE=[0-9]+
+if [[ "$status" == current && "$sync_enabled" == true && "$sync_status" == not-needed ]] &&
+   [[ $(git -C "$core" rev-parse "$local_rev:debug/xec-communication-001-v2-publication-v1.ts" 2>/dev/null || true) == 88ce20b6ad7b5fc53b52298636a320b63f8a4732 ]] &&
+   [[ $(git -C "$core" rev-parse "$local_rev:debug/xec-public-announcements-001-v1.ts" 2>/dev/null || true) == 28531a1b9146ba4438424548875a86bd1236eec7 ]] &&
+   ! git -C "$core" cat-file -e "$local_rev:debug/xec-communication-001-fileproxy-catalog-v1.ts" 2>/dev/null; then
+    if ! bash "$core/debug/dispatch-xec-communication-001-fileproxy-catalog.sh" "$core" "$state" "$local_rev"; then
+        printf 'FileProxy eCash catalog refresh needs review.\n' >&2
+    fi
+fi
+
+# One bounded read-only XEC announcement benchmark after verified custody publication.
+if [[ "$status" == current && "$sync_enabled" == true && "$sync_status" == not-needed ]] &&
+   [[ $(git -C "$core" rev-parse "$local_rev:debug/xec-communication-001-v2-publication-v1.ts" 2>/dev/null || true) == 88ce20b6ad7b5fc53b52298636a320b63f8a4732 ]] &&
+   [[ $(git -C "$core" rev-parse "$local_rev:debug/archive-v2-fileproxy-restore-original-writers-v1.ts" 2>/dev/null || true) == 0d930f49df3e220a40be04308ee47c3d2b7f92ea ]] &&
+   ! git -C "$core" cat-file -e "$local_rev:debug/xec-public-announcements-001-v1.ts" 2>/dev/null; then
+    if ! bash "$core/debug/dispatch-xec-public-announcement-benchmark.sh" "$core" "$state" "$local_rev"; then
+        printf 'eCash announcement benchmark needs review.\n' >&2
+    fi
+fi
+
+# Publish the ten approved eCash captures after original archive writers are restored.
+if [[ "$status" == current && "$sync_enabled" == true && "$sync_status" == not-needed ]] &&
+   [[ $(git -C "$core" rev-parse "$local_rev:debug/archive-v2-fileproxy-restore-original-writers-v1.ts" 2>/dev/null || true) == 0d930f49df3e220a40be04308ee47c3d2b7f92ea ]] &&
+   [[ $(git -C "$core" rev-parse "$local_rev:debug/xec-communication-001-staging-v3.ts" 2>/dev/null || true) == 8d983d84d63ae373667eabd144f384bf01568639 ]] &&
+   ! git -C "$core" cat-file -e "$local_rev:debug/xec-communication-001-v2-publication-v1.ts" 2>/dev/null; then
+    if ! bash "$core/debug/dispatch-xec-communication-001-v2-publication.sh" "$core" "$state" "$local_rev"; then
+        printf 'eCash archive publication needs review.\n' >&2
+    fi
+fi
+
+# Restore exactly the original writer schedule after verified FileProxy readback.
+if [[ "$status" == current && "$sync_enabled" == true && "$sync_status" == not-needed ]] &&
+   [[ $(git -C "$core" rev-parse "$local_rev:debug/archive-v2-fileproxy-controlled-start-v2.ts" 2>/dev/null || true) == 60779f9ff12b8ee28c0d1a2619200ab63be7477d ]] &&
+   ! git -C "$core" cat-file -e "$local_rev:debug/archive-v2-fileproxy-restore-original-writers-v1.ts" 2>/dev/null; then
+    if ! bash "$core/debug/dispatch-archive-v2-fileproxy-restore-original-writers.sh" "$core" "$state" "$local_rev"; then
+        printf 'Archive writer restoration needs review.\n' >&2
+    fi
+fi
+
+# Recheck the startup while excluding only the exact independently verified listener PID.
+if [[ "$status" == current && "$sync_enabled" == true && "$sync_status" == not-needed ]] &&
+   [[ $(git -C "$core" rev-parse "$local_rev:debug/archive-v2-fileproxy-controlled-start-v1.ts" 2>/dev/null || true) == 0e807bc1231a6103306cffa74055c44487020805 ]] &&
+   ! git -C "$core" cat-file -e "$local_rev:debug/archive-v2-fileproxy-controlled-start-v2.ts" 2>/dev/null; then
+    if ! bash "$core/debug/dispatch-archive-v2-fileproxy-controlled-start-v2.sh" "$core" "$state" "$local_rev"; then
+        printf 'Exact listener verification needs review.\n' >&2
+    fi
+fi
+
+# Start the proven local FileProxy version with the annual write gate held.
+if [[ "$status" == current && "$sync_enabled" == true && "$sync_status" == not-needed ]] &&
+   [[ $(git -C "$core" rev-parse "$local_rev:debug/archive-v2-fileproxy-local-production-switch-v1.ts" 2>/dev/null || true) == 3b58babb2c096ca55c0a72ab199a070ef44ca048 ]] &&
+   ! git -C "$core" cat-file -e "$local_rev:debug/archive-v2-fileproxy-controlled-start-v1.ts" 2>/dev/null; then
+    if ! bash "$core/debug/dispatch-archive-v2-fileproxy-controlled-start.sh" "$core" "$state" "$local_rev"; then
+        printf 'Controlled FileProxy startup needs review.\n' >&2
+    fi
+fi
+
+# Correct preflight's receipt envelope, then switch only proven local roots with service kept off.
+if [[ "$status" == current && "$sync_enabled" == true && "$sync_status" == not-needed ]] &&
+   [[ $(git -C "$core" rev-parse "$local_rev:debug/archive-v2-fileproxy-switch-preflight-v1.ts" 2>/dev/null || true) == 724658473d14597dd75cf9c4be9a8c5cf4124a89 ]] &&
+   ! git -C "$core" cat-file -e "$local_rev:debug/archive-v2-fileproxy-local-production-switch-v1.ts" 2>/dev/null; then
+    if ! bash "$core/debug/dispatch-archive-v2-fileproxy-local-production-switch.sh" "$core" "$state" "$local_rev"; then
+        printf 'FileProxy local production switch result needs verification.\n' >&2
+    fi
+fi
+
+# Re-pin only the inactive cohorts and verify reversible cutover inputs.
+if [[ "$status" == current && "$sync_enabled" == true && "$sync_status" == not-needed ]] &&
+   [[ $(git -C "$core" rev-parse "$local_rev:debug/archive-v2-fileproxy-native-repair-v1.ts" 2>/dev/null || true) == 15cf9e3d805b0cf4668a4b687617366ca3c870e0 ]] &&
+   ! git -C "$core" cat-file -e "$local_rev:debug/archive-v2-fileproxy-switch-preflight-v1.ts" 2>/dev/null; then
+    if ! bash "$core/debug/dispatch-archive-v2-fileproxy-switch-preflight.sh" "$core" "$state" "$local_rev"; then
+        printf 'FileProxy local switch preflight needs review.\n' >&2
+    fi
+fi
+
+# Verify reconstructed metadata and rebuild the two failed catalogs in private.
+if [[ "$status" == current && "$sync_enabled" == true && "$sync_status" == not-needed ]] &&
+   [[ $(git -C "$core" rev-parse "$local_rev:debug/archive-v2-fileproxy-native-pair-proof-v1.ts" 2>/dev/null || true) == 70082e66c71b19d38237d1baaf52d8da107fd9fb ]] &&
+   ! git -C "$core" cat-file -e "$local_rev:debug/archive-v2-fileproxy-native-repair-v1.ts" 2>/dev/null; then
+    if ! bash "$core/debug/dispatch-archive-v2-fileproxy-native-repair.sh" "$core" "$state" "$local_rev"; then
+        printf 'Offline native metadata reconstruction needs review.\n' >&2
+    fi
+fi
+
+# Verify native file/sidecar custody from pinned public Git trees, without archive writes.
+if [[ "$status" == current && "$sync_enabled" == true && "$sync_status" == not-needed ]] &&
+   [[ $(git -C "$core" rev-parse "$local_rev:debug/archive-v2-fileproxy-index-diagnosis-v1.ts" 2>/dev/null || true) == b1429258db9d7ec70616dd06f52c70cecf333e74 ]] &&
+   ! git -C "$core" cat-file -e "$local_rev:debug/archive-v2-fileproxy-native-pair-proof-v1.ts" 2>/dev/null; then
+    if ! bash "$core/debug/dispatch-archive-v2-fileproxy-native-pair-proof.sh" "$core" "$state" "$local_rev"; then
+        printf 'Public native archive pair proof needs review.\n' >&2
+    fi
+fi
+
+# Read the exact guarded failure evidence without rebuilding or switching any live paths.
+if [[ "$status" == current && "$sync_enabled" == true && "$sync_status" == not-needed ]] &&
+   [[ $(git -C "$core" rev-parse "$local_rev:debug/archive-v2-fileproxy-shadow-index-v1.ts" 2>/dev/null || true) == 599ee2138f99bd8636beff78d4f68cfc474d7167 ]] &&
+   ! git -C "$core" cat-file -e "$local_rev:debug/archive-v2-fileproxy-index-diagnosis-v1.ts" 2>/dev/null; then
+    if ! bash "$core/debug/dispatch-archive-v2-fileproxy-index-diagnosis.sh" "$core" "$state" "$local_rev"; then
+        printf 'FileProxy index diagnosis needs review.\n' >&2
+    fi
+fi
+
+# Preserve untracked FileProxy state and verify indexes only in the private prepared roots.
+if [[ "$status" == current && "$sync_enabled" == true && "$sync_status" == not-needed ]] &&
+   [[ -r "$core/debug/dispatch-archive-v2-fileproxy-shadow-index.sh" ]] &&
+   ! git -C "$core" cat-file -e "$local_rev:debug/archive-v2-fileproxy-shadow-index-v1.ts" 2>/dev/null &&
+   [[ $(git -C "$core" rev-parse "$local_rev:debug/archive-v2-fileproxy-private-local-prep-v1.ts" 2>/dev/null || true) == f6f39741b2257a6000b8480434222dbde7e309c4 ]]; then
+    if ! bash "$core/debug/dispatch-archive-v2-fileproxy-shadow-index.sh" "$core" "$state" "$local_rev"; then
+        printf 'Offline FileProxy archive catalog verification needs review.\n' >&2
+    fi
+fi
+
+# Prepare replacement roots and sealed originals privately after reported cohort inventory.
+if [[ "$status" == current && "$sync_enabled" == true && "$sync_status" == not-needed ]] &&
+   [[ $(git -C "$core" rev-parse "$local_rev:debug/archive-v2-fileproxy-local-v2-cohort-v1.ts" 2>/dev/null || true) == 7baeb5e590724c5e399ff4c09d24a5aba71e79a9 ]]; then
+    if ! bash "$core/debug/dispatch-archive-v2-fileproxy-private-prepare.sh" "$core" "$state" "$local_rev"; then
+        printf 'FileProxy private annual cohort preparations need verification.\n' >&2
+    fi
+fi
+ >/dev/null &&
+   ! git -C "$core" cat-file -e "$local_rev:debug/xec-public-announcements-001-v2.ts" 2>/dev/null; then
+    if ! bash "$core/debug/dispatch-xec-public-announcement-benchmark-v2.sh" "$core" "$state" "$local_rev"; then
+        printf 'eCash benchmark dependency recovery needs review.\n' >&2
+    fi
+fi
+
 # Align the live FileProxy annual index after the separate benchmark attempt has finished.
 if [[ "$status" == current && "$sync_enabled" == true && "$sync_status" == not-needed ]] &&
    [[ $(git -C "$core" rev-parse "$local_rev:debug/xec-communication-001-v2-publication-v1.ts" 2>/dev/null || true) == 88ce20b6ad7b5fc53b52298636a320b63f8a4732 ]] &&
