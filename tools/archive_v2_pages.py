@@ -1,0 +1,129 @@
+"""Read-only V2 site builder; marker and Git tree are always revision-pinned."""
+from collections import defaultdict
+import json
+from pathlib import Path
+import re
+import subprocess
+
+MARKER = "archive-layout.json"
+SCHEMA = {"schema": "chisel-archive-layout-v2", "pathBase": "root"}
+COINS = frozenset("bitcoin bsv mvc litecoin digibyte dogecoin ravencoin xec evm litecoinTestnet bsvTestnet".split())
+INT = re.compile(r"0|[1-9][0-9]*")
+TX = re.compile(r"([0-9a-f]{64})\.(tx|json|meta\.json)")
+
+
+def strict_marker(raw):
+    def pairs(items):
+        value = dict(items)
+        if len(value) != len(items):
+            raise ValueError("Duplicate layout marker key")
+        return value
+    if len(raw) > 1024 or json.loads(raw, object_pairs_hook=pairs) != SCHEMA:
+        raise ValueError("Invalid archive layout marker")
+
+
+def coordinates(path):
+    pieces = path.split("/")
+    if not pieces or pieces[0] not in COINS:
+        return None
+    network = pieces[0]
+    if network == "evm":
+        if len(pieces) != 5 or not re.fullmatch(r"[1-9][0-9]*", pieces[1]):
+            return None
+        network += "/" + pieces.pop(1)
+    if len(pieces) != 4:
+        return None
+    partition, block, filename = pieces[1:]
+    if (not INT.fullmatch(partition) or not INT.fullmatch(block)
+            or len(block) > 16 or int(block) > (1 << 53)-1 or int(partition) != int(block)//1000):
+        return None
+    match = TX.fullmatch(filename)
+    if match:
+        return network, int(block), match[1], match[2]
+    if filename in ("archive.json", "block.json"):
+        return network, int(block), None, filename
+    return None
+
+
+def inventory(entries):
+    networks = defaultdict(lambda: defaultdict(dict))
+    accepted = []
+    for mode, name in entries:
+        if name == "data/transactions" or name.startswith(("data/transactions/", "ecash/")):
+            raise ValueError("Multiple custody layouts in V2 tree")
+        parsed = coordinates(name)
+        if not parsed:
+            if name.split("/")[0] in COINS:
+                raise ValueError("Noncanonical file in V2 custody tree")
+            continue
+        if mode not in {"100644", "100755"}:
+            raise ValueError("Nonregular file in root custody")
+        network, height, txid, fmt = parsed
+        if txid and fmt != "meta.json":
+            networks[network][height][txid] = networks[network][height].get(txid, 0) | (1 if fmt == "tx" else 2)
+        accepted.append(name)
+    return networks, accepted
+
+
+def build(checkout, output, repo, revision, portable=False):
+    from archive_browse import render, STYLE, MAX_BYTES
+    if not re.fullmatch(r"johnrigler/chisel_20(?:19|2[0-7])", repo) or not re.fullmatch(r"[0-9a-f]{40}", revision):
+        raise ValueError("Expected canonical annual repo and pinned revision")
+    def git(*args):
+        return subprocess.check_output(["git", "-C", str(checkout), *args])
+    strict_marker(git("show", f"{revision}:{MARKER}"))
+    entries = []
+    for raw in git("ls-tree", "-r", "-z", revision).split(b"\0"):
+        if raw:
+            meta, path = raw.split(b"\t", 1)
+            entries.append((meta.split()[0].decode(), path.decode()))
+    entries_map = {path: mode for mode, path in entries}
+    if entries_map.get(MARKER) != "100644":
+        raise ValueError("Archive marker must be a regular file")
+    networks, paths = inventory(entries)
+    output.mkdir(parents=True, exist_ok=False)
+    byte_count = 0
+    def write(path, data):
+        nonlocal byte_count
+        byte_count += len(data.encode("utf-8"))
+        if byte_count > MAX_BYTES:
+            raise ValueError("Static archive exceeds publication budget")
+        dest = output / path
+        dest.parent.mkdir(parents=True, exist_ok=True)
+        dest.write_text(data, encoding="utf-8")
+    def write_json(path, value):
+        write(path, json.dumps(value, separators=(",", ":"), sort_keys=True)+"\n")
+    write_json(MARKER, SCHEMA)
+    write_json("data/index/archive-v2/networks.json", {n: sorted(b) for n,b in networks.items()})
+    for network, blocks in networks.items():
+        for height, records in blocks.items():
+            write_json(f"data/index/archive-v2/{network}/{height//1000}/{height}.json", records)
+    if portable:
+        import shutil
+        # Reject unpublished worktree bytes rather than mixing them into a pinned result.
+        dirty = git("status", "--porcelain", "--untracked-files=no", "--", *sorted(COINS))
+        if dirty:
+            raise ValueError("Portable build requires unchanged custody files")
+        for path in paths:
+            src = checkout / path
+            if src.is_symlink() or not src.is_file():
+                raise ValueError("Portable build needs full custody checkout")
+            dest = output / path
+            dest.parent.mkdir(parents=True, exist_ok=True)
+            shutil.copyfile(src, dest)
+    assets = Path(__file__).resolve().parents[1] / "js"
+    for name in ("chisel.archive.v2.js", "chisel.utxo.wire.js", "chisel.bsv.media.js",
+                 "chisel.portal.payload.js", "chisel.transform.js"):
+        write(name, (assets / name).read_text(encoding="utf-8"))
+    write("archive.css", STYLE + "\n")
+    source = {"rawBase": "./" if portable else f"https://raw.githubusercontent.com/{repo}/{revision}/",
+              "revision": revision}
+    scripts = '<script type="application/json" id="archive-source">'+json.dumps(source)+'</script>'
+    for name in ("chisel.utxo.wire.js","chisel.bsv.media.js","chisel.portal.payload.js",
+                 "chisel.transform.js","chisel.archive.v2.js"):
+        scripts += '<script defer src="'+name+'"></script>'
+    write("index.html", render(repo.split("/")[1],
+          '<h1>Annual archive</h1><nav id="archive-nav"></nav><p id="archive-status" role="status"></p>'
+          '<section id="archive-preview"></section><main id="archive-record"></main>', scripts))
+    (output / ".nojekyll").touch()
+    print(f"root custody: {len(paths)} native, sidecar, JSON or inventory paths pinned to {revision}")

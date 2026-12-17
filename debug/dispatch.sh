@@ -187,3 +187,11 @@ if [[ "$status" == current && "$sync_enabled" == true && "$sync_status" == not-n
         printf 'Archive v2 cutover rehearsal or result publication failed; local state retained.\n' >&2
     fi
 fi
+
+# Preserve a preliminary private checkpoint only after the fresh rehearsal.
+if [[ "$status" == current && "$sync_enabled" == true && "$sync_status" == not-needed ]] &&
+   git -C "$core" cat-file -e "$local_rev:debug/archive-v2-cutover-rehearsal-v1.ts" 2>/dev/null; then
+    if ! bash "$core/debug/dispatch-archive-preserve.sh" "$core" "$state" "$local_rev"; then
+        printf 'Archive v2 preliminary preservation or result publication failed; local state retained.\n' >&2
+    fi
+fi

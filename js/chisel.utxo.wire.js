@@ -2,7 +2,7 @@
 'use strict';
 // Network serialization, not a new container format. No signing or server dependency.
 async function decodeTransaction(raw, coin) {
-  if (!['mvc','bsv','bsvTestnet'].includes(coin)) throw Error('Unsupported native transaction chain: '+coin);
+  if (!['mvc','bsv','bsvTestnet','ecash'].includes(coin)) throw Error('Unsupported native transaction chain: '+coin);
   if (raw instanceof ArrayBuffer) raw = new Uint8Array(raw);
   if (!(raw instanceof Uint8Array)) throw Error('Expected transaction bytes');
   if (!globalThis.crypto?.subtle) throw Error('SHA-256 requires a secure browser context');

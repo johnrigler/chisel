@@ -20,3 +20,21 @@ Status: approved design, **migration pending**. Do not treat this file as eviden
 5. Update AGENTS.md and relevant architecture/operations notes across Chisel, FileProxy, Mogwai (if callers exist) and all annual repos. Do not claim completion until exact raw paths, root/block/tx fragment views, Pages and FileProxy are verified against the new tree. Verify both cold public reads and local ingestion across boundaries 999/1000, year boundaries and EVM chain IDs. Old public URLs need not survive.
 
 Example: MVC block 202179, tx 23496b224e32f9200ad00bdf94c9b0dae7a405d767d1a94f90ab7d4cf8e529b8. Root path mvc/202/202179/<txid>.tx; public route chisel_2026/#mvc/202179/<txid>. No archive move is complete merely because GitHub accepted a commit.
+
+## Staged renderer and activation contract
+
+An annual revision activates the root renderer only with a regular
+`archive-layout.json` containing exactly
+`{"schema":"chisel-archive-layout-v2","pathBase":"root"}`. No marker means
+the existing v1 renderer. The v2 renderer rejects legacy custody entries and
+an `ecash/` root. XEC custody and positional routes use `xec`, while Chisel's
+internal decoder name remains `ecash`. Do not create both trees.
+
+The v2 candidate Pages builder renders one positional viewer and generates
+block catalogs under `data/index/archive-v2/`. It reads native or JSON data
+from the exact input Git revision, or committed local bytes in portable
+mode. This is not by itself proof of any annual workflow or FileProxy
+cutover. Before activation, pin the tested generator revision from each
+annual Pages workflow, regenerate all dependent catalogs, verify that the
+renderer can open real records offline and on Pages, and confirm all active
+writers use the same layout.
