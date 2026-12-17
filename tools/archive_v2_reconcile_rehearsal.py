@@ -1,6 +1,7 @@
 #!/usr/bin/env python3
 """Test replay of a sealed archive checkpoint in isolated Git indexes; publish no bytes."""
 import argparse
+from collections import Counter
 import hashlib
 import json
 import os
@@ -26,6 +27,7 @@ def run_git(root, index, *args):
 
 def tar_overlaps(tar_path, tracked):
     conflicts=duplicates=0
+    directories={parent.as_posix() for file in tracked for parent in PurePosixPath(file).parents}
     with tarfile.open(tar_path, "r") as t:
         for m in t:
             p=PurePosixPath(m.name)
@@ -35,7 +37,7 @@ def tar_overlaps(tar_path, tracked):
                 # An untracked file may block creation of a tracked directory.
                 if any(parent.as_posix() in tracked for parent in p.parents if parent != PurePosixPath(".")):
                     conflicts += 1
-                elif any(n.startswith(m.name+"/") for n in tracked):
+                elif m.name in directories:
                     conflicts += 1
                 continue
             mode, oid = tracked[m.name]
@@ -55,7 +57,28 @@ def tar_overlaps(tar_path, tracked):
     return conflicts,duplicates
 
 
-def replay(root, state, prior, remote, index_dir):
+def conflicts_by_kind(root,index):
+    kinds=Counter()
+    cmd=run_git(root,index,"ls-files","-u","-z")
+    if cmd.returncode:
+        return {}
+    names={os.fsdecode(line.split(b"\t",1)[1]) for line in cmd.stdout.split(b"\0") if b"\t" in line}
+    for name in names:
+        if name.startswith("data/transactions/"):
+            group="transaction-custody"
+        elif name.startswith("data/coverage/"):
+            group="scanner-coverage"
+        elif name.startswith("data/index/selected/"):
+            group="curation"
+        elif name.startswith(("data/index/","data/manifest","data/weekly.manifest")):
+            group="derived-catalog"
+        else:
+            group="other"
+        kinds[group]+=1
+    return dict(kinds)
+
+
+def replay(root, state, prior, remote, index_dir, *, three_way=False):
     raw=(state/"manifest.json").read_bytes()
     if hashlib.sha256(raw).hexdigest()!=prior["manifestSha256"]:
         raise ValueError("preservation manifest digest mismatch")
@@ -105,8 +128,10 @@ def replay(root, state, prior, remote, index_dir):
             raise ValueError("unable to seed private index")
         for patch in ("staged.patch","unstaged.patch"):
             p=state/patch
-            if p.stat().st_size and run_git(root,idx,"apply","--cached","--whitespace=nowarn",str(p)).returncode:
-                return {"status":"conflict","phase":patch,"worktreeSame":bool(worktree_same)}
+            args = ("--3way",) if three_way else ()
+            if p.stat().st_size and run_git(root,idx,"apply","--cached",*args,"--whitespace=nowarn",str(p)).returncode:
+                return {"status":"conflict","phase":patch,"worktreeSame":bool(worktree_same),
+                        "conflictKinds":conflicts_by_kind(root,idx)}
         ls=run_git(root,idx,"ls-files","-s","-z")
         if ls.returncode:
             raise ValueError("unable to inspect private candidate")
@@ -126,6 +151,7 @@ def main():
     p=argparse.ArgumentParser(description=__doc__)
     for arg in ("preserved","state"):
         p.add_argument("--"+arg,type=Path,required=True)
+    p.add_argument("--three-way",action="store_true")
     a=p.parse_args()
     for directory in (a.preserved,a.state):
         if not directory.is_dir() or directory.is_symlink() or directory.stat().st_mode & 0o077:
@@ -146,14 +172,14 @@ def main():
         try:
             revision=planned[year]["publicRevision"]
             if public_tip(root,year)!=revision: result["status"]="stale-public-revision"
-            else: result.update(replay(root,a.preserved/name,preserved[name],revision,a.state))
+            else: result.update(replay(root,a.preserved/name,preserved[name],revision,a.state,three_way=a.three_way))
         except (OSError,ValueError,KeyError,TypeError,subprocess.SubprocessError) as exc:
             result.update(status="blocked",reason=type(exc).__name__)
         clean += result["status"]=="replayed"
         print(json.dumps(result,sort_keys=True),flush=True)
     print(json.dumps({"summary":"archive-v2-reconcile-rehearsal-v1","replayedYears":clean,
                       "writersPaused":False,"archivesPublished":False,
-                      "untrackedFilesRestored":False},sort_keys=True),flush=True)
+                      "untrackedFilesRestored":False,"threeWay":a.three_way},sort_keys=True),flush=True)
     return 0 if clean==9 else 2
 
 

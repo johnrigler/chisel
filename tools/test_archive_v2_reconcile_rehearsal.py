@@ -34,3 +34,6 @@ class ShadowReplayTest(unittest.TestCase):
             self.assertEqual((root/"tracked").read_text(),"unstaged\n")
             self.assertEqual((root/"untracked").read_bytes(),b"original")
             self.assertEqual(git("rev-parse","HEAD"),base)
+            merge=replay(root,state/root.name,saved,remote,state,three_way=True)
+            self.assertEqual(merge["untrackedConflicts"],1)
+            self.assertEqual(merge["phase"] if "phase" in merge else None,None)
