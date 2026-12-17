@@ -180,3 +180,10 @@ if [[ "$status" == current && "$sync_enabled" == true && "$sync_status" == not-n
         printf 'eCash investigation or result publication failed; local state retained.\n' >&2
     fi
 fi
+
+# Fixed, non-publishing rehearsal from the current annual main revisions.
+if [[ "$status" == current && "$sync_enabled" == true && "$sync_status" == not-needed ]]; then
+    if ! bash "$core/debug/dispatch-archive-cutover-rehearsal.sh" "$core" "$state" "$local_rev"; then
+        printf 'Archive v2 cutover rehearsal or result publication failed; local state retained.\n' >&2
+    fi
+fi

@@ -9,7 +9,7 @@ import sqlite3
 import subprocess
 
 ROOT = Path(__file__).resolve().parents[2]
-COINS = set("bitcoin bsv mvc litecoin digibyte dogecoin ravencoin ecash evm litecoinTestnet bsvTestnet".split())
+COINS = set("bitcoin bsv mvc litecoin digibyte dogecoin ravencoin ecash xec evm litecoinTestnet bsvTestnet".split())
 RECORD = re.compile(r"(?:0x)?([0-9a-f]{64})(\.meta\.json|\.json|\.tx)$", re.I)
 MAX_FALLBACK = 1000
 

@@ -135,7 +135,7 @@ def build_plan(entries, lookup, read_metadata, max_fallback=MAX_FALLBACK):
             issues["unknownLedgerPaths"].append(p)
             continue
         chain = 0
-        prefix = coin
+        prefix = "xec" if coin == "ecash" else coin
         if coin == "evm":
             if not tail or not re.fullmatch(r"[1-9][0-9]*", tail[0]):
                 issues["unresolvedChainId"].append(p)
