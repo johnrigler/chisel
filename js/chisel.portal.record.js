@@ -97,6 +97,14 @@
     paths.push(prefix + byte + name, prefix + name);
     return [...new Set(paths)];
   }
+  function rootArchiveCoordinates(coin, height, txid, chain) {
+    if (!COINS.includes(coin) || !Number.isSafeInteger(height) || height < 0 || !TXID.test(txid)) return null;
+    if (coin === "evm" && !/^[1-9][0-9]*$/.test(String(chain || ""))) return null;
+    const network = coin === "ecash" ? "xec" : coin === "evm" ? "evm/"+chain : coin;
+    const directory = network+"/"+Math.floor(height/1000)+"/"+height+"/";
+    return {network, directory, fragment:network+"/"+height+"/"+txid};
+  }
+
   function archiveInfo(row, dataUrl) {
     const location = archiveLocation(dataUrl) || archiveLocation(row.staticRawUrl) || archiveLocation(row.rawSourceUrl);
     const match = String(row.archiveRoot || "").match(/^chisel_(20\d{2})$/);
@@ -106,6 +114,12 @@
       (stamp > 0 && Number.isFinite(stamp) ? new Date(stamp * 1000).getUTCFullYear() : null);
     const txid = String(row.txid || "").toLowerCase();
     const chain = row.chainId || row.summary?.chainId;
+    if (row.archivePathBase === "root") {
+      const coordinates = rootArchiveCoordinates(coin,height,txid,chain);
+      const actualRoot = String(row.staticRawPath || row.archivePath || "");
+      const match = coordinates && [".tx",".json"].some(ext=>actualRoot === coordinates.directory+txid+ext);
+      return {blockHeight:height,year,path:match ? actualRoot : "", pending:false, coordinates, root:true};
+    }
     const actual = String(row.staticRawPath || row.archivePath || "").replace(/^data\//,"");
     const path = location?.path || (archiveDataUrl(year, actual, txid, coin) ? actual : "") ||
       (/^20\d{2}$/.test(String(year)) && height !== null ?
@@ -122,7 +136,8 @@
   }
   function archivePageUrl(row, source) {
     const info = archiveInfo(row,source);
-    if (!info.year || !info.path) return "";
+    if (!/^20\d{2}$/.test(String(info.year)) || !info.path) return "";
+    if (info.root) return "https://johnrigler.github.io/chisel_"+info.year+"/#"+info.coordinates.fragment;
     const coin = root.CHISEL_PORTAL_STORE.canonicalCoinForRow(row), txid = String(row.txid || "").replace(/^0x/i,"").toLowerCase();
     const data = archiveDataUrl(info.year,info.path,txid,coin);
     if (!data) return "";
@@ -134,6 +149,7 @@
   function archiveDirectoryUrl(row, source) {
     const info = archiveInfo(row,source);
     if (!info.year || !info.path) return "";
+    if (info.root) return "https://johnrigler.github.io/chisel_"+info.year+"/#"+info.coordinates.network+"/"+info.blockHeight;
     const dir = info.path.slice(0,info.path.lastIndexOf("/")+1);
     return "https://johnrigler.github.io/chisel_"+info.year+"/data/"+dir+"index.html";
   }
@@ -154,6 +170,27 @@
       const response = await request(candidate,options);
       if (!response.ok) return "";
       const html = await response.text();
+      if (info.root) {
+        const data = html.match(/<script type="application\/json" id="archive-source">([^<]*)<\/script>/)?.[1];
+        if (!data) return "";
+        const published = JSON.parse(data), expected = "https://raw.githubusercontent.com/johnrigler/chisel_"+info.year+"/";
+        if (!/^[0-9a-f]{40}$/.test(published.revision || "") || published.rawBase !== expected+published.revision+"/") return "";
+        const annual = "https://johnrigler.github.io/chisel_"+info.year+"/";
+        const marker = await request(annual+"archive-layout.json",options);
+        if (!marker.ok) return "";
+        const layout = await marker.json();
+        if (!layout || Object.keys(layout).length !== 2 || layout.schema !== "chisel-archive-layout-v2" || layout.pathBase !== "root") return "";
+        const txid = String(row.txid || "").toLowerCase();
+        const blockCatalog = await request(annual+"data/index/archive-v2/"+info.coordinates.directory.slice(0,-1)+".json",options);
+        if (!blockCatalog.ok) return "";
+        const bits = (await blockCatalog.json())?.[txid];
+        if (![1,2,3].includes(bits) || !(bits & (info.path.endsWith(".tx") ? 1 : 2))) return "";
+        const raw = published.rawBase+info.path.split("/").map(encodeURIComponent).join("/");
+        const checks = [raw, ...(info.path.endsWith(".tx") ? [raw.replace(/\.tx$/,".meta.json")] : [])];
+        const results = await Promise.all(checks.map(url=>request(url,{...options,method:"HEAD"})));
+        if (!results.every(result=>result.ok) || Number(results[0].headers?.get("Content-Length") || 0) > 16*1024*1024) return "";
+        return candidate;
+      }
       const base = html.match(/const RAW_BASE\s*=\s*"([^"]+)"/)?.[1];
       const expected = "https://raw.githubusercontent.com/johnrigler/chisel_"+info.year+"/";
       if (!base || !base.startsWith(expected) || !/^[0-9a-f]{40}\/$/.test(base.slice(expected.length))) return "";

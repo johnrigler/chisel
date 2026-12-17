@@ -873,3 +873,26 @@ test("MVC capture sends identity and height without requiring browser block time
   assert.doesNotMatch(capture,/liveBlockInventory\(/);
   assert.match(capture,/recordPortalError\("fileproxy\.mvcCapture"/);
 });
+
+test("v2 archive links use published positional route and exact pinned root custody", async () => {
+  const f=fixture(), id="a".repeat(64), revision="b".repeat(40);
+  const path="xec/1/1000/"+id+".tx";
+  const row={coin:"ecash",txid:id,blockHeight:1000,archiveYear:2026,archivePathBase:"root",archivePath:path};
+  const annual="https://johnrigler.github.io/chisel_2026/",raw="https://raw.githubusercontent.com/johnrigler/chisel_2026/"+revision+"/";
+  const target=annual+"#xec/1000/"+id;
+  assert.equal(f.record.archivePageUrl(row,""),target);
+  assert.equal(f.record.archiveDirectoryUrl(row,""),annual+"#xec/1000");
+  assert.equal(f.record.archivePageUrl({...row,archivePath:path.replace("/1/","/0/")},""),"");
+  const seen=[];
+  const request=async (url,opts)=>{
+    seen.push([url,opts.method]);
+    if(url===target)return {ok:true,text:async()=>'<script type="application/json" id="archive-source">'+JSON.stringify({revision,rawBase:raw})+'</script>'};
+    if(url===annual+"archive-layout.json")return {ok:true,json:async()=>({schema:"chisel-archive-layout-v2",pathBase:"root"})};
+    if(url===annual+"data/index/archive-v2/xec/1/1000.json")return {ok:true,json:async()=>({[id]:1})};
+    return {ok:opts.method==="HEAD"&&(url===raw+path||url===raw+path.replace(/\.tx$/,".meta.json"))};
+  };
+  assert.equal(await f.record.verifyArchivePage(row,"",request),target);
+  assert.equal(seen.some(([url])=>url.includes("data/transactions")),false);
+  assert.equal(await f.record.verifyArchivePage(row,"",async(url,opts)=>
+    url===annual+"archive-layout.json" ? {ok:false} : request(url,opts)),"");
+});

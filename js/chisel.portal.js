@@ -4194,7 +4194,7 @@
     const id = String(txid || "").toLowerCase();
     const limit = 16 * 1024 * 1024;
     if (!meta || meta.schema !== "chisel-native-transaction-v1" ||
-        !["mvc", "bsv", "bsvTestnet"].includes(coin) ||
+        !["mvc", "bsv", "bsvTestnet", "ecash"].includes(coin) ||
         (requestedCoin && requestedCoin !== coin) ||
         normalizeCoinName(meta.coin) !== coin || packet.txid !== id || meta.txid !== id ||
         meta.txidVerified !== true || !Number.isSafeInteger(meta.size) || meta.size <= 0 ||
@@ -9339,6 +9339,8 @@
           archiveCatalogOnly: annual,
           archiveRoot: annual ? row.archiveRoot : undefined,
           archivePath: annual ? row.archivePath : undefined,
+          archivePathBase: annual ? row.archivePathBase : undefined,
+          archiveYear: annual ? row.archiveYear : undefined,
           localPath: row.path,
           modified: row.modified
         }, { silent: true });

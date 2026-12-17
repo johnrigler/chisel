@@ -195,3 +195,11 @@ if [[ "$status" == current && "$sync_enabled" == true && "$sync_status" == not-n
         printf 'Archive v2 preliminary preservation or result publication failed; local state retained.\n' >&2
     fi
 fi
+
+# Reconcile into a private index only; no working tree changes or annual pushes.
+if [[ "$status" == current && "$sync_enabled" == true && "$sync_status" == not-needed ]] &&
+   git -C "$core" cat-file -e "$local_rev:debug/archive-v2-preservation-v1.ts" 2>/dev/null; then
+    if ! bash "$core/debug/dispatch-archive-reconcile-rehearsal.sh" "$core" "$state" "$local_rev"; then
+        printf 'Archive V2 reconciliation rehearsal or receipt publication failed.\n' >&2
+    fi
+fi

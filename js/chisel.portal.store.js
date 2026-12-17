@@ -312,6 +312,7 @@
         coin: canonicalCoinForRow(row) || row.coin || existing.coin,
         archiveRoot: row.archiveRoot || existing.archiveRoot,
         archivePath: row.archivePath || existing.archivePath,
+        archivePathBase: row.archivePath ? row.archivePathBase : existing.archivePathBase,
         archiveYear: row.archiveYear || existing.archiveYear,
         localPath: row.localPath || existing.localPath,
         staticRawPath: row.staticRawPath || existing.staticRawPath,

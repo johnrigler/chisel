@@ -170,6 +170,8 @@
         streamLabel: row.streamLabel || contextValue.sourceLabel || "static dataset",
         localPath: row.localPath || "",
         staticRawPath: staticDataPath(row.rawPath || row.path || ""),
+        archivePathBase: row.archivePathBase === "root" ? "root" : undefined,
+        archiveYear: row.archiveYear || contextValue.archiveYear,
         staticRawUrl: row.rawUrl || "",
         staticBaseUrl: contextValue.baseUrl || "",
         staticRemoteBaseUrls: normalizePathList(contextValue.remoteBaseUrls, []),
@@ -196,9 +198,11 @@
   function rawPathsForRow(row) {
     const paths = [];
     if (row.staticRawUrl) paths.push(row.staticRawUrl);
-    if (row.staticRawPath && row.staticBaseUrl) paths.push(joinDataPath(row.staticBaseUrl, row.staticRawPath));
+    const custodyBase = base => row.archivePathBase === "root" ?
+      String(base).replace(/\/data\/?$/, "/") : base;
+    if (row.staticRawPath && row.staticBaseUrl) paths.push(joinDataPath(custodyBase(row.staticBaseUrl), row.staticRawPath));
     normalizePathList(row.staticRemoteBaseUrls, []).forEach(function (base) {
-      if (row.staticRawPath) paths.push(joinDataPath(base, row.staticRawPath));
+      if (row.staticRawPath) paths.push(joinDataPath(custodyBase(base), row.staticRawPath));
     });
     return paths;
   }
