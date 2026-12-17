@@ -235,3 +235,11 @@ if [[ "$status" == current && "$sync_enabled" == true && "$sync_status" == not-n
         printf 'Archive V2 renderer rehearsal or receipt publication failed.\n' >&2
     fi
 fi
+
+# Prepare non-publishing previews after the verified structural comparison.
+if [[ "$status" == current && "$sync_enabled" == true && "$sync_status" == not-needed ]] &&
+   [[ $(git -C "$core" rev-parse "$local_rev:debug/archive-v2-private-conflict-compare-v1.ts" 2>/dev/null || true) == 28390152aa29747d1815b3e4654a9430a3c216e7 ]]; then
+    if ! bash "$core/debug/dispatch-archive-config-preview.sh" "$core" "$state" "$local_rev"; then
+        printf 'Archive V2 private config preview or receipt publication failed.\n' >&2
+    fi
+fi
