@@ -1075,3 +1075,11 @@ if [[ "$status" == current && "$sync_enabled" == true && "$sync_status" == not-n
         printf '2026 bounded normal pack mode needs verification.\n' >&2
     fi
 fi
+
+# A confirmed excessive sparse rename pack can be replaced only by an exact measured normal pack.
+if [[ "$status" == current && "$sync_enabled" == true && "$sync_status" == not-needed ]] &&
+   [[ $(git -C "$core" rev-parse "$local_rev:debug/archive-v2-2026-exact-pack-mode-v1.ts" 2>/dev/null || true) == 278dc1e5fb9e811aa94fef6c5037ec0695b3c7f6 ]]; then
+    if ! bash "$core/debug/dispatch-archive-v2-2026-non-sparse-production.sh" "$core" "$state" "$local_rev"; then
+        printf 'Measured non-sparse final annual publication needs verification.\n' >&2
+    fi
+fi
