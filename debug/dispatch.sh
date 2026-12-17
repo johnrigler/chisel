@@ -1092,6 +1092,15 @@ if [[ "$status" == current && "$sync_enabled" == true && "$sync_status" == not-n
     fi
 fi
 
+# Start the proven local FileProxy version with the annual write gate held.
+if [[ "$status" == current && "$sync_enabled" == true && "$sync_status" == not-needed ]] &&
+   [[ $(git -C "$core" rev-parse "$local_rev:debug/archive-v2-fileproxy-local-production-switch-v1.ts" 2>/dev/null || true) == 3b58babb2c096ca55c0a72ab199a070ef44ca048 ]] &&
+   ! git -C "$core" cat-file -e "$local_rev:debug/archive-v2-fileproxy-controlled-start-v1.ts" 2>/dev/null; then
+    if ! bash "$core/debug/dispatch-archive-v2-fileproxy-controlled-start.sh" "$core" "$state" "$local_rev"; then
+        printf 'Controlled FileProxy startup needs review.\n' >&2
+    fi
+fi
+
 # Correct preflight's receipt envelope, then switch only proven local roots with service kept off.
 if [[ "$status" == current && "$sync_enabled" == true && "$sync_status" == not-needed ]] &&
    [[ $(git -C "$core" rev-parse "$local_rev:debug/archive-v2-fileproxy-switch-preflight-v1.ts" 2>/dev/null || true) == 724658473d14597dd75cf9c4be9a8c5cf4124a89 ]] &&
