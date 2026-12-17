@@ -277,3 +277,11 @@ if [[ "$status" == current && "$sync_enabled" == true && "$sync_status" == not-n
         printf 'Isolated FileProxy writer pause proof or receipt publication failed.\n' >&2
     fi
 fi
+
+# Bounded sanitized retry of the exact failed private fixture.
+if [[ "$status" == current && "$sync_enabled" == true && "$sync_status" == not-needed ]] &&
+   [[ $(git -C "$core" rev-parse "$local_rev:debug/archive-v2-fileproxy-fixture-v1.ts" 2>/dev/null || true) == 4746057449e115f3b4c158be0ceaa89e18f38c72 ]]; then
+    if ! bash "$core/debug/dispatch-fileproxy-fixture-maintenance-proof-v2.sh" "$core" "$state" "$local_rev"; then
+        printf 'Sanitized rigler FileProxy fixture compatibility retry or receipt publication failed.\n' >&2
+    fi
+fi
