@@ -346,3 +346,13 @@ if [[ "$status" == current && "$sync_enabled" == true && "$sync_status" == not-n
         printf 'Read-only FileProxy controller check or receipt publication failed.\n' >&2
     fi
 fi
+
+# Replay sealed local FileProxy work into an isolated Git index after receipt
+# of the read-only controller lookup. Never extract or run unpublished code.
+if [[ "$status" == current && "$sync_enabled" == true && "$sync_status" == not-needed ]] &&
+   git -C "$core" cat-file -e "$local_rev:debug/archive-v2-fileproxy-controller-v1.ts" 2>/dev/null &&
+   [[ $(git -C "$core" rev-parse "$local_rev:debug/archive-v2-fileproxy-preservation-v1.ts" 2>/dev/null || true) == bcc0bf044598a413de93c04998f6d8c5f1942fdf ]]; then
+    if ! bash "$core/debug/dispatch-archive-fileproxy-reconcile-v1.sh" "$core" "$state" "$local_rev"; then
+        printf 'Isolated FileProxy reconciliation or receipt publication failed.\n' >&2
+    fi
+fi
