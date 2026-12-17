@@ -466,3 +466,14 @@ if [[ "$status" == current && "$sync_enabled" == true && "$sync_status" == not-n
         printf 'Private 2025 writer/rollback proof or receipt publication failed.\n' >&2
     fi
 fi
+
+
+# John explicitly authorized one downtime across this Archive V2 migration:
+# Sentinel_d8f10d2f83748191ac34551e93d31471. Never auto-restart.
+if [[ "$status" == current && "$sync_enabled" == true && "$sync_status" == not-needed ]] &&
+   [[ $(git -C "$core" rev-parse "$local_rev:debug/archive-v2-fileproxy-source-inventory-v1.ts" 2>/dev/null || true) == 31dc2b81f528e6507d7b55994b19c6c59ac0091b ]] &&
+   [[ $(git -C "$core" rev-parse "$local_rev:debug/archive-v2-canary-2025-draft-v4.ts" 2>/dev/null || true) == 4d2d9ea3ac1e0c3a7020946bc12ac4136d916e33 ]]; then
+    if ! bash "$core/debug/dispatch-fileproxy-cutover-stop.sh" "$core" "$state" "$local_rev"; then
+        printf 'FileProxy stop or receipt publication held; inspect exact receipt and service state.\n' >&2
+    fi
+fi
