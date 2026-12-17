@@ -457,3 +457,12 @@ if [[ "$status" == current && "$sync_enabled" == true && "$sync_status" == not-n
         printf 'Complete private 2025 canary overlay or receipt publication failed.\n' >&2
     fi
 fi
+
+
+# Run the vetted 2025 Steps only in an isolated local remote; no annual writes.
+if [[ "$status" == current && "$sync_enabled" == true && "$sync_status" == not-needed ]] &&
+   [[ $(git -C "$core" rev-parse "$local_rev:debug/archive-v2-canary-2025-draft-v4.ts" 2>/dev/null || true) == 4d2d9ea3ac1e0c3a7020946bc12ac4136d916e33 ]]; then
+    if ! bash "$core/debug/dispatch-archive-canary-2025-writer-proof.sh" "$core" "$state" "$local_rev"; then
+        printf 'Private 2025 writer/rollback proof or receipt publication failed.\n' >&2
+    fi
+fi
