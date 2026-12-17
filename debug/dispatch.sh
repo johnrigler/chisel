@@ -567,3 +567,14 @@ if [[ "$status" == current && "$sync_enabled" == true && "$sync_status" == not-n
         printf 'Exact private 2024 draft or receipt requires verification.\n' >&2
     fi
 fi
+
+
+# John approved one year at a time; 2025 is live and independently verified.
+# Activate only the exact proved 2024 draft, while operator downtime holds.
+if [[ "$status" == current && "$sync_enabled" == true && "$sync_status" == not-needed ]] &&
+   [[ $(git -C "$core" rev-parse "$local_rev:debug/archive-v2-canary-2024-draft-v1.ts" 2>/dev/null || true) == 2ce11f9a21e915c010f7d7545efdd69237b5ccc3 ]] &&
+   [[ $(git -C "$core" rev-parse "$local_rev:debug/archive-v2-canary-2025-transport-retry-v1.ts" 2>/dev/null || true) == 9076e89ae651619ec8feda95d7775fa0d755bf77 ]]; then
+    if ! bash "$core/debug/dispatch-archive-canary-2024-operator-publish.sh" "$core" "$state" "$local_rev"; then
+        printf 'Scoped 2024 activation or receipt requires verification.\n' >&2
+    fi
+fi
