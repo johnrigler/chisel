@@ -303,3 +303,12 @@ if [[ "$status" == current && "$sync_enabled" == true && "$sync_status" == not-n
         printf 'Private release-check retention rehearsal or receipt publication failed.\n' >&2
     fi
 fi
+
+# Identify exact replacement step roles and check inert anchor metadata.
+# This reads sealed operands, Pages configuration and hook event types only.
+if [[ "$status" == current && "$sync_enabled" == true && "$sync_status" == not-needed ]] &&
+   [[ $(git -C "$core" rev-parse "$local_rev:debug/archive-v2-pages-release-contract-v1.ts" 2>/dev/null || true) == 3c7c2188e926d538136a09bb663a54ae2e908172 ]]; then
+    if ! bash "$core/debug/dispatch-archive-pages-step-replacement.sh" "$core" "$state" "$local_rev"; then
+        printf 'Sealed Pages step replacement or read-only anchor settings receipt failed.\n' >&2
+    fi
+fi
