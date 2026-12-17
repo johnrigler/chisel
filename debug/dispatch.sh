@@ -792,3 +792,12 @@ if [[ "$status" == current && "$sync_enabled" == true && "$sync_status" == not-n
         printf 'Private 2019 residual or byte-parity receipt needs verification.\n' >&2
     fi
 fi
+
+# Rehearse only already-public 2022 BSV data; sealed Polygon originals remain outside the tree.
+if [[ "$status" == current && "$sync_enabled" == true && "$sync_status" == not-needed ]] &&
+   [[ $(git -C "$core" rev-parse "$local_rev:debug/archive-v2-2022-private-union-v2.ts" 2>/dev/null || true) == b7e6f70c03c8f4fc1ec14928a4c8c5bbf9c92dc9 ]] &&
+   [[ $(git -C "$core" rev-parse "$local_rev:debug/archive-v2-2022-polygon-scope-profile-v1.ts" 2>/dev/null || true) == 3a2be9de982d7771d07c30ebca0aca3c7ae5292b ]]; then
+    if ! bash "$core/debug/dispatch-archive-v2-2022-public-bsv-only-private-draft.sh" "$core" "$state" "$local_rev"; then
+        printf 'Private 2022 public-BSV rehearsal or receipt needs verification.\n' >&2
+    fi
+fi

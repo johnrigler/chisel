@@ -1,0 +1,113 @@
+name: Refresh annual archive indexes
+on:
+  push:
+    branches: [main]
+    paths:
+      - '.github/workflows/archive-indexes.yml'
+      - 'data/transactions/**'
+      - 'data/index/portal.index.json'
+      - '[a-zA-Z]*/[0-9]*/[0-9]*/**'
+      - 'evm/[0-9]*/[0-9]*/[0-9]*/**'
+      - 'archive.json'
+      - 'archive_core.py'
+      - 'core/**'
+      - 'archive-layout.json'
+      - 'archive_layout.py'
+      - 'refresh_v2_custody.py'
+  workflow_dispatch:
+  schedule:
+    - cron: '15 7 * * 1'
+permissions:
+  contents: write
+concurrency:
+  group: annual-index-maintenance
+  cancel-in-progress: false
+jobs:
+  refresh:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 25
+    steps:
+      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803
+        with:
+          ref: main
+          path: chisel_2022
+      - name: Verify the committed archive layout
+        id: layout
+        working-directory: chisel_2022
+        run: |
+          set -euo pipefail
+          test -z "$(git status --porcelain)"
+          if [[ -e archive-layout.json || -L archive-layout.json ]]; then
+            test "$(git ls-tree HEAD -- archive-layout.json | cut -d ' ' -f1)" = 100644
+            test "$(PYTHONDONTWRITEBYTECODE=1 python3 -c 'from archive_layout import active_path_base; print(active_path_base("."))')" = root
+            echo 'mode=v2' >> "$GITHUB_OUTPUT"
+          else
+            echo 'mode=v1' >> "$GITHUB_OUTPUT"
+          fi
+          echo "base=$(git rev-parse HEAD)" >> "$GITHUB_OUTPUT"
+      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803
+        if: steps.layout.outputs.mode == 'v1'
+        with:
+          repository: johnrigler/chisel_2026
+          ref: feb4b5389e6004de5c99d4305ae691de18a0be0b
+          path: maintenance
+          sparse-checkout: refresh_archive_indexes.py
+          sparse-checkout-cone-mode: false
+          persist-credentials: false
+      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803
+        if: steps.layout.outputs.mode == 'v1'
+        with:
+          repository: johnrigler/chisel
+          ref: 2064bd8ce3b677a9aa5de103d55b247a366cc470
+          path: catalog-tools
+          sparse-checkout: tools/archive_weekly.py
+          sparse-checkout-cone-mode: false
+          persist-credentials: false
+      - name: Refresh custody and weekly catalogs
+        if: steps.layout.outputs.mode == 'v1'
+        run: |
+          set -euo pipefail
+          python3 maintenance/refresh_archive_indexes.py chisel_2022 --rebuild-portal
+          python3 catalog-tools/tools/archive_weekly.py chisel_2022 --apply
+          cd chisel_2022
+          git add -- data
+          if git diff --cached --quiet; then exit 0; fi
+          git diff --cached --stat
+          git config user.name 'github-actions[bot]'
+          git config user.email '41898282+github-actions[bot]@users.noreply.github.com'
+          git commit -m 'Refresh annual custody and weekly catalogs'
+          git push origin HEAD:main
+      - name: Refresh V2 derived indexes only
+        if: steps.layout.outputs.mode == 'v2'
+        working-directory: chisel_2022
+        env:
+          EXPECTED: ${{ steps.layout.outputs.base }}
+        run: |
+          set -euo pipefail
+          [[ "$EXPECTED" =~ ^[0-9a-f]{40}$ ]]
+          test "$(git rev-parse HEAD)" = "$EXPECTED"
+          test -z "$(git status --porcelain)"
+          test "$(git rev-parse HEAD:archive_core.py)" = ee263f0f135433f4771a25ec5cb4bc581e99b6ab
+          test "$(git hash-object archive_core.py)" = ee263f0f135433f4771a25ec5cb4bc581e99b6ab
+          jq -e '.core == {"repository":"johnrigler/chisel","ref":"5892bc6b1af27d0f55695a7df645509e22dec000","version":"2.10.50","mode":"vendored"}' archive.json >/dev/null
+          python3 -B archive_core.py verify core archive.json
+          python3 -B -c 'from pathlib import Path; from refresh_v2_custody import refresh_v2; refresh_v2(Path.cwd())'
+          python3 -B core/tools/archive_weekly.py . --apply
+          git status --porcelain=v1 -z --untracked-files=all |
+            python3 -c '
+          import re,sys
+          allowed=re.compile(rb"data/(?:index/portal\.index\.json|weekly\.manifest\.json|index/custody/(?:manifest|[0-9a-f]{2})\.json|index/weekly/[0-9]{4}-W[0-9]{2}/[a-z0-9_-]+-[0-9]{4}-[0-9a-f]{16}\.json)")
+          for item in sys.stdin.buffer.read().split(b"\0"):
+              if not item:
+                  continue
+              if item[:3] not in (b" M ", b"?? ") or not allowed.fullmatch(item[3:]):
+                  raise SystemExit("Unexpected V2 derived write")
+          '
+          git add -- data/index/portal.index.json data/index/custody data/index/weekly data/weekly.manifest.json
+          if git diff --cached --quiet; then exit 0; fi
+          git config user.name 'github-actions[bot]'
+          git config user.email '41898282+github-actions[bot]@users.noreply.github.com'
+          git commit -m 'Refresh verified V2 derived indexes'
+          test "$(git rev-parse HEAD^)" = "$EXPECTED"
+          test "$(git ls-remote --exit-code origin refs/heads/main | cut -f1)" = "$EXPECTED"
+          git push origin HEAD:refs/heads/main
