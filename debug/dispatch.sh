@@ -439,3 +439,12 @@ if [[ "$status" == current && "$sync_enabled" == true && "$sync_status" == not-n
         printf 'Private 2025 canary classified retry receipt failed.\n' >&2
     fi
 fi
+
+
+# Use exact trusted scratch ancestry proof before calling the existing strict refresher.
+if [[ "$status" == current && "$sync_enabled" == true && "$sync_status" == not-needed ]] &&
+   [[ $(git -C "$core" rev-parse "$local_rev:debug/archive-v2-canary-2025-draft-v2.ts" 2>/dev/null || true) == 45df9b9f962ccaa7248369452b73351da06e7499 ]]; then
+    if ! bash "$core/debug/dispatch-archive-canary-2025-draft-v3.sh" "$core" "$state" "$local_rev"; then
+        printf 'Canonical scratch 2025 draft or receipt publication failed.\n' >&2
+    fi
+fi
