@@ -984,3 +984,11 @@ if [[ "$status" == current && "$sync_enabled" == true && "$sync_status" == not-n
         printf 'Guarded 2022 production publication needs reconciliation.\n' >&2
     fi
 fi
+
+# Preserve and stage the 2026 current source only after 2022's verified publish.
+if [[ "$status" == current && "$sync_enabled" == true && "$sync_status" == not-needed ]] &&
+   [[ $(git -C "$core" rev-parse "$local_rev:debug/archive-v2-2022-bsv-only-production-publish-v1.ts" 2>/dev/null || true) == 4c2e527de5732200d6f751b85721587e9d1ca948 ]]; then
+    if ! bash "$core/debug/dispatch-archive-v2-2026-current-private-preflight.sh" "$core" "$state" "$local_rev"; then
+        printf '2026 current-source private preflight needs verification.\n' >&2
+    fi
+fi
