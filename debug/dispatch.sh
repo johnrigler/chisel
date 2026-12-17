@@ -356,3 +356,13 @@ if [[ "$status" == current && "$sync_enabled" == true && "$sync_status" == not-n
         printf 'Isolated FileProxy reconciliation or receipt publication failed.\n' >&2
     fi
 fi
+
+# Assemble stricter, private candidate workflows without running the sealed
+# shell or changing an annual workflow. Only fixed lexical flags enter receipt.
+if [[ "$status" == current && "$sync_enabled" == true && "$sync_status" == not-needed ]] &&
+   git -C "$core" cat-file -e "$local_rev:debug/archive-v2-fileproxy-reconcile-v1.ts" 2>/dev/null &&
+   [[ $(git -C "$core" rev-parse "$local_rev:debug/archive-v2-pages-step-replacement-v1.ts" 2>/dev/null || true) == bbcd1d8b46f8a8129c83b360685a1747d9063bbf ]]; then
+    if ! bash "$core/debug/dispatch-archive-pages-manifest-candidates.sh" "$core" "$state" "$local_rev"; then
+        printf 'Private manifest Pages candidates or receipt publication failed.\n' >&2
+    fi
+fi
