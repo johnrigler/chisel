@@ -687,3 +687,12 @@ if [[ "$status" == current && "$sync_enabled" == true && "$sync_status" == not-n
         printf 'Private 2022 classification or receipt needs verification.\n' >&2
     fi
 fi
+
+# Full private 2027 draft, proven fixture and live 2021 predecessor only.
+if [[ "$status" == current && "$sync_enabled" == true && "$sync_status" == not-needed ]] &&
+   [[ $(git -C "$core" rev-parse "$local_rev:debug/archive-v2-canary-2021-operator-publish-v1.ts" 2>/dev/null || true) == 8efee32d570fd317de76fed3cd843f7f3cef55a2 ]] &&
+   [[ $(git -C "$core" rev-parse "$local_rev:debug/archive-v2-canary-2027-vendored-rehearsal-v1.ts" 2>/dev/null || true) == db13f12a90a5a0069f9a1f639dc3e9c6fb73be43 ]]; then
+    if ! bash "$core/debug/dispatch-archive-canary-2027-full-draft.sh" "$core" "$state" "$local_rev"; then
+        printf 'Full private 2027 candidate or receipt needs verification.\n' >&2
+    fi
+fi
