@@ -886,6 +886,14 @@ if [[ "$status" == current && "$sync_enabled" == true && "$sync_status" == not-n
     fi
 fi
 
+# Observe the FileProxy queue guard that halted 2019, without another upload.
+if [[ "$status" == current && "$sync_enabled" == true && "$sync_status" == not-needed ]] &&
+   [[ $(git -C "$core" rev-parse "$local_rev:debug/archive-v2-2019-exact-checked-publish-v1.ts" 2>/dev/null || true) == 05e73669f0b88f997b86335d7d0f289ddfaea8cb ]]; then
+    if ! bash "$core/debug/dispatch-archive-v2-2019-fileproxy-queue-observe.sh" "$core" "$state" "$local_rev"; then
+        printf 'Read-only FileProxy queue drift diagnosis needs verification.\n' >&2
+    fi
+fi
+
 # The prior retry stopped before transport; publish only after checking every exact new object.
 if [[ "$status" == current && "$sync_enabled" == true && "$sync_status" == not-needed ]] &&
    [[ $(git -C "$core" rev-parse "$local_rev:debug/archive-v2-2019-exact-pack-metrics-v1.ts" 2>/dev/null || true) == c99772d28c9066d7cc848ba046fc08ff563ef3c0 ]] &&
