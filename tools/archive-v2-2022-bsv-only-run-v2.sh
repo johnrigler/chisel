@@ -2,12 +2,12 @@
 # Build and exercise a private standalone 2022 candidate limited to already-public BSV.
 set -euo pipefail
 umask 077
-[[ $# == 8 ]] || exit 2
-core=$1 archive=$2 exemplar=$3 manifest=$4 copies=$5 evidence=$6 scratch=$7 previous=$8
+[[ $# == 7 ]] || exit 2
+core=$1 archive=$2 manifest=$3 copies=$4 evidence=$5 scratch=$6 previous=$7
 pin=5892bc6b1af27d0f55695a7df645509e22dec000
 setup() {
     [[ ! -L "$manifest" && ! -L "$copies" && ! -L "$evidence" && ! -L "$scratch" ]] || return 1
-    core=$(realpath -e -- "$core") && archive=$(realpath -e -- "$archive") && exemplar=$(realpath -e -- "$exemplar") &&
+    core=$(realpath -e -- "$core") && archive=$(realpath -e -- "$archive") &&
     manifest=$(realpath -e -- "$manifest") && copies=$(realpath -e -- "$copies") &&
     evidence=$(realpath -e -- "$evidence") && scratch=$(realpath -e -- "$scratch") || return 1
     mkdir -m 0700 -- "$scratch/runtime" "$scratch/draft" || return 1
@@ -35,7 +35,7 @@ if [[ -d "$previous" && ! -L "$previous" ]]; then
     printf '{"phase":"previous-private-scratch-check","candidate":%s,"vendorManifest":%s,"packTransfer":%s,"packInstalled":%s,"site":%s,"published":false}\n' "$candidate" "$vendor" "$transfer" "$bundle" "$site"
 fi
 python3 -B -I "$scratch/runtime/archive_v2_2022_public_bsv_composer_v2.py" \
-    --repo "$archive" --chisel "$core" --exemplar "$exemplar" --templates "$core/tools/archive-v2-2022-public-bsv-templates" \
+    --repo "$archive" --chisel "$core" --templates "$core/tools/archive-v2-2022-public-bsv-templates" \
     --manifest "$manifest" --copies "$copies" --evidence "$evidence" --out "$scratch/draft" 2>/dev/null
 revision=$(python3 -B -I -c 'import json,sys; print(json.load(open(sys.argv[1]))["privateCommit"])' "$scratch/draft/draft-identity.json" 2>/dev/null)
 [[ "$revision" =~ ^[a-f0-9]{40}$ ]] || exit 2

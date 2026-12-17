@@ -56,7 +56,7 @@ def tree(repo,ref,env=ENV):
             result[p]=tuple(meta.decode().split())
     return result
 def independent_paths(a):
-    for p in (a.repo,a.chisel,a.exemplar,a.templates,a.manifest.parent,a.copies,a.evidence.parent,a.out):
+    for p in (a.repo,a.chisel,a.templates,a.manifest.parent,a.copies,a.evidence.parent,a.out):
         req(p.resolve(strict=True)==p and p.is_dir() and not p.is_symlink(),"noncanonical-path")
         if p!=a.out:req(not (p.is_relative_to(a.out) or a.out.is_relative_to(p)),"out-overlap")
     st=a.out.lstat()
@@ -149,12 +149,17 @@ def scope(a):
         if path.is_file():files["core/"+path.relative_to(snapshot).as_posix()]=read(path,64*1024**2)
     req(not any(p.startswith("core/") for p in staged),"stage-vendor-already-exists")
     step("pin-public-workflow-helpers")
-    for p,h in HELPERS.items():files[p]=blob(a.exemplar,"1ba16e99828dde0b4fd3e92c7a04d15693888948",p,h)
+    for p,h in HELPERS.items():
+        raw=read(a.templates/p,256<<10)
+        req(sha(raw)==h,"public-helper-blob-drift")
+        files[p]=raw
+    step("pin-annual-workflow-templates")
     for p,(name,old,want) in WORKFLOW.items():
         blob(a.repo,PUBLIC,p,old)
         raw=read(a.templates/name,256<<10)
         req(sha(raw)==want,"workflow-pin-drift")
         files[p]=raw
+    step("pin-original-legacy-builder")
     path="build_archive.py"
     old=blob(a.repo,PUBLIC,path,"11ff94ef552a9b67ef4591e181174365f0db54d2")
     anchor=b"ROOT = Path(__file__).resolve().parent\n"
@@ -230,7 +235,7 @@ def scope(a):
 
 if __name__=="__main__":
     p=argparse.ArgumentParser()
-    for n in ("repo","chisel","exemplar","templates","manifest","copies","evidence","out"):
+    for n in ("repo","chisel","templates","manifest","copies","evidence","out"):
         p.add_argument("--"+n,type=Path,required=True)
     a=p.parse_args();os.umask(0o077)
     try:

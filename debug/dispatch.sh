@@ -818,3 +818,21 @@ if [[ "$status" == current && "$sync_enabled" == true && "$sync_status" == not-n
         printf 'Private 2022 public-BSV retry or receipt needs verification.\n' >&2
     fi
 fi
+
+# Compare the exact 2019 manifest field privately against proven public inputs.
+if [[ "$status" == current && "$sync_enabled" == true && "$sync_status" == not-needed ]] &&
+   [[ $(git -C "$core" rev-parse "$local_rev:debug/archive-v2-2019-residual-disposition-v1.ts" 2>/dev/null || true) == 27260259d4ab4611c1369edabaa170847d3e8625 ]]; then
+    if ! bash "$core/debug/dispatch-archive-v2-2019-active-field.sh" "$core" "$state" "$local_rev"; then
+        printf 'Private 2019 field-coexistence proof needs verification.\n' >&2
+    fi
+fi
+
+# Retry with the two released 2025 helper blobs packaged by their exact Git IDs, not host checkout state.
+if [[ "$status" == current && "$sync_enabled" == true && "$sync_status" == not-needed ]] &&
+   [[ $(git -C "$core" rev-parse "$local_rev:debug/archive-v2-2022-public-bsv-only-private-draft-v2.ts" 2>/dev/null || true) == 0f9c10dcaff8f1eb019c6e6ff1cfcb5b2423ae15 ]] &&
+   [[ $(git -C "$core" rev-parse "$local_rev:debug/archive-v2-2022-private-union-v2.ts" 2>/dev/null || true) == b7e6f70c03c8f4fc1ec14928a4c8c5bbf9c92dc9 ]]; then
+    if ! bash "$core/debug/dispatch-archive-v2-2022-public-bsv-only-private-draft-v3.sh" "$core" "$state" "$local_rev"; then
+        printf 'Private 2022 BSV exact-packaged-helper rehearsal needs verification.\n' >&2
+    fi
+fi
+
