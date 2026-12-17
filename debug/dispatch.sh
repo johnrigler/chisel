@@ -705,3 +705,21 @@ if [[ "$status" == current && "$sync_enabled" == true && "$sync_status" == not-n
         printf 'Scoped 2027 activation or receipt needs verification.\n' >&2
     fi
 fi
+
+# Rehearse 2019 custody and metadata only in private scratch.
+if [[ "$status" == current && "$sync_enabled" == true && "$sync_status" == not-needed ]] &&
+   [[ $(git -C "$core" rev-parse "$local_rev:debug/archive-v2-canary-2027-operator-publish-v1.ts" 2>/dev/null || true) == 50acecf756bbf11cbf49637b60ccf35bb99e05f0 ]] &&
+   [[ $(git -C "$core" rev-parse "$local_rev:debug/archive-v2-preservation-v1.ts" 2>/dev/null || true) == 1074e3766c0191b1c179a40bf26fe7dcb0f3f3c3 ]]; then
+    if ! bash "$core/debug/dispatch-archive-canary-2019-private-draft.sh" "$core" "$state" "$local_rev"; then
+        printf 'Private 2019 draft or receipt needs verification.\n' >&2
+    fi
+fi
+
+# Then verify the exact 150 2022 Polygon bytes in private scratch only.
+if [[ "$status" == current && "$sync_enabled" == true && "$sync_status" == not-needed ]] &&
+   [[ $(git -C "$core" rev-parse "$local_rev:debug/archive-v2-2022-custody-classify-v1.ts" 2>/dev/null || true) == efccbee02c8760476a4b8aa95e71561e70dd2921 ]] &&
+   git -C "$core" cat-file -e "$local_rev:debug/archive-v2-canary-2019-private-draft-v1.ts" 2>/dev/null; then
+    if ! bash "$core/debug/dispatch-archive-v2-2022-polygon-private-carry.sh" "$core" "$state" "$local_rev"; then
+        printf 'Private 2022 Polygon carry or receipt needs verification.\n' >&2
+    fi
+fi
