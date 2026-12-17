@@ -650,3 +650,12 @@ if [[ "$status" == current && "$sync_enabled" == true && "$sync_status" == not-n
         printf 'Private 2021 vendor rehearsal or receipt needs verification.\n' >&2
     fi
 fi
+
+# Verify the complete private 2021 draft after its independent vendor fixture.
+if [[ "$status" == current && "$sync_enabled" == true && "$sync_status" == not-needed ]] &&
+   [[ $(git -C "$core" rev-parse "$local_rev:debug/archive-v2-canary-2020-operator-publish-v1.ts" 2>/dev/null || true) == f1c8f7d522227f1d6c2076b0088808a220f89789 ]] &&
+   [[ $(git -C "$core" rev-parse "$local_rev:debug/archive-v2-canary-2021-vendored-rehearsal-v1.ts" 2>/dev/null || true) == 959aabfacaa2b27c5b97975ca327795bf96aa58e ]]; then
+    if ! bash "$core/debug/dispatch-archive-canary-2021-full-draft.sh" "$core" "$state" "$local_rev"; then
+        printf 'Full private 2021 candidate or receipt needs verification.\n' >&2
+    fi
+fi
