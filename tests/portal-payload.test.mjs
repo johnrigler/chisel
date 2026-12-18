@@ -90,3 +90,39 @@ test("eCash drop separates the token ID from the readable invitation without los
   assert.equal(markerOnly.text, "");
   assert.equal(P.fromScript("6a0464726f7020" + payload.tokenId + "01ff").kind, "binary");
 });
+
+
+test("archived eCashChat post renders only the third push, with full native bytes intact", () => {
+  // Confirmed transaction cdaacabb1bee24e53c704dae2429088826d6a583f60dce97f441c34d05c14d31.
+  const script = "6a046368617404706f73740d68656c6c6f20667269656e6473";
+  const message = "hello friends";
+  const payload = P.fromScript(script);
+  assert.equal(payload.protocol, "ecash-chat");
+  assert.equal(payload.action, "post");
+  assert.equal(payload.text, message);
+  assert.equal(payload.messageHex, Buffer.from(message).toString("hex"));
+  assert.equal(payload.messageBytes, Buffer.byteLength(message));
+  assert.equal(payload.hex, "63686174706f7374" + payload.messageHex);
+  assert.equal(payload.scriptHex, script);
+  assert.equal(Buffer.from(payload.base64, "base64").toString("hex"), payload.hex);
+  // Summary hydration, expanded reading text and record export all consume
+  // this shared output decoder instead of concatenating the protocol pushes.
+  assert.equal(P.fromOutput({scriptpubkey: script}).text, message);
+  assert.equal(P.fromOutput({scriptPubKey: {hex:script}}).text, message);
+});
+
+test("eCashChat post preserves multiline UTF-8; unknown actions and literal prose are not stripped", () => {
+  const text = "café ✓\nhello friends\n";
+  const hex = Buffer.from(text).toString("hex");
+  const push = (hex.length / 2).toString(16).padStart(2, "0") + hex;
+  assert.equal(P.fromScript("6a046368617404706f7374" + push).text, text);
+  assert.equal(P.fromScript("6a046368617404706f7374" + push).kind, "utf8");
+  const literal = "chat post hello friends", literalHex = Buffer.from(literal).toString("hex");
+  assert.equal(P.fromScript("6a" + (literalHex.length / 2).toString(16).padStart(2,"0") + literalHex).text, literal);
+  const unknown = P.fromScript("6a0463686174047265706c" + push);
+  assert.equal(unknown.protocol, undefined);
+  const extra = P.fromScript("6a046368617404706f7374" + push + "0141");
+  assert.equal(extra.protocol, undefined);
+  assert.equal(P.fromScript("6a046368617404706f737401ff").kind, "binary");
+  assert.equal(P.fromScript("006a046368617404706f7374" + push).protocol, undefined);
+});

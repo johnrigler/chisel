@@ -62,6 +62,17 @@
         text: message.text, kind: message.kind, label: "drop message · " + message.bytes + " text bytes"
       });
     }
+    // eCashChat public post: separate the exact LOKAD and action pushes
+    // from the message. Never strip literal "chat post" from plain text or
+    // reinterpret unknown chat actions; retain the complete bytes/script.
+    if (clean.startsWith("6a") && pushes.length === 3 &&
+        pushes[0] === "63686174" && pushes[1] === "706f7374") {
+      const message = describe(pushes[2]);
+      if (message.text && message.kind !== "binary") Object.assign(payload, {
+        protocol: "ecash-chat", action: "post", messageHex: pushes[2], messageBytes: message.bytes,
+        text: message.text, kind: message.kind, label: "eCashChat post · " + message.bytes + " text bytes"
+      });
+    }
     return Object.assign(payload, {scriptHex: clean});
   }
 
