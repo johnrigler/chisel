@@ -32,8 +32,11 @@ test('FileProxy controls require confirmed current connection and redraw on tran
 test('expanded and collapsed records gate server controls, not JSON exports', () => {
   assert.match(source,/if \(fileProxyControlsAvailable\(\) && canonicalCoinForRow\(row\) !== "evm"\) \{\s*const cache/);
   assert.match(source,/if \(fileProxyControlsAvailable\(\) && \/\^\[0-9a-f\]/);
-  assert.match(source,/view\.parts\.notes\.node\.style\.display = proxyConnected \? "contents" : "none"/);
-  assert.match(source,/if \(proxyConnected\) appendPortalAnnotationEditor/);
+  assert.match(source,/view\.parts\.notes\.node\.style\.display = notesVisible \? "contents" : "none"/);
+  assert.match(source,/if \(notesVisible\) appendPortalAnnotationEditor/);
+  assert.match(source,/const notesVisible = proxyConnected \|\| portalAnnotationHasContent/);
+  assert.match(source,/view\.editor\.hidden = !proxyConnected/);
+  assert.match(source,/view\.marker\.hidden = !proxyConnected/);
   assert.doesNotMatch(source,/interactionView\.comments\(/);
   assert.match(source,/if \(row\.raw\) \{\s*const save = document\.createElement\("button"\)/);
 });

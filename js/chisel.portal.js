@@ -6718,6 +6718,15 @@
       annotationViews.set(container, view);
     }
     updateNotepadButton(view.marker,row);
+    const proxyConnected = fileProxyControlsAvailable();
+    view.marker.hidden = !proxyConnected;
+    view.editor.hidden = !proxyConnected;
+    // Open a newly available translation once; explicit later closes remain
+    // respected even when unrelated background updates redraw the record.
+    if (!view.translationShown && annotation.note && annotation.metadata.kind === "translation") {
+      view.block.open = true;
+      view.translationShown = true;
+    }
     view.text.hidden = !annotation.note;
     if (view.text.textContent !== annotation.note) view.text.textContent = annotation.note;
     view.metadataDrawer.hidden = !Object.keys(annotation.metadata).length;
@@ -7120,8 +7129,11 @@
       notes.dataset.portalPart = "notes"; container.appendChild(notes); view.parts.notes = {node: notes};
     }
     const proxyConnected = fileProxyControlsAvailable();
-    view.parts.notes.node.style.display = proxyConnected ? "contents" : "none";
-    if (proxyConnected) appendPortalAnnotationEditor(view.parts.notes.node, row);
+    // A saved note is content, not a server-only control. Public and local
+    // notes remain readable with FileProxy disconnected.
+    const notesVisible = proxyConnected || portalAnnotationHasContent(getPortalAnnotation(row));
+    view.parts.notes.node.style.display = notesVisible ? "contents" : "none";
+    if (notesVisible) appendPortalAnnotationEditor(view.parts.notes.node, row);
     // Comments are intentionally not mounted in the record view. The interaction
     // implementation and persisted comments remain intact for a later redesign.
   }

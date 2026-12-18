@@ -400,7 +400,7 @@
       if (page) page.classList.toggle("isAwaitingLedger", root.CHISEL_PORTAL_STORE.ledgerDisplayState(row) === "awaiting-ledger");
       const url = recordUrl(row, root.location.href, source);
       const signature = [row, row.raw, row.summary, row.loadError, row.publication && row.publication.ledgerState,
-        row.ledgerObserved, row.annotationRevision, row.archiveVerifiedUrl];
+        row.ledgerObserved, row.annotationRevision, row.archiveVerifiedUrl, state.fileProxyAvailable];
       if (content && (force || !lastRender || signature.some(function (value, i) { return value !== lastRender[i]; }))) {
         try { deps.render(content, row); }
         catch (error) {
