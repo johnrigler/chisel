@@ -5892,6 +5892,11 @@
     return {text, yaml: false, preformatted: /[\r\n]/.test(text)};
   }
 
+  function bbCodeForText(value) {
+    const bundle = typeof window !== "undefined" && window.CHISEL_BUNDLE;
+    return bundle && bundle.parseBBCode ? bundle.parseBBCode(value) : null;
+  }
+
   function makeYamlPre(value, yaml) {
     const pre = document.createElement("pre");
     pre.className = "portalYamlPre";
@@ -5904,6 +5909,7 @@
   function appendReadablePortalText(container, value, yaml, copyYaml) {
     const text = String(value || "");
     const preformatted = yaml || /[\r\n]/.test(text);
+    const markup = !yaml && bbCodeForText(text);
     const lines = /(?:[^\r\n]*(?:\r\n|\r|\n)|[^\r\n]+$)/g;
     let end = 0;
     for (let i = 0; i < 10; i++) {
@@ -5913,6 +5919,13 @@
     }
     if (!preformatted) end = Math.min(end, 400);
     function makeContent(source) {
+      if (markup) {
+        const content = document.createElement(preformatted ? "pre" : "span");
+        content.className = preformatted ? "portalYamlPre portalBBCode" : "portalReadableProse portalBBCode";
+        content.dataset.format = "bbcode";
+        window.CHISEL_BUNDLE.appendBBCode(content, markup);
+        return content;
+      }
       if (preformatted) return makeYamlPre(source, yaml);
       const content = document.createElement("span");
       content.className = "portalReadableProse";
@@ -5921,8 +5934,8 @@
     }
     const wrapper = document.createElement(preformatted ? "div" : "span");
     wrapper.className = preformatted ? "portalReadableText portalYamlText" : "portalReadableText";
-    const content = makeContent(preformatted ? text : text.slice(0, end));
-    if (preformatted && end < text.length) content.setAttribute("data-preview", "");
+    const content = makeContent(preformatted || markup ? text : text.slice(0, end));
+    if ((preformatted || markup) && end < text.length) content.setAttribute("data-preview", "");
     wrapper.appendChild(content);
     if (end < text.length) {
       const button = document.createElement("button");
@@ -5935,18 +5948,18 @@
         const control = event.currentTarget;
         const open = control.getAttribute("aria-expanded") !== "true";
         const parent = control.parentNode;
-        if (preformatted) content.toggleAttribute("data-preview", !open);
+        if (preformatted || markup) content.toggleAttribute("data-preview", !open);
         else parent.replaceChild(makeContent(open ? text : text.slice(0, end)), parent.firstChild);
         control.setAttribute("aria-expanded", String(open));
         control.textContent = open ? "[less]" : "[more]";
       };
       wrapper.appendChild(button);
     }
-    if (preformatted && copyYaml) {
+    if ((preformatted || markup) && copyYaml) {
       const copy = document.createElement("button");
       copy.type = "button";
       copy.className = "secondaryButton";
-      copy.textContent = yaml ? "COPY YAML" : "COPY TEXT";
+      copy.textContent = yaml ? "COPY YAML" : markup ? "COPY SOURCE" : "COPY TEXT";
       copy.onclick = function (event) {
         event.preventDefault(); event.stopPropagation();
         copyPortalText(text, copy).catch(error => setStatus(error.message || String(error), true));
@@ -7048,7 +7061,7 @@
     }, true);
     updatePortalDetailPart(view, "header", stamp + !!(options && options.recordPage), function (target) { appendPortalInlineHeader(target, row, options); }, true);
     updatePortalDetailPart(view, "readingText", payload.preformatted ? payload.text : stamp + !!(options && options.recordPage), function (target) {
-      if (payload.preformatted) appendReadablePortalText(target, payload.text, payload.yaml, true);
+      if (payload.preformatted || bbCodeForText(payload.text)) appendReadablePortalText(target, payload.text, payload.yaml, true);
       else if (options && options.recordPage) appendPortalReadingText(target, row, payload.text);
     });
     // Ledger payload bytes are independent of their prose or media presentation.
@@ -7143,7 +7156,8 @@
     if(post)title.textContent=options&&options.recordPage?"Transaction details":interpreted.twetchTitle(post);
     else if(interpreted && !getPortalAnnotation(row).metadata.title)title.textContent=interpreted.facts(row).name||title.textContent;
     if (inlineImage) title.textContent = "Embedded " + inlineImage.mime.slice(6).toUpperCase() + " image";
-    if (portalPayloadForRow(row).preformatted && !metaIdPresentation(row)) title.textContent = "Transaction details";
+    const readable = portalPayloadForRow(row);
+    if ((readable.preformatted || bbCodeForText(readable.text) && !getPortalAnnotation(row).metadata.title) && !metaIdPresentation(row)) title.textContent = "Transaction details";
 
     const tx = document.createElement("code");
     tx.textContent = row.txid || "";
@@ -8103,6 +8117,7 @@
     titleWrap.className = yamlText ? "portalStreamYaml" : "portalStreamTitle";
     const titleText = displayTitleForRow(row);
     const rawOpText = payload.text;
+    const bbMarkup = !payload.yaml && bbCodeForText(rawOpText);
     const bsvInlineImage = bsvInlineImageForRow(row);
     const embeddedImagePreview = !!(bsvInlineImage || bsvThumbnailForRow(row));
     const opText = bsvInlineImage
@@ -8124,7 +8139,7 @@
       if (!expanded) appendReadablePortalText(titleWrap, payload.text, payload.yaml);
       item.classList.add("hasOpReturnText");
     } else {
-      const heading = primaryUrl ? titleText : post ? window.CHISEL_PORTAL_EXPLORE.twetchTitle(post) : genericTitle || bsvInlineImage || titleText === truncateText(opText, 96) ? "" : titleText;
+      const heading = bbMarkup && !getPortalAnnotation(row).metadata.title ? "" : primaryUrl ? titleText : post ? window.CHISEL_PORTAL_EXPLORE.twetchTitle(post) : genericTitle || bsvInlineImage || titleText === truncateText(opText, 96) ? "" : titleText;
       const headingSpan = document.createElement("span");
       headingSpan.className = "portalStreamHeading";
       headingSpan.textContent = expanded ? heading : embeddedImagePreview && !post ? (primaryUrl ? "Embedded image" : "") : compactPortalHeading(heading);
@@ -8189,7 +8204,7 @@
       setSafeHref(link,"https://indelible.one/drift/");link.target="_blank";link.rel="noopener noreferrer";
       link.onclick=event=>event.stopPropagation();titleWrap.appendChild(link);
     }
-    if (!yamlText && opText && !post) {
+    if (!yamlText && opText && !post && !(expanded && bbMarkup)) {
       appendReadablePortalText(titleWrap, opText, false);
       item.classList.add("hasOpReturnText");
     }

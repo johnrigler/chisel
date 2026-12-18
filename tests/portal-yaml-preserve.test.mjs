@@ -79,14 +79,14 @@ test('stream and expanded records share the same real pre enclosure', () => {
   assert.match(expanded, /const payload = portalPayloadForRow\(row\);/);
   assert.match(expanded, /appendReadablePortalText\(target, payload.text, payload.yaml, true\)/);
   assert.doesNotMatch(source, /appendYamlRecord|portalYamlRecord/);
-  assert.match(stream, /if \(!yamlText && opText && !post\)/);
-  const helper = source.slice(source.indexOf('  function makeYamlPre('), source.indexOf('  function extractUrlsFromText('));
+  assert.match(stream, /if \(!yamlText && opText && !post && !\(expanded && bbMarkup\)\)/);
+  const helper = source.slice(source.indexOf('  function bbCodeForText('), source.indexOf('  function extractUrlsFromText('));
   assert.match(helper, /document\.createElement\("pre"\)/);
   assert.match(helper, /appendLinkedTransactionText\(pre,/);
   assert.match(helper, /portalYamlPre/);
 });
 test('YAML source selection prefers original text and rejects flattened summaries', () => {
-  const helper = source.slice(source.indexOf('  function yamlTextForRow('), source.indexOf('  function makeYamlPre('));
+  const helper = source.slice(source.indexOf('  function yamlTextForRow('), source.indexOf('  function bbCodeForText('));
   const pick = vm.runInNewContext(code + '\n' + helper + '\nyamlTextForRow', {
     sourceIdForRow: () => { throw new Error('YAML detection must not inspect chain identity'); },
     rawDecodedForRow: row => row.raw && row.raw.decoded || {},
@@ -116,7 +116,7 @@ test('record search results use the shared renderer and a separate navigation an
   assert.match(explore, /const node = doc.createElement\("div"\); node.className = "portalRecordResult"/);
 });
 test('shared renderer keeps the complete original text mounted during disclosure', () => {
-  const code = source.slice(source.indexOf('  function makeYamlPre('), source.indexOf('  function extractUrlsFromText('));
+  const code = source.slice(source.indexOf('  function bbCodeForText('), source.indexOf('  function extractUrlsFromText('));
   function node(tag) {
     return {tag, children: [], dataset: {}, style: {}, attributes: {}, textContent: '',
       appendChild(child) { child.parentNode = this; this.children.push(child); },

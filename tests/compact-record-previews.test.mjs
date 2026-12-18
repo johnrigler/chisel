@@ -6,7 +6,7 @@ const portal = await readFile(new URL('../js/chisel.portal.js', import.meta.url)
 const helper = portal.slice(portal.indexOf('  function compactPortalHeading('), portal.indexOf('  function renderPortalStreamItem('));
 test('closed previews bound prose but retain complete multiline source', () => {
   const source = Array.from({length: 200}, (_, i) => 'line ' + i).join('\n');
-  const code = portal.slice(portal.indexOf('  function makeYamlPre('), portal.indexOf('  function extractUrlsFromText('));
+  const code = portal.slice(portal.indexOf('  function bbCodeForText('), portal.indexOf('  function extractUrlsFromText('));
   function node(tag) {
     return {tag, children: [], dataset: {}, attributes: {}, textContent: '',
       appendChild(child) { child.parentNode = this; this.children.push(child); },

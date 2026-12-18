@@ -150,7 +150,105 @@ function serializeBundle(rows){
     appendText(text.slice(offset));
   }
 
-  window.CHISEL_BUNDLE = {currencyForKey, parse:parseBundle, serialize:serializeBundle, safePayloadUrl, setIpfsGateway, transactionTextUrlRanges, appendLinkedTransactionText};
+  // Conservative BBCode subset for untrusted, immutable ledger text. It is
+  // a presentation only: neither the source nor the wire format is rewritten.
+  const bbTags = new Set(["b", "i", "u", "s", "quote", "code", "url", "img", "twt"]);
+  function parseBBCode(value) {
+    const source = String(value == null ? "" : value);
+    if (source.length > 65536 || !/\[\/(?:b|i|u|s|quote|code|url|img|twt)\]/i.test(source)) return null;
+    const nodes = [], stack = [{children: nodes}], pattern = /\[(\/?)([a-z]+)(?:=([^\[\]\r\n]*))?\]/gi;
+    let cursor = 0, count = 0, match;
+    while ((match = pattern.exec(source))) {
+      const [token, closing, name, arg] = match, tag = name.toLowerCase();
+      if (!bbTags.has(tag)) continue;
+      if (++count > 512 || stack.length > 16) return null;
+      const parent = stack[stack.length - 1];
+      if (match.index > cursor) parent.children.push(source.slice(cursor, match.index));
+      cursor = pattern.lastIndex;
+      if (closing) {
+        if (arg !== undefined || parent.tag !== tag) return null;
+        parent.raw = source.slice(parent.start, cursor);
+        stack.pop();
+      } else {
+        if (arg !== undefined && tag !== "url" && tag !== "quote") return null;
+        const node = {tag, arg, children: [], start: match.index, raw: ""};
+        parent.children.push(node);
+        if (tag === "code") {
+          // Everything in a code block is literal, including apparent tags.
+          const end = /\[\/code\]/gi;
+          end.lastIndex = cursor;
+          const close = end.exec(source);
+          if (!close) return null;
+          node.children.push(source.slice(cursor, close.index));
+          cursor = pattern.lastIndex = end.lastIndex;
+          node.raw = source.slice(node.start, cursor);
+        } else stack.push(node);
+      }
+    }
+    if (!count || stack.length !== 1) return null;
+    if (cursor < source.length) nodes.push(source.slice(cursor));
+    return nodes;
+  }
+
+  function appendBBCode(container, nodes) {
+    const formats = {b: "strong", i: "em", u: "u", s: "s", quote: "span", code: "code"};
+    function literal(parent, value) { parent.appendChild(document.createTextNode(value)); }
+    function plain(parent, value) {
+      const span = document.createElement("span");
+      appendLinkedTransactionText(span, value);
+      parent.appendChild(span);
+    }
+    function anchor(parent, href, label) {
+      const a = document.createElement("a");
+      a.href = href;
+      a.className = "isDirectLink portalPayloadLink";
+      a.target = "_blank";
+      a.rel = "noopener noreferrer";
+      a.textContent = label;
+      a.onclick = function (event) { event.stopPropagation(); };
+      parent.appendChild(a);
+    }
+    function draw(parent, items) {
+      for (const item of items) {
+        if (typeof item === "string") { plain(parent, item); continue; }
+        const tag = item.tag;
+        if (tag === "url" || tag === "img" || tag === "twt") {
+          // No nested active links, remote scripts, frames or automatic image
+          // fetches. Unsafe and unsupported forms stay literal.
+          if (!item.children.every(child => typeof child === "string")) { literal(parent, item.raw); continue; }
+          const content = item.children.join("");
+          const arg = item.arg === undefined ? content : item.arg.replace(/^(["'])(.*)\1$/, "$2");
+          if (tag === "twt") {
+            const id = /^(\d{1,20})(?:\?[^\s\[\]]*)?$/.exec(content.trim());
+            if (id) anchor(parent, "https://x.com/i/status/" + id[1], "X post " + id[1]);
+            else literal(parent, item.raw);
+          } else {
+            const href = safePayloadUrl(arg);
+            if (!href) literal(parent, item.raw);
+            else anchor(parent, href, tag === "img" ? "Image: " + content : content || arg);
+          }
+          continue;
+        }
+        const el = document.createElement(formats[tag]);
+        if (tag === "quote") {
+          el.className = "portalBBQuote";
+          if (item.arg !== undefined) literal(el, item.arg.replace(/^(["'])(.*)\1$/, "$2") + ": ");
+        }
+        if (tag === "code") literal(el, item.children.join(""));
+        else draw(el, item.children);
+        parent.appendChild(el);
+      }
+    }
+    draw(container, nodes);
+  }
+
+  function appendLedgerMarkupText(container, value) {
+    const nodes = parseBBCode(value);
+    if (nodes) appendBBCode(container, nodes);
+    else appendLinkedTransactionText(container, value);
+  }
+
+  window.CHISEL_BUNDLE = {currencyForKey, parse:parseBundle, serialize:serializeBundle, safePayloadUrl, setIpfsGateway, transactionTextUrlRanges, appendLinkedTransactionText, parseBBCode, appendBBCode, appendLedgerMarkupText};
 (async function(){
             if(document.body.dataset.mode!=="portal")return;
             const list=document.getElementById("portalTransactionList");
@@ -187,7 +285,8 @@ function serializeBundle(rows){
               const multiline=typeof r.bundle?.yaml==="string"||/[\r\n]/.test(r.title);
               const title=document.createElement(multiline?"pre":"span");
               if(multiline){title.className="portalYamlPre";title.dataset.format="yaml";}
-              appendLinkedTransactionText(title,multiline?r.title:"  "+r.title);
+              if (multiline) appendLinkedTransactionText(title,r.title);
+              else appendLedgerMarkupText(title,"  "+r.title);
               line.appendChild(title);
               const meta=document.createElement("div");meta.style.cssText="font-size:11px;opacity:.8";
               meta.textContent=(r.time&&Number.isFinite(r.time)&&r.time<253402300799?new Date(r.time*1000).toISOString().slice(0,16).replace("T"," ")+" · ":"")+r.key.split(":")[1].slice(0,16)+"…";
