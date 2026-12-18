@@ -6646,7 +6646,7 @@
     return button;
   }
 
-  function appendPortalAnnotationEditor(container, row) {
+  function appendPortalAnnotationEditor(container, row, translationVisible) {
     const annotation = getPortalAnnotation(row), hasContent = portalAnnotationHasContent(annotation);
     let view = annotationViews.get(container);
     if (!view || view.row !== row) {
@@ -6721,13 +6721,8 @@
     const proxyConnected = fileProxyControlsAvailable();
     view.marker.hidden = !proxyConnected;
     view.editor.hidden = !proxyConnected;
-    // Open a newly available translation once; explicit later closes remain
-    // respected even when unrelated background updates redraw the record.
-    if (!view.translationShown && annotation.note && annotation.metadata.kind === "translation") {
-      view.block.open = true;
-      view.translationShown = true;
-    }
-    view.text.hidden = !annotation.note;
+    // The reading pane owns translation display; Notes retains its editor and provenance.
+    view.text.hidden = !annotation.note || translationVisible;
     if (view.text.textContent !== annotation.note) view.text.textContent = annotation.note;
     view.metadataDrawer.hidden = !Object.keys(annotation.metadata).length;
     const metadataText = pretty(annotation.metadata);
@@ -7124,6 +7119,20 @@
       getStaticDataSources(), getFileProxyUrl(), state.fileProxyAvailable,
       configValue("inlineImageScale", 12), configValue("inlineImageExpandedScale", 12)]),
       function (target) { appendPortalInlineBody(target, row, options); });
+    const annotation = getPortalAnnotation(row);
+    const translation = options?.recordPage && annotation.note && annotation.metadata.kind === "translation"
+      ? annotation : null;
+    updatePortalDetailPart(view, "translation", JSON.stringify(translation), function (target) {
+      if (!translation) return;
+      const section = document.createElement("section");
+      const label = translation.metadata.targetLanguage === "en" ? "English translation" : "Translation";
+      section.setAttribute("aria-label", label);
+      section.className = "portalTranslation";
+      const heading = document.createElement("h3"); heading.textContent = label;
+      const text = document.createElement("div"); text.className = "portalAnnotationText";
+      text.textContent = translation.note;
+      section.appendChild(heading); section.appendChild(text); target.appendChild(section);
+    });
     if (!view.parts.notes) {
       const notes = document.createElement("div"); notes.style.display = "contents";
       notes.dataset.portalPart = "notes"; container.appendChild(notes); view.parts.notes = {node: notes};
@@ -7133,7 +7142,7 @@
     // notes remain readable with FileProxy disconnected.
     const notesVisible = proxyConnected || portalAnnotationHasContent(getPortalAnnotation(row));
     view.parts.notes.node.style.display = notesVisible ? "contents" : "none";
-    if (notesVisible) appendPortalAnnotationEditor(view.parts.notes.node, row);
+    if (notesVisible) appendPortalAnnotationEditor(view.parts.notes.node, row, !!translation);
     // Comments are intentionally not mounted in the record view. The interaction
     // implementation and persisted comments remain intact for a later redesign.
   }
@@ -7788,6 +7797,7 @@
     // silent. Only an explicit user expansion should display the busy overlay.
     const busyTracked = !!state.expandedRowKeys[key] &&
       !(opts && (opts.silent || opts.suppressRender || opts.quiet));
+    const finishActivity = busyTracked ? window.chiselBeginActivity?.("reading transaction details…") : null;
     if (busyTracked) portalBusyStart("Reading transaction details…");
     row.loadError = "";
     if (!(opts && opts.suppressRender) && !(opts && opts.silent) && (state.expandedRowKeys[key] || isVisiblePortalRow(row))) requestPortalRender();
@@ -7821,6 +7831,7 @@
       return row;
     } finally {
       if (generation === state.portalLoadGeneration) delete state.pendingHydration[key];
+      finishActivity?.();
       if (busyTracked) portalBusyEnd();
       if (generation === state.portalLoadGeneration &&
           (state.expandedRowKeys[key] || (!(opts && opts.suppressRender) && (!(opts && opts.silent) || isVisiblePortalRow(row))))) requestPortalRender();
@@ -10448,6 +10459,7 @@
     if (!options.background) state.currentIndex = activeEntry;
     const account = normalizePersonalAccount(state.personalAccount);
     const personal = account && account.coin === normalizeCoinName(activeEntry.coin) && account.address === canonicalMainThunderwordAddress(address) ? account : null;
+    const finishActivity = !options.background ? window.chiselBeginActivity?.("refreshing ledger history…") : null;
     if (!options.background) {
       setStatus("Refreshing " + (activeEntry.ticker || activeEntry.coin || "ledger") + " address history…", false);
       portalBusyStart("Refreshing " + (activeEntry.ticker || activeEntry.coin || "ledger") + " transactions…");
@@ -10483,6 +10495,7 @@
       throw error;
     } finally {
       history.promise = null;
+      finishActivity?.();
       if (!options.background) portalBusyEnd();
     }
     if (generation !== state.portalLoadGeneration) return result;
@@ -11537,8 +11550,15 @@ function getPortalFirstCharacter() {
     let qualifiedRecordBoot = false;
     try { qualifiedRecordBoot = !!window.CHISEL_PORTAL_RECORD.parseRoute(window.location.href)?.coin; } catch (_) {}
     let recordBootPending = qualifiedRecordBoot;
-    const initialRecordRead = initializeRecordView().bind();
-    if (qualifiedRecordBoot) Promise.resolve(initialRecordRead).finally(()=>{recordBootPending=false;}).catch(()=>{});
+    const recordController = initializeRecordView();
+    const finishInitialRecord = qualifiedRecordBoot ? window.chiselBeginActivity?.("reading linked transaction…") : null;
+    let initialRecordRead;
+    try { initialRecordRead = recordController.bind(); }
+    catch (error) { finishInitialRecord?.(); throw error; }
+    if (qualifiedRecordBoot) Promise.resolve(initialRecordRead).finally(()=>{
+      recordBootPending=false;
+      finishInitialRecord?.();
+    }).catch(()=>{});
     renderDataCacheStatus();
     const coveragePanel = $("#portalBsvScanPanel"), coverageTarget = $("#portalBsvScanCoverage");
     if (coveragePanel && coverageTarget && window.CHISEL_BSV_COVERAGE) {
@@ -11975,7 +11995,8 @@ function getPortalFirstCharacter() {
         });
       }
       if (configBool("autoLoadStaticDataset", true)) {
-        loadStartupCatalogs().then(function () {
+        const finishCatalogs = !state.portalRows.length ? window.chiselBeginActivity?.("loading archive catalogs…") : null;
+        loadStartupCatalogs().finally(() => finishCatalogs?.()).then(function () {
           if (configBool("autoSearchLedgersAfterStatic", true)) maybeAutoLoadConversationStreams();
         }).catch(function (error) {
           setStatus("Static dataset refresh skipped: " + (error.message || String(error)), true);

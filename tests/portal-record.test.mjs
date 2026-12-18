@@ -337,19 +337,19 @@ test("note controls require confirmed FileProxy connectivity", async () => {
 test("published translations open in disconnected records and keep editing controls hidden", async () => {
   const f = fixture(), row = addRow(f);
   const note = JSON.parse(await readFile(new URL("../data-bundled/annotations/mvc/d185721103574860a8f6995eeb0b55c56b099d06f86c50f6e2e6d9ca7d2ce362.json", import.meta.url), "utf8"));
-  f.portal.setPortalAnnotation(row, note);
   await f.portal.openRecord(row.key);
+  assert.ok(!byClass(f.nodes.get("portalRecordContent"), "portalTranslation"));
+  f.portal.setPortalAnnotation(row, note);
+  paint(f);
   const content = f.nodes.get("portalRecordContent"), block = byClass(content, "portalAnnotationBlock");
-  assert.ok(block.open, "translation is visible by default");
-  assert.match(byClass(content, "portalAnnotationText").textContent, /English translation/);
+  const translation = byClass(content, "portalTranslation");
+  assert.equal(translation.children[0].textContent, "English translation");
+  assert.match(translation.children[1].textContent, /Reporting context/);
+  assert.ok(byClass(block, "portalAnnotationText").hidden, "Notes does not duplicate a visible translation");
+  assert.ok(!block.open, "ordinary Notes stays separate");
   const marker = byClass(content, "portalNotepadMark");
   const editor = block.children.find(node => node.tagName === "details" && descendants(node).some(child => child.tagName === "textarea"));
   assert.ok(marker.hidden && editor.hidden, "no disconnected write controls");
-  block.open = false;
-  f.portal.state.fileProxyAvailable = true;
-  paint(f);
-  assert.equal(block.open, false, "background connection does not reopen a closed translation");
-  assert.ok(!marker.hidden && !editor.hidden, "connection enables editing without reopening record");
 });
 
 test("ordinary HTTP notes load when Python is unavailable and newer browser notes survive older mirrors", async () => {

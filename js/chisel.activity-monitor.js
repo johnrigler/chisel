@@ -33,6 +33,32 @@
       value === "ok" ? "READY" : "IDLE";
   }
 
+  const active = new Map();
+  function showActive() {
+    if (!active.size || current.dataset.latched === "error" || monitor.dataset.state === "error") return;
+    const message = Array.from(active.values()).at(-1);
+    if (current.textContent !== message) current.textContent = message;
+    current.title = message;
+    current.dataset.level = "busy";
+    state("busy");
+  }
+  window.chiselBeginActivity = function (label) {
+    const key = {};
+    const message = "Please wait: " + clean(label, 200);
+    active.set(key, message);
+    showActive();
+    return function () {
+      if (!active.delete(key)) return;
+      if (active.size) showActive();
+      else if (current.dataset.latched !== "error" && monitor.dataset.state !== "error" && current.textContent.startsWith("Please wait: ")) {
+        current.textContent = "Chisel: Ready";
+        current.title = current.textContent;
+        current.dataset.level = "info";
+        state("ok");
+      }
+    };
+  };
+
   function pulse() {
     clock.classList.remove("activityClockPulse");
     // Replay the animation only when a real activity event arrives.
@@ -104,7 +130,7 @@
     const failure = isFailure(msg, level);
 
     // Do not erase a latched signing error with background Portal activity.
-    if (!(current.dataset.latched === "error" && !failure)) {
+    if (!(current.dataset.latched === "error" && !failure) && (!active.size || failure || src === "Send")) {
       renderEvent(src, detail || msg, level);
     }
 
@@ -112,6 +138,7 @@
         current.dataset.latched !== "error") {
       current.dataset.level = failure ? "error" : /loading|pending/i.test(msg) ? "busy" : "info";
     }
+    showActive();
     if (src === "FileProxy") syncProxy();
     syncStream();
     syncRecords();
@@ -128,16 +155,25 @@
   watchText("portalFileProxyHealth", syncProxy);
   byId("portalThunderwordSelect")?.addEventListener("change", syncStream);
 
-  current.textContent = "Chisel: Loading browser modules…";
   state("busy");
-  tick();
+  const ownsClock = !window.chiselClockStarted;
+  if (ownsClock) tick();
+  function finishBoot() {
+    if (!active.size && monitor.dataset.state === "busy" && /^(Please wait: loading Chisel|Loading )/i.test(current.textContent)) {
+      current.textContent = "Chisel: Ready";
+      current.dataset.level = "info";
+      state("ok");
+    }
+  }
+  if (document.readyState === "loading") document.addEventListener("DOMContentLoaded", finishBoot, {once:true});
+  else finishBoot();
   syncStream();
   syncRecords();
   syncProxy();
   setInterval(() => {
-    tick();
+    if (ownsClock) tick();
     // A ticking clock alone must not imply an active network connection.
-    if (lastStatusAt && Date.now() - lastStatusAt > 12000 &&
+    if (!active.size && lastStatusAt && Date.now() - lastStatusAt > 12000 &&
         (monitor.dataset.state === "ok" || monitor.dataset.state === "busy")) {
       state("idle");
     }

@@ -2533,16 +2533,16 @@
     </div>
   </header>
 
-  <section id="chiselActivityMonitor" class="chiselActivityMonitor" data-state="idle" aria-label="Chisel activity">
+  <section id="chiselActivityMonitor" class="chiselActivityMonitor" data-state="busy" aria-label="Chisel activity">
     <div class="activityMonitorTop">
       <strong>CHISEL / ACTIVITY</strong>
       <time id="activityClock" aria-label="Local clock">--:--:--</time>
     </div>
     <div class="activityMonitorDetail">
       <span id="activityStream">Waiting for stream</span>
-      <span id="activityPulse">IDLE</span>
+      <span id="activityPulse">WORKING</span>
     </div>
-    <div id="activityCurrent" class="chiselStatusLine" role="status" aria-live="polite">Chisel: Starting…</div>
+    <div id="activityCurrent" class="chiselStatusLine" role="status" aria-live="polite">Please wait: loading Chisel…</div>
     <span id="portalIndexCaption" hidden></span>
     <span id="portalStatus" hidden></span>
     <div class="activityMonitorMeta">
@@ -2551,7 +2551,18 @@
     </div>
   </section>
 
-  <script src="js/chisel.version.js?rev=20261218-mvc-note-v21062"></script>
+  <script id="chiselEarlyClock">
+    (function () {
+      const clock = document.getElementById("activityClock");
+      if (!clock || window.chiselClockStarted) return;
+      const format = new Intl.DateTimeFormat(undefined, {hour:"2-digit", minute:"2-digit", second:"2-digit"});
+      const tick = () => { clock.textContent = format.format(new Date()); };
+      tick();
+      window.chiselClockStarted = true;
+      setInterval(tick, 1000);
+    })();
+  </script>
+  <script src="js/chisel.version.js?rev=20261218-loading-v21063"></script>
   <main inert>
     <section class="panel">
       <div class="modeNav" aria-label="Chisel modes">
@@ -3897,7 +3908,7 @@
   })();
   </script>
 <script src="js/chisel.stickers.js?rev=20261119-simple-labels-v2865"></script>
-<script src="js/chisel.activity-monitor.js?rev=20261213-stabilization-v2100"></script>
+<script src="js/chisel.activity-monitor.js?rev=20261218-loading-v21063"></script>
   <script src="js/chisel.debug.js?rev=20261214-record-first-v21029"></script>
   <script src="js/chisel.network-diagnostics.js?rev=20261214-network-diagnostics-v2106"></script>
   <script src="js/chisel.ai-context.js?rev=20261214-network-diagnostics-v2106"></script>
@@ -3938,7 +3949,7 @@
   <script src="js/chisel.interactions.ui.js?rev=20261126-compact-comments-v28106"></script>
   <script src="js/chisel.portal.json.js?rev=20261127-json-formats-v2930"></script>
   <script src="js/chisel.metaid.js?rev=simplenote-v29106"></script>
-  <script src="js/chisel.portal.js?rev=20261218-mvc-note-v21062"></script>
+  <script src="js/chisel.portal.js?rev=20261218-loading-v21063"></script>
   <script src="js/chisel.record-preview.js?rev=20261031-publication-v2813"></script>
   <script src="js/chisel.portal.publication.js?rev=20261118-send-confirm-v2851"></script>
   <script src="fixtures/etch/etch-fixtures.js?rev=20261212-chain-context-v29111"></script>

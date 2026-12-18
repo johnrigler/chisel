@@ -32,7 +32,7 @@ function fixture() {
   context.window = context;
   vm.runInContext(source, context);
   const observer = vm.runInContext(bridgeSource + "\nobserver;", context);
-  return {nodes, trace, activity: (...args) => context.chiselActivity(...args), update(message, isError = false) {
+  return {nodes, trace, begin: context.chiselBeginActivity, activity: (...args) => context.chiselActivity(...args), update(message, isError = false) {
     nodes.get("portalStatus").textContent = message;
     nodes.get("portalStatus").className = isError ? "error" : "muted";
     observer.callback();
@@ -86,4 +86,35 @@ test("optional share activity cannot displace latched signing error", () => {
   current.textContent = "Send: Signing failed";
   f.activity("Share", "Share canceled (browser AbortError)", "info");
   assert.equal(current.textContent, "Send: Signing failed");
+});
+
+test("overlapping actual operations survive idle timeout and end independently", () => {
+  const f = fixture();
+  const finishFirst = f.begin("reading transaction…");
+  const finishSecond = f.begin("loading catalog…");
+  f.update("Cached view ready");
+  f.idle();
+  assert.equal(f.nodes.get("activityPulse").textContent, "WORKING");
+  assert.match(f.nodes.get("activityCurrent").textContent, /loading catalog/);
+  finishSecond();
+  finishSecond();
+  assert.match(f.nodes.get("activityCurrent").textContent, /reading transaction/);
+  finishFirst();
+  assert.equal(f.nodes.get("activityPulse").textContent, "READY");
+});
+
+test("finishing activity does not erase a real error or imply connection", () => {
+  const f = fixture(), finish = f.begin("reading transaction…");
+  f.nodes.get("portalFileProxyHealth").textContent = "FileProxy: offline";
+  f.activity("FileProxy", "Network unavailable", "error");
+  finish();
+  assert.equal(f.nodes.get("activityPulse").textContent, "ERROR");
+  assert.equal(f.nodes.get("activityProxyState").textContent, "FileProxy: offline");
+});
+
+test("static waiting fallback and early clock precede external startup scripts", () => {
+  const early = index.indexOf('id="chiselEarlyClock"');
+  assert.ok(index.indexOf("Please wait: loading Chisel…") < early);
+  assert.ok(early < index.indexOf('src="js/chisel.version.js'));
+  assert.match(source, /const ownsClock = !window.chiselClockStarted/);
 });
