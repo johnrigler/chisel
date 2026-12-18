@@ -1386,3 +1386,12 @@ if [[ "$status" == current && "$sync_enabled" == true && "$sync_status" == not-n
         printf 'XEC chat capture needs verification.\n' >&2
     fi
 fi
+
+# Publish only the exact capture receipt verified after the read-only job.
+if [[ "$status" == current && "$sync_enabled" == true && "$sync_status" == not-needed ]] &&
+   [[ $(git -C "$core" rev-parse "$local_rev:debug/xec-chat-capture-001-v1.ts" 2>/dev/null || true) == 9c4c84d8d6492ff50e0a56ab30515406a27e4c53 ]] &&
+   ! git -C "$core" cat-file -e "$local_rev:debug/xec-chat-publication-001-v1.ts" 2>/dev/null; then
+    if ! bash "$core/debug/dispatch-xec-chat-publication.sh" "$core" "$state" "$local_rev"; then
+        printf 'XEC chat annual publication needs verification.\n' >&2
+    fi
+fi
