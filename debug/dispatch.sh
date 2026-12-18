@@ -1405,3 +1405,12 @@ if [[ "$status" == current && "$sync_enabled" == true && "$sync_status" == not-n
         printf 'XEC chat backfill needs verification.\n' >&2
     fi
 fi
+
+# Publish only the receipt-pinned historical manifest using existing annual custody tools.
+if [[ "$status" == current && "$sync_enabled" == true && "$sync_status" == not-needed ]] &&
+   [[ $(git -C "$core" rev-parse "$local_rev:debug/xec-chat-backfill-001-v1.ts" 2>/dev/null || true) == b198b2ed68be246d2a5315c6ab6a1cb3ff53e39e ]] &&
+   ! git -C "$core" cat-file -e "$local_rev:debug/xec-chat-backfill-publication-001-v1.ts" 2>/dev/null; then
+    if ! bash "$core/debug/dispatch-xec-chat-backfill-publication.sh" "$core" "$state" "$local_rev"; then
+        printf 'XEC chat historical publication needs verification.\n' >&2
+    fi
+fi

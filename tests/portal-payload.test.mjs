@@ -126,3 +126,16 @@ test("eCashChat post preserves multiline UTF-8; unknown actions and literal pros
   assert.equal(P.fromScript("6a046368617404706f737401ff").kind, "binary");
   assert.equal(P.fromScript("006a046368617404706f7374" + push).protocol, undefined);
 });
+
+
+test("eCashChat documented two-push message has no protocol label in its body", () => {
+  const script="6a04636861740d68656c6c6f20667269656e6473";
+  const payload=P.fromScript(script);
+  assert.equal(payload.protocol,"ecash-chat");
+  assert.equal(payload.action,"message");
+  assert.equal(payload.text,"hello friends");
+  assert.equal(payload.scriptHex,script);
+  assert.equal(payload.hex,"63686174"+payload.messageHex);
+  assert.equal(Buffer.from(payload.base64,"base64").toString("hex"),payload.hex);
+  assert.equal(P.fromScript("6a046368617401ff").kind,"binary");
+});

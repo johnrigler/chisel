@@ -91,7 +91,7 @@ def merge(doc,rows):
     if isinstance(doc,dict) and "records" in doc:doc["records"]=len(allrows)
     return doc
 
-def publish_year(core,work,stage,year,items):
+def publish_year(core,work,stage,year,items,projection_fn=projection):
     repo=f"johnrigler/chisel_{year}"
     uri=f"https://github.com/{repo}.git"
     api=parse(gh("repos/"+repo))
@@ -113,7 +113,7 @@ def publish_year(core,work,stage,year,items):
         path=item["path"]; side=path[:-3]+".meta.json"
         raw=regular(stage/str(year),path).read_bytes()
         sidebytes=regular(stage/str(year),side).read_bytes()
-        rows.append(projection(item,raw,parse(sidebytes)))
+        rows.append(projection_fn(item,raw,parse(sidebytes)))
         files[path]=raw; files[side]=sidebytes
     new=install(archive,files)
     if new:g("add","--",*sorted(new))
