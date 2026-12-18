@@ -19,7 +19,9 @@ test('default discovery no longer probes the retired central archive',()=>{
 test('only indexed annotation URLs are scheduled, at most once per session',async()=>{
   const calls=[];
   const base='https://example.test/chisel/data-bundled/';
-  const note=manifest.annotationPaths[0];
+  const paths=manifest.annotationPaths;
+  assert.ok(paths.length > 0);
+  assert.equal(new Set(paths).size, paths.length);
   const context={
     URL, window:{location:{href:base}}, safeArray:v=>Array.isArray(v)?v:[],
     staticData:{joinDataPath:(base,path)=>new URL(path,base).href},
@@ -33,13 +35,16 @@ test('only indexed annotation URLs are scheduled, at most once per session',asyn
   vm.runInContext(source.slice(source.indexOf('  function registerAnnotationIndex('),source.indexOf('  function loadPortalAnnotation(')),context);
   vm.runInContext(source.slice(source.indexOf('  function scheduleVisiblePortalAnnotations('),source.indexOf('  function fileProxyRawUrl(')),context);
   context.registerAnnotationIndex({annotationPaths:[...manifest.annotationPaths,'../secret.json']},base);
-  const rows=[{path:note},{path:'annotations/litecoin/'+'ab'.repeat(32)+'.json'}];
+  const rows=[...paths.map(path=>({path})),{path:'annotations/litecoin/'+'ab'.repeat(32)+'.json'}];
   context.scheduleVisiblePortalAnnotations(rows);
   await new Promise(resolve=>setImmediate(resolve));
   context.scheduleVisiblePortalAnnotations(rows);
-  assert.equal(calls.length,1);
-  assert.equal(calls[0].opts.indexedUrls.length,1);
-  assert.equal(calls[0].opts.indexedUrls[0],base+note);
-  assert.equal(context.indexedAnnotationUrls.size,1);
+  assert.equal(calls.length,paths.length);
+  assert.deepEqual(calls.map(call=>call.row.path).sort(),[...paths].sort());
+  for(const call of calls) {
+    assert.equal(call.opts.indexedUrls.length,1);
+    assert.equal(call.opts.indexedUrls[0],base+call.row.path);
+  }
+  assert.equal(context.indexedAnnotationUrls.size,paths.length);
   for(const path of manifest.annotationPaths) await readFile(new URL('../data-bundled/'+path,import.meta.url),'utf8');
 });
