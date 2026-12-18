@@ -861,6 +861,15 @@ if [[ "$status" == current && "$sync_enabled" == true && "$sync_status" == not-n
     fi
 fi
 
+# Promote only the nine decoded XEC messages already in verified V2 custody.
+if [[ "$status" == current && "$sync_enabled" == true && "$sync_status" == not-needed ]] &&
+   [[ $(git -C "$core" rev-parse "$local_rev:debug/xec-communication-001-v2-publication-v1.ts" 2>/dev/null || true) == 88ce20b6ad7b5fc53b52298636a320b63f8a4732 ]] &&
+   ! git -C "$core" cat-file -e "$local_rev:debug/xec-portal-promotion-001-v1.ts" 2>/dev/null; then
+    if ! bash "$core/debug/dispatch-xec-portal-promotion-001.sh" "$core" "$state" "$local_rev"; then
+        printf 'eCash Portal promotion needs review.\n' >&2
+    fi
+fi
+
 # Seven annual V2 sites are independently verified; inspect 2022 without publishing.
 if [[ "$status" == current && "$sync_enabled" == true && "$sync_status" == not-needed ]] &&
    [[ $(git -C "$core" rev-parse "$local_rev:debug/archive-v2-2019-verified-owner-ssh-publish-v1.ts" 2>/dev/null || true) == 0df655901c6a54e53855fc3ec257eda665e039ae ]] &&
