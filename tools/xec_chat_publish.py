@@ -78,13 +78,29 @@ def projection(item,raw,meta):
     return {"txid":i,"coin":"ecash","ticker":"XEC","sourceId":"ecash","rawPath":path,"archivePathBase":"root",
             "archiveYear":y,"streamLabel":"XEC archive","summary":summary}
 
-def merge(doc,rows):
+def verified_json_alias(archive, item, raw):
+    """Recognize a preserved V2 JSON view of the exact existing native record."""
+    path=item["path"][:-3]+".json"
+    capture=parse(regular(archive,path).read_bytes())
+    wire=capture.get("hex")
+    require(capture.get("schema")=="chisel-verified-utxo-json-capture-v1"
+            and capture.get("coin")=="ecash" and capture.get("txid")==item["txid"]
+            and capture.get("txidVerified") is True and capture.get("txidAlgorithm")=="sha256d"
+            and capture.get("wireSha256")==digest(raw) and capture.get("size")==len(raw)
+            and capture.get("blockHeight")==item["height"] and capture.get("blockTime")==item["blockTime"]
+            and capture.get("blockHash")==item["blockHash"]
+            and isinstance(wire,str) and wire.lower()==raw.hex(),"existing-portal-custody-conflict")
+    return path
+
+def merge(doc,rows,alias=None):
     allrows=doc if isinstance(doc,list) else doc["transactions"]
     require(isinstance(allrows,list),"portal-index-invalid")
     existing={r.get("txid"):r for r in allrows if r.get("coin") in ("xec","ecash")}
     for row in rows:
         if row["txid"] in existing:
-            require(existing[row["txid"]].get("rawPath")==row["rawPath"],"existing-portal-custody-conflict")
+            previous=existing[row["txid"]]
+            require(previous.get("rawPath")==row["rawPath"] or
+                    (alias is not None and alias(previous,row)),"existing-portal-custody-conflict")
             # Preserve existing curated presentation, never overwrite it.
             continue
         allrows.append(row)
@@ -108,7 +124,7 @@ def publish_year(core,work,stage,year,items,projection_fn=projection,*,preserve_
                 g("hash-object",str(archive/p)).decode().strip()==pin,"archive-generator-drift")
     weekly=core/"tools/archive_weekly.py"
     require(commands(core)("hash-object",str(weekly)).decode().strip()==WEEKLY,"weekly-generator-drift")
-    files={}; rows=[]
+    files={}; rows=[]; duplicates={}; portal_paths={}
     for item in items:
         path=item["path"]; side=path[:-3]+".meta.json"
         raw=regular(stage/str(year),path).read_bytes()
@@ -120,13 +136,23 @@ def publish_year(core,work,stage,year,items,projection_fn=projection,*,preserve_
             require(existing==raw and old.get("txid")==item["txid"] and old.get("wireSha256")==digest(raw)
                     and old.get("blockHeight")==item["height"] and old.get("blockTime")==item["blockTime"]
                     and old.get("blockHash")==item["blockHash"],"existing-native-custody-conflict")
+            duplicates[item["txid"]]=(item,raw)
         else:
             files[path]=raw; files[side]=sidebytes
     new=install(archive,files)
     if new:g("add","--",*sorted(new))
     p=archive/SELECTED
     require(p.is_file() and not p.is_symlink(),"portal-index-missing")
-    doc=merge(parse(p.read_bytes()),rows)
+    def alias(previous,row):
+        ident=row["txid"]
+        if (ident not in duplicates or previous.get("rawPath")!=row["rawPath"][:-3]+".json"
+                or previous.get("coin")!="ecash" or previous.get("archivePathBase")!="root"
+                or previous.get("archiveYear")!=year):
+            return False
+        item,raw=duplicates[ident]
+        portal_paths[ident]=verified_json_alias(archive,item,raw)
+        return True
+    doc=merge(parse(p.read_bytes()),rows,alias if preserve_duplicate_pairs else None)
     p.write_text(json.dumps(doc,ensure_ascii=False,separators=(",",":"))+"\n")
     # Regenerate V2 custody and weekly indexes with the same tools as annual maintenance.
     # For 2026 verify its vendored reader before using the archive generators.
@@ -144,7 +170,7 @@ def publish_year(core,work,stage,year,items,projection_fn=projection,*,preserve_
     for item in items:
         shard=parse((archive/"data/index/custody"/(item["txid"][:2]+".json")).read_bytes())
         require(any(x["txid"]==item["txid"] and x["coin"]=="ecash" and item["path"] in x["paths"] for x in shard["records"])
-            and any(x["txid"]==item["txid"] and x["coin"]=="ecash" and x["rawPath"]==item["path"] for x in allrows),
+            and any(x["txid"]==item["txid"] and x["coin"]=="ecash" and x["rawPath"]==portal_paths.get(item["txid"],item["path"]) for x in allrows),
             "derived-custody-or-portal-missing")
     commit=tip
     if g("diff","--cached","--name-only"):

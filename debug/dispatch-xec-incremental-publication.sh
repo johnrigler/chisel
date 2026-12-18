@@ -17,12 +17,12 @@ for url in "$(git -C "$core" remote get-url origin)" "$(git -C "$core" remote ge
         *) exit 1 ;;
     esac
 done
-entry=debug/xec-incremental-publication-001-v1.ts
+entry=debug/xec-incremental-publication-001-v2.ts
 # The published result is the durable completion token.
 if git -C "$core" cat-file -e "$revision:$entry" 2>/dev/null; then exit 0; fi
 source "$core/debug/dispatch-worktree.sh"
 dispatch_worktree_safe || exit 1
-log="$state/xec-incremental-publication-001-v1.ts"
+log="$state/xec-incremental-publication-001-v2.ts"
 tmp=""
 idx=""
 trap '[[ -z "$tmp" ]] || rm -f -- "$tmp"; [[ -z "$idx" ]] || rm -f -- "$idx" "$idx.lock"' EXIT
@@ -37,8 +37,8 @@ if [[ ! -f "$log" ]]; then
     # Publish failure as a terminal result, not an automatic execution retry.
     # Keep the complete or partial plan in its private directory.
     printf '\nCHISEL ARCHIVE STAGE EXIT CODE=%s\n' "$result" >> "$tmp"
-    if [[ ! -e "$state/xec-incremental-publication-001-v1" ]]; then
-        mv -T -- "$plan_dir" "$state/xec-incremental-publication-001-v1"
+    if [[ ! -e "$state/xec-incremental-publication-001-v2" ]]; then
+        mv -T -- "$plan_dir" "$state/xec-incremental-publication-001-v2"
     fi
     mv -f -- "$tmp" "$log"
     tmp=""
@@ -55,5 +55,5 @@ git -C "$core" read-tree "$revision"
 blob=$(git -C "$core" hash-object -w -- "$log")
 git -C "$core" update-index --add --cacheinfo "100644,$blob,$entry"
 tree=$(git -C "$core" write-tree)
-commit=$(git -C "$core" commit-tree "$tree" -p "$revision" -m 'Record guarded 2026 eCash drop publication')
+commit=$(git -C "$core" commit-tree "$tree" -p "$revision" -m 'Record guarded 2026 eCash drop publication retry')
 timeout 35s git -C "$core" push --quiet origin "$commit:refs/heads/main"

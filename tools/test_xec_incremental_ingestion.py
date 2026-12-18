@@ -6,6 +6,7 @@ from tempfile import TemporaryDirectory
 
 import xec_incremental_ingestion as job
 import xec_incremental_publish as publisher
+from xec_chat_publish import merge, verified_json_alias
 
 
 class IncrementalDropTests(unittest.TestCase):
@@ -36,6 +37,30 @@ class IncrementalDropTests(unittest.TestCase):
             with self.assertRaisesRegex(ValueError,"count changed"):
                 job.capture(None,Path(d),{})
             self.assertEqual(list(Path(d).iterdir()),[])
+
+    def test_exact_json_alias_keeps_curated_row_and_rejects_mismatch(self):
+        raw=b"native transaction"
+        with TemporaryDirectory() as d:
+            root=Path(d)
+            p=f"xec/1/1000/{self.a}"
+            item=dict(path=p+".tx",txid=self.a,height=1000,blockHash=self.b,blockTime=1767225600)
+            expected=dict(schema="chisel-verified-utxo-json-capture-v1",coin="ecash",txid=self.a,
+                          txidVerified=True,txidAlgorithm="sha256d",wireSha256=job.digest(raw),
+                          size=len(raw),blockHeight=1000,blockTime=item["blockTime"],
+                          blockHash=self.b,hex=raw.hex())
+            alias=root/(p+".json"); alias.parent.mkdir(parents=True)
+            alias.write_text(json.dumps(expected))
+            previous=dict(txid=self.a,coin="ecash",rawPath=p+".json",title="keep")
+            candidate=dict(txid=self.a,coin="ecash",rawPath=p+".tx")
+            def confirm(old,new):
+                return old["rawPath"]==verified_json_alias(root,item,raw)
+            self.assertEqual(merge([previous],[candidate],confirm),[previous])
+            with self.assertRaisesRegex(ValueError,"custody-conflict"):
+                merge([previous],[candidate])
+            for key,value in (("hex","00"),("blockHash","c"*64),("blockHeight",1001)):
+                alias.write_text(json.dumps(dict(expected,**{key:value})))
+                with self.assertRaisesRegex(ValueError,"custody-conflict"):
+                    merge([previous],[candidate],confirm)
 
     def test_publication_requires_terminal_digest_and_refuses_checkpoint_advance(self):
         report=dict(schema=job.SCHEMA,workload=job.WORKLOAD,status="ok",surveyOverlap=2,
