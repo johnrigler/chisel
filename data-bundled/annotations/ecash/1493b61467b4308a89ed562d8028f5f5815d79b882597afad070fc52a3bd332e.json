@@ -1,0 +1,26 @@
+{
+  "schema": "chisel-transaction-notes-v1",
+  "coin": "ecash",
+  "updatedAt": 1797595348094,
+  "txid": "1493b61467b4308a89ed562d8028f5f5815d79b882597afad070fc52a3bd332e",
+  "note": "2026-12-18 — Related to the original September 10 XECX message-bearing airdrop. This earlier August 8 message explicitly refers to the public GitHub repository alitayin/eCashAI. In contrast, the September message embeds a short URL which John reports resolved to jackispm/nausicaa-harness. This is a link/identity discrepancy, not a determination of who controls the funding address or of fraud. GitHub confirms that eCashAI is a public repository under alitayin; no evidence here establishes that the repository owner authorized the ledger transaction or that the advertised reward was paid. See the related transaction note. Preserve the exact ledger text independently of this interpretation.",
+  "metadata": {
+    "kind": "identity-and-link-observation",
+    "analysisDate": "2026-12-18",
+    "provenance": "Indexed ledger text; operator-reported destination of related short URL; read-only GitHub repository metadata",
+    "claimedHandle": "alitayin",
+    "relatedTransactions": [
+      {
+        "coin": "ecash",
+        "txid": "6a8bcab90a39afb366e5488cb30e52052551f7491d484185b8b834e9c805e607",
+        "block": 966139,
+        "year": 2026
+      }
+    ],
+    "sources": [
+      "https://github.com/johnrigler/chisel_2026/blob/main/data/index/selected/ecash.json",
+      "https://github.com/alitayin/eCashAI",
+      "https://github.com/jackispm/nausicaa-harness"
+    ]
+  }
+}

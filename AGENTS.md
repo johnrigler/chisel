@@ -112,6 +112,8 @@ The central failure to avoid: **reverting to standard JSON/application abstracti
 
 ## Separate preservation from recognition
 
+- Skulkers are discovery and preservation tools, not editorial authors. Across all ledgers, independently preserve readable native transaction text (including unrecognized protocols) and raw bytes, with explicit coverage and deterministic protocol/format detection. Never invent message headlines, speaker identities, project names, or intent; display the original decoded body and keep human interpretation, translations, link-resolution observations and identity claims in separately attributed transaction notes. A known protocol marker is an efficient discovery accelerator, not a prerequisite for preserving readable text. Distinguish readable candidates from verified messages and ordinary binary token protocol fields. Do not select routine value-only payments merely to fill the common feed.
+
 - A literal LF (0x0A) or CR (0x0D) in readable ledger text is sufficient
   to require preformatted display. This is not a YAML-specific rule.
   Preserve the decoded text, indentation, blank lines and trailing

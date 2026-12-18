@@ -45,3 +45,22 @@ test("the published trapezoid note identifies the real first chunk and both cont
   assert.equal(checked.metadata.locator, "3172893:13"); assert.equal(checked.metadata.canonicalRoot.locator, "3172942:28");
   assert.equal(checked.metadata.reconstructedBytes, 94); assert.match(checked.note, /38 ASCII hex/);
 });
+
+
+test("published XEC link observations remain separate from the ledger and are indexed by exact transaction identity", async () => {
+  const manifest = JSON.parse(await readFile(new URL("../data-bundled/manifest.json", import.meta.url), "utf8"));
+  const ids = ["6a8bcab90a39afb366e5488cb30e52052551f7491d484185b8b834e9c805e607", "1493b61467b4308a89ed562d8028f5f5815d79b882597afad070fc52a3bd332e"];
+  for (const txid of ids) {
+    const row = {coin: "xec", txid};
+    const path = N.path(row);
+    assert.equal(path, "annotations/ecash/" + txid + ".json");
+    assert.ok(manifest.annotationPaths.includes(path));
+    const document = JSON.parse(await readFile(new URL("../data-bundled/" + path, import.meta.url), "utf8"));
+    const checked = N.parseDocument(row, document);
+    assert.ok(checked.updatedAt > 0);
+    assert.ok(checked.note.includes("operator") || checked.note.includes("John"));
+    assert.equal(checked.metadata.title, undefined, "no annotation-based replacement headline");
+    assert.ok(checked.metadata.relatedTransactions.some(item => item.txid === ids.find(id => id !== txid)));
+    assert.throws(() => N.parseDocument({coin: "ecash", txid: ids.find(id => id !== txid)}, document));
+  }
+});

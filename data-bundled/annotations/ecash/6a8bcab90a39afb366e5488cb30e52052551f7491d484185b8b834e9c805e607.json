@@ -1,0 +1,29 @@
+{
+  "schema": "chisel-transaction-notes-v1",
+  "coin": "ecash",
+  "updatedAt": 1797595348094,
+  "txid": "6a8bcab90a39afb366e5488cb30e52052551f7491d484185b8b834e9c805e607",
+  "note": "2026-12-18 — Operator observation. The September 10, 2026 XECX message-bearing airdrop claims the name alitayin and contains the shortened URL https://dub.sh/zy7g08m. John reports that following the short URL led to the GitHub repository jackispm/nausicaa-harness, rather than the alitayin account. The August 8, 2026 related airdrop (block 961445; see related transaction) explicitly names github.com/alitayin/eCashAI. Our earlier funding-script analysis grouped these messages together. GitHub currently lists the eCashAI repository under alitayin, but the short-link redirect history and the connection (if any) between the accounts have not been independently verified. The same funding script does not authenticate the textual claimed identity. Do not infer impersonation, fraud, or that either repository owner controlled the transaction. The original on-chain text and TXID remain unchanged. The invitation and promised XEC reward are unverified claims.",
+  "metadata": {
+    "kind": "identity-and-link-observation",
+    "analysisDate": "2026-12-18",
+    "provenance": "Operator-reported destination; indexed ledger text; read-only GitHub repository metadata; prior funding-script grouping",
+    "claimedHandle": "alitayin",
+    "encodedShortUrl": "https://dub.sh/zy7g08m",
+    "reportedDestination": "https://github.com/jackispm/nausicaa-harness",
+    "observedDestinationStatus": "operator-reported; redirect history unverified",
+    "relatedTransactions": [
+      {
+        "coin": "ecash",
+        "txid": "1493b61467b4308a89ed562d8028f5f5815d79b882597afad070fc52a3bd332e",
+        "block": 961445,
+        "year": 2026
+      }
+    ],
+    "sources": [
+      "https://github.com/johnrigler/chisel_2026/blob/main/data/index/selected/ecash.json",
+      "https://github.com/alitayin/eCashAI",
+      "https://github.com/jackispm/nausicaa-harness"
+    ]
+  }
+}

@@ -23,6 +23,8 @@
   },
   "v276Note": "Referenced transaction paths are present as generated static stubs when full raw captures are not bundled.",
   "annotationPaths": [
-    "annotations/litecoin/99d2afeed6dc496e4e0f13d1cd304db9cd6adb1d0f90b02dc1e7641cf7bc022b.json"
+    "annotations/litecoin/99d2afeed6dc496e4e0f13d1cd304db9cd6adb1d0f90b02dc1e7641cf7bc022b.json",
+    "annotations/ecash/6a8bcab90a39afb366e5488cb30e52052551f7491d484185b8b834e9c805e607.json",
+    "annotations/ecash/1493b61467b4308a89ed562d8028f5f5815d79b882597afad070fc52a3bd332e.json"
   ]
 }
