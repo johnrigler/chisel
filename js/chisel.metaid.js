@@ -111,7 +111,7 @@
         if(signal?.aborted)return null;
         const model=mvcPinText(pin,tx);
         if(!model)return null;
-        const verified={...model,year,revision:src.revision,path,block:Number(m[2]),record:annual+"#mvc/"+m[2]+"/"+id};
+        const verified={...model,year,revision:src.revision,archivePath:path,block:Number(m[2]),record:annual+"#mvc/"+m[2]+"/"+id};
         if(mvcTextCache.size>=64)mvcTextCache.delete(mvcTextCache.keys().next().value);
         mvcTextCache.set(cacheKey,verified);return verified;
       })().catch(()=>null);

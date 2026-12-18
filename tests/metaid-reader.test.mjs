@@ -154,6 +154,7 @@ test("MVC archive reader uses a deployed pin, bounded canonical custody and the 
  const same=resolve(pin); assert.equal(resolve(pin),same);
  const item=await same;
  assert.equal(item.content,"Native record");assert.equal(item.record,annual+"#mvc/203497/"+id);
+ assert.equal(item.path,"/protocols/simplequestion");assert.equal(item.archivePath,path);
  assert.deepEqual(visited,[annual,shard,index,raw+path]);
  stop.abort();assert.equal(await resolve(pin),null);
  const wrong=api.mvcArchiveReader(year,{request:async(url,options)=>{
