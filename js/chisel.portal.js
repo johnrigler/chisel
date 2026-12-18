@@ -4845,6 +4845,11 @@
   }
 
   function portalRowHasContent(row) {
+    // These named EVM sources are publication/inscription channels. The
+    // source identity is content evidence even for unhydrated summaries,
+    // binary calldata, dictionary setup and calls the decoder doesn't know.
+    // Do not extend this exemption to arbitrary EVM accounts/contracts.
+    if (/^(?:evmGomez|evmJethro|evmChisel|evmPolygonThunderword)$/.test(sourceIdForRow(row))) return true;
     const s = row.summary || {};
     const d = rawDecodedForRow(row) || {};
     if (row.draftRecord || row.publication || metaIdPresentation(row)) return true;
