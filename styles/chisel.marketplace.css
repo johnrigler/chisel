@@ -33,3 +33,9 @@
 #chiselMarketplace table{width:100%;border-collapse:collapse;font-size:13px;color:var(--market-ink)}#chiselMarketplace th,#chiselMarketplace td{border-bottom:1px solid var(--market-line);padding:8px;text-align:left}
 #chiselMarketplace .market-table-scroll{overflow:auto;max-height:380px}
 @media(max-width:520px){#chiselMarketplace .market-head{padding:9px 12px}#chiselMarketplace .market-shell{padding:16px 12px 32px}#chiselMarketplace .market-grid{grid-template-columns:repeat(2,minmax(0,1fr));gap:9px}#chiselMarketplace button.market-card{padding:10px}#chiselMarketplace .market-panel{padding:12px}#chiselMarketplace .market-controls select{max-width:calc(100vw - 52px)}#chiselMarketplace .market-icon{width:66px;height:66px}}
+
+#chiselMarketplace .market-message-head{display:flex;justify-content:space-between;align-items:center;gap:8px;flex-wrap:wrap;margin-bottom:10px}
+#chiselMarketplace .market-message-body{white-space:pre-wrap;overflow-wrap:anywhere;line-height:1.55}
+#chiselMarketplace .market-message-actions{display:flex;align-items:center;gap:10px;flex-wrap:wrap}
+
+#chiselMarketplace .market-message-targets{display:flex;align-items:center;gap:8px;flex-wrap:wrap;margin-top:10px}#chiselMarketplace .market-message-targets h3{flex-basis:100%}

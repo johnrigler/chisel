@@ -43,3 +43,36 @@ test('marketplace loaded as an independent in-document app',()=>{
   assert.match(html,/data-open-marketplace/);
   assert.match(html,/js\/chisel\.marketplace\.js\?rev=/);
 });
+
+const {indexMessages,indexMarkerSnapshot,messagesFor}=context.window.CHISEL_ASSET_MARKET;
+const row={txid:A,coin:"ecash",archiveYear:2026,archivePathBase:"root",rawPath:"xec/962/962823/"+A+".tx",
+  summary:{txid:A,blockHeight:962823,blockTime:1787027675,title:"Community notice",opReturnText:"Hello\nCommunity",
+    recordType:{id:"xec-drop-message",tokenId:B}}};
+const selection=transactions=>({schema:"chisel-curated-portal-selection-v1",transactions});
+test("message index uses native V2 archive paths, exact asset IDs, multiline text and deduplication",()=>{
+  const result=indexMessages(selection([row,row,{...row,rawPath:"../../unsafe"},
+    {...row,txid:C}, {...row,summary:{...row.summary,recordType:{id:"ordinary-drop",tokenId:B}}}]));
+  assert.equal(result.length,1);assert.equal(result[0].message,"Hello\nCommunity");
+  assert.equal(result[0].tokenId,B);assert.equal(result[0].day,"2026-08-18");
+  assert.equal(messagesFor(result,B,"community").length,1);
+  assert.equal(messagesFor(result,C,"").length,0);
+  assert.equal(messagesFor(result,"","unknown").length,0);
+});
+test("marker survey separates count, sampled payloads and safe unarchived candidate references",()=>{
+  const data={schema:"chisel-xec-marker-index-v1",status:"ok",observedAt:"2026-12-18T05:00:00Z",
+    markers:{drop:{markerHex:"64726f70",reportedConfirmedTransactions:1900,transactionsRead:150,matches:{"message-airdrop":8},
+      status:"bounded",publicAirdropCandidates:[{txid:A,targetTokenId:B,height:962823,day:"2026-08-18",messageBytes:50},
+        {txid:"../bad",targetTokenId:B,height:1,day:"2026-08-18",messageBytes:10}]},
+      "cashtab-message":{markerHex:"00746162",reportedConfirmedTransactions:100,transactionsRead:50,matches:{"readable-message":20}}}};
+  const survey=indexMarkerSnapshot(data);
+  assert.equal(survey.markers[0].total,1900);assert.equal(survey.markers[0].messages,8);
+  assert.equal(survey.markers[1].kind,"cashtab-message");assert.equal(survey.candidates.length,1);
+  assert.equal(survey.candidates[0].tokenId,B);assert.equal(survey.candidates[0].messageBytes,50);
+});
+test("messages tab and source fetch are part of the existing app, not the Portal feed",()=>{
+  const source=readFileSync(new URL('../js/chisel.marketplace.js',import.meta.url),'utf8');
+  assert.match(source,/\["messages","Messages"\]/);
+  assert.match(source,/\.\.\/data\/index\/selected\/ecash\.json/);
+  assert.match(source,/ecash-message-index\.json/);
+  assert.match(source,/messageToken/);
+});
