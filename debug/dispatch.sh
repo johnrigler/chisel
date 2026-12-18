@@ -1395,3 +1395,13 @@ if [[ "$status" == current && "$sync_enabled" == true && "$sync_status" == not-n
         printf 'XEC chat annual publication needs verification.\n' >&2
     fi
 fi
+
+# Operator-approved bounded historical eCashChat scan, using exact native TXIDs.
+if [[ "$status" == current && "$sync_enabled" == true && "$sync_status" == not-needed ]] &&
+   [[ $(git -C "$core" rev-parse "$local_rev:debug/xec-chat-capture-001-v1.ts" 2>/dev/null || true) == 9c4c84d8d6492ff50e0a56ab30515406a27e4c53 ]] &&
+   [[ $(git -C "$core" rev-parse "$local_rev:debug/xec-chat-publication-001-v1.ts" 2>/dev/null || true) == 77e2436054540361211d968785ff91f0dbab6be9 ]] &&
+   ! git -C "$core" cat-file -e "$local_rev:debug/xec-chat-backfill-001-v1.ts" 2>/dev/null; then
+    if ! bash "$core/debug/dispatch-xec-chat-backfill.sh" "$core" "$state" "$local_rev"; then
+        printf 'XEC chat backfill needs verification.\n' >&2
+    fi
+fi
