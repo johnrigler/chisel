@@ -1414,3 +1414,13 @@ if [[ "$status" == current && "$sync_enabled" == true && "$sync_status" == not-n
         printf 'XEC chat historical publication needs verification.\n' >&2
     fi
 fi
+
+# Fixed first 2026 slice of operator-approved XEC incremental ingestion.
+# The existing worker lock and main/sync/pause guards still apply.
+if [[ "$status" == current && "$sync_enabled" == true && "$sync_status" == not-needed ]] &&
+   [[ $(git -C "$core" rev-parse "$local_rev:debug/xec-marker-index-001-v1.ts" 2>/dev/null || true) == 707a8b1ec0523d1eef446b6346b2ba189eab9b6c ]] &&
+   ! git -C "$core" cat-file -e "$local_rev:debug/xec-incremental-ingestion-001-v1.ts" 2>/dev/null; then
+    if ! bash "$core/debug/dispatch-xec-incremental-ingestion.sh" "$core" "$state" "$local_rev"; then
+        printf 'XEC incremental capture result needs verification.\n' >&2
+    fi
+fi
