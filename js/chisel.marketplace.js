@@ -111,6 +111,57 @@
     return rows.filter(m=>(!token||token===m.tokenId)&&(!q||
       [m.title||"",m.message||"",m.tokenId,m.txid,m.day].join(" ").toLowerCase().includes(q)));
   }
+  // CashAddr checksum and standard 20-byte mainnet type (P2PKH or P2SH).
+  // This is validation of the public address only, not a signing or wallet engine.
+  function normalizeEcashAddress(value) {
+    const input=String(value||"").trim();
+    if(input!==input.toLowerCase()&&input!==input.toUpperCase())throw Error("Use a valid eCash mainnet address.");
+    const address=input.toLowerCase();
+    if(!/^ecash:[qp][qpzry9x8gf2tvdw0s3jn54khce6mua7l]{41}$/.test(address))throw Error("Use a full ecash: mainnet address.");
+    const alphabet="qpzry9x8gf2tvdw0s3jn54khce6mua7l";
+    const data=[...address.slice(6)].map(c=>alphabet.indexOf(c));
+    if((data[1]>>2)!==0||(data[33]&3)!==0)throw Error("Unsupported eCash address type or size.");
+    const generators=[0x98f2bc8e61n,0x79b76d99e2n,0xf33e5fb3c4n,0xae2eabe2a8n,0x1e4f43e470n];
+    let checksum=1n;
+    for(const n of [..."ecash"].map(c=>c.charCodeAt(0)&31).concat([0],data)){
+      const top=checksum>>35n;
+      checksum=((checksum&0x07ffffffffn)<<5n)^BigInt(n);
+      for(let i=0;i<5;i++)if((top>>BigInt(i))&1n)checksum^=generators[i];
+    }
+    if(checksum!==1n)throw Error("Invalid eCash address checksum.");
+    return address;
+  }
+  function messageDraft(address,amount,message) {
+    const recipient=normalizeEcashAddress(address), entered=String(amount||"").trim();
+    if(!/^(0|[1-9]\d{0,13})(\.\d{1,2})?$/.test(entered))throw Error("Enter an XEC amount with no more than two decimal places.");
+    const [whole,fraction=""]=entered.split(".");
+    const sats=BigInt(whole)*100n+BigInt(fraction.padEnd(2,"0"));
+    if(sats<546n||sats>2100000000000000n)throw Error("The attached payment must be at least 5.46 XEC and within the native money range.");
+    if(typeof message!=="string"||!message.trim())throw Error("Enter a public message.");
+    const bytes=new TextEncoder().encode(message);
+    if(bytes.length>215)throw Error("Message exceeds 215 UTF-8 bytes.");
+    if(new TextDecoder("utf-8",{fatal:true}).decode(bytes)!==message)throw Error("Message contains invalid Unicode.");
+    const hex=b=>b.toString(16).padStart(2,"0");
+    // Classic OP_RETURN: 04 <NUL-tab LOKAD> <UTF-8 push>. BIP21 omits 6a.
+    const push=bytes.length<=75?hex(bytes.length):"4c"+hex(bytes.length);
+    const opReturnRaw="0400746162"+push+Array.from(bytes,hex).join("");
+    if(opReturnRaw.length/2>222)throw Error("Native OP_RETURN exceeds 223 bytes including opcode.");
+    const normalizedAmount=(sats/100n).toString()+"."+(sats%100n).toString().padStart(2,"0");
+    const uri=recipient+"?amount="+normalizedAmount+"&op_return_raw="+opReturnRaw;
+    const encoded=encodeURIComponent(uri);
+    return Object.freeze({recipient,amount:normalizedAmount,messageBytes:bytes.length,opReturnRaw,scriptHex:"6a"+opReturnRaw,uri,
+      cashtabUrl:"https://cashtab.com/#/send?bip21="+encoded,walletUrl:"https://pay.e.cash/?bip21="+encoded});
+  }
+  function ecosystemServices(profile) {
+    const rows=[],seen=new Set();
+    for(const service of safeList(profile?.ecosystem?.services)){
+      if(!service||typeof service.id!=="string"||!service.id||seen.has(service.id)||typeof service.name!=="string"||!service.name.trim())continue;
+      let u;
+      try{u=new URL(service.url);if(u.protocol!=="https:"||u.username||u.password)continue;}catch{continue;}
+      seen.add(service.id);rows.push({id:service.id,name:label(service.name),category:label(service.category),description:label(service.description),url:u.href});
+    }
+    return rows;
+  }
   function iconUrl(id) { return TOKEN.test(id||"") ? "https://icons.etokens.cash/128/"+id+".png" : ""; }
   function explorer(txid) { return TOKEN.test(txid||"") ? "https://explorer.e.cash/tx/"+txid : ""; }
   function safeSnapshotUrl() {
@@ -156,7 +207,7 @@
     }).finally(()=>{messagesPending=null;});
     return messagesPending;
   }
-  root.CHISEL_ASSET_MARKET={indexAssets,series,iconUrl,indexMessages,indexMarkerSnapshot,messagesFor,load,loadMessages,get dataset(){return cached;}};
+  root.CHISEL_ASSET_MARKET={indexAssets,series,iconUrl,indexMessages,indexMarkerSnapshot,messagesFor,ecosystemServices,normalizeEcashAddress,messageDraft,load,loadMessages,get dataset(){return cached;}};
   if(!root.document)return;
   const doc=root.document, $=id=>doc.getElementById(id);
   const make=(tag,value,cls)=>{const node=doc.createElement(tag);if(value!==undefined&&value!==null)node.textContent=value;if(cls)node.className=cls;return node;};
@@ -174,7 +225,7 @@
       img.addEventListener("load",()=>{img.hidden=false;});img.addEventListener("error",()=>{img.hidden=true;});img.src=url;wrap.append(img);}
     return wrap;
   }
-  const state={view:"gallery",asset:null,query:"",filter:"all",days:14,measure:"total",distribution:XECX,messageToken:"",messageQuery:""};
+  const state={view:"ecosystem",asset:null,query:"",filter:"all",days:14,measure:"total",distribution:XECX,messageToken:"",messageQuery:"",draft:{address:"",amount:"5.46",message:""}};
   let dialog,panel,focusBefore,resize=null,request=0;
   function saveRoute(open){
     const u=new URL(root.location.href);
@@ -299,8 +350,58 @@
     u.searchParams.set("data",new URL("../"+m.rawPath,safeSnapshotUrl()).href);
     root.location.href=u.href;
   }
+  function ecosystemView(data){
+    panel.append(title("eCash","Explore the ledger, its applications and public communications"));
+    const shortcut=add(make("div",null,"market-ecosystem-nav"),
+      button("Tokens & marketplace",()=>showView("gallery")),
+      button("Messages",()=>{state.messageToken="";showView("messages");}),
+      button("Compose a message",()=>showView("compose")),
+      button("Distributions",()=>showView("distributions")),
+      button("Interactions",()=>showView("interactions")));
+    panel.append(shortcut);
+    const services=ecosystemServices(data.profile);
+    const apps=add(make("section",null,"market-panel"),make("h2","Ecosystem applications"));
+    if(!services.length)apps.append(make("p","The dated ledger profile has no service directory yet.","market-muted"));
+    for(const service of services){
+      const body=add(make("div"),make("h3",service.name),make("p",service.description||service.category,"market-muted"));
+      apps.append(add(make("article",null,"market-ecosystem-service"),body,
+        add(make("div",null,"market-ecosystem-service-actions"),tag(service.category||"Application"),link("Open website",service.url))));
+    }
+    panel.append(apps);
+  }
+  function composeView(){
+    panel.append(title("Compose an eCash message","Cashtab-compatible public message · LOKAD 00746162"),
+      button("← Messages",()=>showView("messages")));
+    const address=make("input");address.type="text";address.placeholder="ecash:…";address.value=state.draft.address;address.autocomplete="off";address.spellcheck=false;
+    const amount=make("input");amount.type="text";amount.inputMode="decimal";amount.value=state.draft.amount;
+    const message=make("textarea");message.rows=5;message.placeholder="Public on-chain message";message.value=state.draft.message;
+    const count=make("p",null,"market-muted"),preview=make("section",null,"market-preview"),actions=make("div",null,"market-message-actions");
+    const fields=add(make("div",null,"market-compose-fields"),control("Recipient eCash address",address),control("XEC attached (network fee additional)",amount),
+      add(make("label"),make("span","Message"),message),count);
+    const form=add(make("section",null,"market-panel"),fields,preview,actions);
+    panel.append(form,make("p","Chisel builds the native bytes and payment request only. Open a wallet to review the recipient, amount, message and fee before signing. If broadcast, the text is public and permanent. This is a direct Cashtab-format message, not an eCashChat conversation or token-holder airdrop.","market-muted"));
+    function update(){
+      state.draft={address:address.value,amount:amount.value,message:message.value};
+      count.textContent=new TextEncoder().encode(message.value).length+" / 215 UTF-8 bytes";
+      preview.replaceChildren();actions.replaceChildren();
+      try{
+        const draft=messageDraft(address.value,amount.value,message.value);
+        preview.append(make("h3","Review payment and native bytes"),
+          make("p",draft.amount+" XEC to "+draft.recipient,"market-id"));
+        const details=make("details");details.append(make("summary","Native OP_RETURN and payment URI"),
+          make("p",draft.scriptHex,"market-id"));
+        const uri=make("textarea");uri.value=draft.uri;uri.readOnly=true;uri.rows=3;uri.setAttribute("aria-label","Unsigned eCash payment URI");
+        details.append(uri);preview.append(details);
+        actions.append(link("Review in Cashtab",draft.cashtabUrl),link("Open compatible wallet",draft.walletUrl));
+      }catch(error){
+        preview.append(make("p",error.message,"market-muted"));
+      }
+    }
+    for(const field of [address,amount,message])field.addEventListener("input",update);
+    update();
+  }
   function messagesView(data){
-    panel.append(title("Messages","Public ledger communications · select a token community"));
+    panel.append(title("Messages","Public ledger communications · select a token community",button("Compose message",()=>showView("compose"))));
     if(!messagesCached){
       panel.append(make("p","Loading archived messages…","market-muted"));
       loadMessages().then(()=>{if(dialog?.open&&state.view==="messages"&&!state.asset)draw();})
@@ -385,10 +486,10 @@
   function draw(){
     if(!dialog?.open||!cached)return;
     if(resize){resize.disconnect();resize=null;}
-    for(const b of $("marketTabs").querySelectorAll("button"))b.setAttribute("aria-pressed",String(b.dataset.view===state.view));
+    for(const b of $("marketTabs").querySelectorAll("button"))b.setAttribute("aria-pressed",String(b.dataset.view===state.view||(state.view==="compose"&&b.dataset.view==="messages")));
     panel.replaceChildren();
     if(state.asset){const a=cached.assets.find(a=>a.id===state.asset);if(a){assetDetail(cached,a);return;}state.asset=null;}
-    if(state.view==="distributions")distributions(cached);else if(state.view==="interactions")interactionView(cached);else if(state.view==="messages")messagesView(cached);else createGallery(cached);
+    if(state.view==="ecosystem")ecosystemView(cached);else if(state.view==="compose")composeView();else if(state.view==="distributions")distributions(cached);else if(state.view==="interactions")interactionView(cached);else if(state.view==="messages")messagesView(cached);else createGallery(cached);
   }
   async function open(){
     if(!dialog)return;
@@ -405,7 +506,7 @@
   }
   function bind(){
     dialog=$("chiselMarketplace");if(!dialog)return;panel=$("marketContent");
-    for(const [view,name] of [["gallery","Gallery"],["distributions","Distributions"],["interactions","Interactions"],["messages","Messages"]]){
+    for(const [view,name] of [["ecosystem","Ecosystem"],["gallery","Tokens"],["distributions","Distributions"],["interactions","Interactions"],["messages","Messages"]]){
       const b=button(name,()=>showView(view));b.dataset.view=view;$("marketTabs").append(b);
     }
     $("marketClose").addEventListener("click",close);
@@ -413,7 +514,7 @@
     for(const trigger of doc.querySelectorAll("[data-open-marketplace]"))trigger.addEventListener("click",()=>{const menu=$("appMenu");if(menu)menu.open=false;open();});
     const query=new URL(root.location.href).searchParams;
     if(query.get("app")==="marketplace"){
-      if(["gallery","distributions","interactions","messages"].includes(query.get("marketView")))state.view=query.get("marketView");
+      if(["ecosystem","gallery","distributions","interactions","messages","compose"].includes(query.get("marketView")))state.view=query.get("marketView");
       if(TOKEN.test(query.get("messageToken")||""))state.messageToken=query.get("messageToken");
       if(query.get("asset")==="native"||TOKEN.test(query.get("asset")||""))state.asset=query.get("asset");
       open();

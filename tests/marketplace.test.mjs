@@ -2,7 +2,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import vm from 'node:vm';
 import { readFileSync } from 'node:fs';
-const context = {window:{}};
+const context = {window:{},URL,TextEncoder,TextDecoder};
 vm.runInNewContext(readFileSync(new URL('../js/chisel.marketplace.js',import.meta.url),'utf8'),context);
 const {indexAssets,series,iconUrl}=context.window.CHISEL_ASSET_MARKET;
 const A='a'.repeat(64), B='b'.repeat(64), C='c'.repeat(64);
@@ -75,4 +75,54 @@ test("messages tab and source fetch are part of the existing app, not the Portal
   assert.match(source,/\.\.\/data\/index\/selected\/ecash\.json/);
   assert.match(source,/ecash-message-index\.json/);
   assert.match(source,/messageToken/);
+});
+
+const {normalizeEcashAddress,messageDraft,ecosystemServices}=context.window.CHISEL_ASSET_MARKET;
+// Addresses from upstream BIP21 eCash additions examples.
+const ADDRESS="ecash:qq9h6d0a5q65fgywv4ry64x04ep906mdku8f0gxfgx";
+const P2SH="ecash:prfhcnyqnl5cgrnmlfmms675w93ld7mvvqd0y8lz07";
+test("message draft encodes real Cashtab LOKAD push and BIP21 omits OP_RETURN opcode",()=>{
+  const d=messageDraft(ADDRESS,"5.46","hi");
+  assert.equal(d.opReturnRaw,"0400746162026869");
+  assert.equal(d.scriptHex,"6a0400746162026869");
+  assert.equal(d.messageBytes,2);assert.equal(d.recipient,ADDRESS);
+  assert.equal(d.uri,ADDRESS+"?amount=5.46&op_return_raw="+d.opReturnRaw);
+  assert.equal(decodeURIComponent(d.cashtabUrl.split("bip21=")[1]),d.uri);
+  assert.equal(new URL(d.walletUrl).searchParams.get("bip21"),d.uri);
+});
+test("CashAddr validates checksum, standard P2SH and rejects cross-chain or malformed recipient",()=>{
+  assert.equal(normalizeEcashAddress(P2SH),P2SH);
+  assert.equal(normalizeEcashAddress(ADDRESS.toUpperCase()),ADDRESS);
+  assert.throws(()=>normalizeEcashAddress(ADDRESS.slice(0,-1)+"q"));
+  assert.throws(()=>normalizeEcashAddress(ADDRESS.replace("ecash:","bitcoincash:")));
+  assert.throws(()=>normalizeEcashAddress(ADDRESS+"?amount=5.46"));
+  assert.throws(()=>normalizeEcashAddress("ECASH:"+ADDRESS.slice(6)));
+});
+test("message byte boundaries, UTF-8 and exact monetary validation",()=>{
+  const d=messageDraft(ADDRESS,"10","é".repeat(107)+"!");
+  assert.equal(d.messageBytes,215);assert.equal(d.opReturnRaw.slice(0,14),"04007461624cd7");
+  assert.equal(d.scriptHex.length/2,223);assert.equal(d.amount,"10.00");
+  assert.equal(messageDraft(ADDRESS,"5.46","x".repeat(75)).opReturnRaw.slice(0,12),"04007461624b");
+  assert.equal(messageDraft(ADDRESS,"5.46","x".repeat(76)).opReturnRaw.slice(0,14),"04007461624c4c");
+  for(const amount of ["5.45","5.461","1e3","-10","21000000000000.01"])assert.throws(()=>messageDraft(ADDRESS,amount,"hello"));
+  assert.throws(()=>messageDraft(ADDRESS,"5.46","é".repeat(108)));
+  assert.throws(()=>messageDraft(ADDRESS,"5.46",""));
+  assert.throws(()=>messageDraft(ADDRESS,"5.46","\ud800"));
+});
+test("ecosystem directory uses only HTTPS destinations and exact service identities",()=>{
+  const r=ecosystemServices({ecosystem:{services:[
+    {id:"a",name:"Chat",url:"https://ecashchat.com/",category:"Social"},
+    {id:"a",name:"Duplicate",url:"https://ecashlive.net/"},
+    {id:"b",name:"Bad",url:"javascript:alert(1)"},
+    {id:"c",name:"Bad",url:"https://user:pass@ecashlive.net/"}]}});
+  assert.equal(r.length,1);assert.equal(r[0].url,"https://ecashchat.com/");
+});
+test("eCash ecosystem is default and Messages provides wallet-review draft route",()=>{
+  const source=readFileSync(new URL('../js/chisel.marketplace.js',import.meta.url),'utf8');
+  const html=readFileSync(new URL('../index.html',import.meta.url),'utf8');
+  assert.match(source,/const state=\{view:"ecosystem"/);
+  assert.match(source,/button\("Compose message",\(\)=>showView\("compose"\)\)/);
+  assert.match(html,/data-open-marketplace>eCash<\/button>/);
+  assert.match(source,/Review in Cashtab/);
+  assert.doesNotMatch(source,/broadcastTx\(/);
 });
