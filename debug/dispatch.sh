@@ -1370,3 +1370,11 @@ if [[ "$status" == current && "$sync_enabled" == true && "$sync_status" == not-n
         printf 'XEC airdrop cohort result needs verification.\n' >&2
     fi
 fi
+
+# Fixed network-wide eCash LOKAD discovery, not a wallet or block-history scan.
+if [[ "$status" == current && "$sync_enabled" == true && "$sync_status" == not-needed ]] &&
+   ! git -C "$core" cat-file -e "$local_rev:debug/xec-marker-index-001-v1.ts" 2>/dev/null; then
+    if ! bash "$core/debug/dispatch-xec-marker-index.sh" "$core" "$state" "$local_rev"; then
+        printf 'XEC marker index survey needs verification.\n' >&2
+    fi
+fi
