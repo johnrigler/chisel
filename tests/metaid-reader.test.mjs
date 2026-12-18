@@ -2,7 +2,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import {readFile} from 'node:fs/promises';
 import vm from 'node:vm';
-const window={}; vm.runInNewContext(await readFile(new URL('../js/chisel.metaid.js',import.meta.url),'utf8'),{window,URL});
+const window={}; vm.runInNewContext(await readFile(new URL('../js/chisel.metaid.js',import.meta.url),'utf8'),{window,URL,TextDecoder,AbortController,AbortSignal});
 const api=window.CHISEL_METAID, pin='fbf823cc99698ebda03f039b28187b5971c5840eed846907f16969d0bc62393di0';
 test('SimpleBuzz retains original content and resolves native references',()=>{
  const raw={content:'5\r\n  pin://'+pin,contentType:'text/plain;utf-8',attachments:['metafile://'+pin+'.jpg'],quotePin:pin};
@@ -98,4 +98,85 @@ test('SimpleNote presents the exact Markdown body and distinct source PINs safel
  const list=view.children.find(x=>x.tag==='ul');
  assert.equal(list.children[0].children[0].textContent,'AI_Sunny');
  assert.equal(list.children[0].children[2].href,'?txid='+pin.slice(0,64));
+});
+
+test('MVC textual PINs map the i0 carrier to the exact vout1 envelope',()=>{
+ const first='3da11cb0cf52f00b10365ef242508bc99e55f5635c3cf11217982e6aa8234b0ai0';
+ const second='65350644686f7d803c620745f06127e46eadc776871518eab3636496c1e1d8a5i0';
+ const push=text=>{
+   const b=Buffer.from(text);
+   const head=b.length<76 ? [b.length] : b.length<256 ? [76,b.length] : [77,b.length%256,b.length>>8];
+   return Buffer.concat([Buffer.from(head),b]);
+ };
+ const tx=(id,path,payload,options={})=>({coin:'mvc',txid:id.slice(0,64),vout:[
+   {n:0,valueSat:'1',scriptPubKey:{hex:'76a914'+'11'.repeat(20)+'88ac'}},
+   {n:1,valueSat:'0',scriptPubKey:{hex:Buffer.concat([Buffer.from([0,106]),
+     ...['metaid','create',path,options.encryption??'0','1.0.0',options.mime||'application/json',JSON.stringify(payload)].map(push)]).toString('hex')}}
+ ]});
+ const q=tx(first,'/protocols/simplequestion',{title:'Question',content:'<img src="https://host.invalid/x">'});
+ const a=tx(second,'/protocols/simpleanswer',{content:'Response',answerTo:first});
+ const result=api.mvcPinText(first,q);
+ assert.equal(result.content,'<img src="https://host.invalid/x">','returned only as text, not decoded HTML');
+ assert.equal(api.mvcPinText(second,a).answerTo,first);
+ assert.equal(api.mvcPinText(second,q),null);
+ assert.equal(api.mvcPinText(first.replace(/i0$/,'i1'),q),null);
+ assert.equal(api.mvcPinText(first,{...q,coin:'bsv'}),null);
+ assert.equal(api.mvcPinText(first,{...q,vout:[q.vout[1],q.vout[0]]}),null);
+ assert.equal(api.mvcPinText(first,tx(first,'/protocols/simplequestion',{content:'x'},{encryption:'1'})),null);
+ assert.equal(api.mvcPinText(first,tx(first,'/protocols/simplequestion',{content:'x'},{mime:'text/html'})),null);
+ assert.equal(api.mvcPinText(first,{...q,vout:[{...q.vout[0],valueSat:'0'},q.vout[1]]}),null);
+});
+
+test("MVC archive reader uses a deployed pin, bounded canonical custody and the native decoder", async()=>{
+ const year=2026, revision="1".repeat(40), id="a".repeat(64), pin=id+"i0";
+ const annual="https://johnrigler.github.io/chisel_2026/";
+ const raw="https://raw.githubusercontent.com/johnrigler/chisel_2026/"+revision+"/";
+ const path="mvc/203/203497/"+id+".tx", shard=raw+"data/index/custody/aa.json", index=annual+"data/index/archive-v2/mvc/203/203497.json";
+ const payload=Buffer.from(JSON.stringify({title:"Question",content:"Native record"}));
+ const fields=["metaid","create","/protocols/simplequestion","0","1.0.0","application/json"].map(x=>Buffer.from(x)).concat(payload);
+ const script=Buffer.concat([Buffer.from("006a","hex"),...fields.map(x=>Buffer.concat([Buffer.from([x.length]),x]))]).toString("hex");
+ const native={txid:id,coin:"mvc",vout:[{n:0,valueSat:"1",scriptPubKey:{hex:"76a914"+"aa".repeat(20)+"88ac"}},
+  {n:1,valueSat:"0",scriptPubKey:{hex:script}}]};
+ const visited=[], stop=new AbortController();
+ const request=async (url,opts)=>{
+  visited.push(url); assert.equal(opts.redirect,"error"); assert.equal(opts.credentials,"omit");
+  if(url===annual)return new Response('<script type="application/json" id="archive-source">'+JSON.stringify({revision,rawBase:raw})+'</script>');
+  if(url===shard)return Response.json({schema:"chisel-custody-shard-v1",year,prefix:"aa",pathBase:"root",records:[{coin:"mvc",txid:id,paths:[path],archivePathBase:"root"}]});
+  if(url===index)return Response.json({[id]:1});
+  if(url===raw+path)return new Response(Uint8Array.of(4,7));
+  throw Error("unexpected network call");
+ };
+ const resolve=api.mvcArchiveReader(year,{request,signal:stop.signal,decode:async (bytes,coin)=>{
+  assert.deepEqual([...bytes],[4,7]);assert.equal(coin,"mvc");return native;
+ }});
+ assert.equal(await resolve(id+"i1"),null);
+ assert.equal(visited.length,0);
+ const same=resolve(pin); assert.equal(resolve(pin),same);
+ const item=await same;
+ assert.equal(item.content,"Native record");assert.equal(item.record,annual+"#mvc/203497/"+id);
+ assert.deepEqual(visited,[annual,shard,index,raw+path]);
+ stop.abort();assert.equal(await resolve(pin),null);
+ const wrong=api.mvcArchiveReader(year,{request:async(url,options)=>{
+  if(url===annual)return new Response('<script type="application/json" id="archive-source">'+JSON.stringify({revision,rawBase:"https://foreign.invalid/"})+'</script>');
+  return request(url,options);
+ },decode:()=>{throw Error("foreign decode");}});
+ assert.equal(await wrong(pin),null);
+});
+
+test('archived PINs expand in place while keeping the explicit original link and plaintext', async()=>{
+ const doc={createTextNode:text=>({text}),createElement:tag=>({tag,style:{},children:[],
+   appendChild(x){this.children.push(x)},setAttribute(){},addEventListener(){}})};
+ const record='https://johnrigler.github.io/chisel_2026/#mvc/203497/'+pin.slice(0,64),seen=[];
+ const view=api.render(doc,api.simpleBuzz({content:'Before pin://'+pin+' after.'},'/protocols/simplebuzz'),{
+   resolvePin:async k=>{seen.push(k);return {title:'Question',content:'<img src=evil>',record,path:'/protocols/simplequestion'};}
+ });
+ await Promise.resolve();
+ const box=view.children[1],details=box.children[1],body=details.children[1];
+ assert.equal(box.tag,'div');assert.equal(box.children[0].text,'Before ');
+ assert.equal(details.tag,'details');assert.equal(details.open,undefined);
+ assert.equal(body.children[0].textContent,'Archived MVC question');
+ assert.equal(body.children[1].href,'https://man.metaid.io/pin/'+pin);
+ assert.equal(body.children[3].textContent,'<img src=evil>');
+ assert.equal(body.children[4].href,record);
+ assert.deepEqual(seen,[pin]);
 });

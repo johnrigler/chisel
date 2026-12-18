@@ -7111,9 +7111,9 @@
     });
     // Lazy JSON branches own their toggle handlers and mounted children. Keep
     // them intact through unrelated notes, connectivity and metadata updates.
-    const payloadStamp = JSON.stringify([canonicalCoinForRow(row), row.txid,
+    const payloadStamp = JSON.stringify([canonicalCoinForRow(row), row.txid, options?.recordPage && row.archiveVerifiedUrl,
       portalStructuredPayloadsForRow(row).map(function (payload) { return [payload.output, payload.kind, payload.text]; })]);
-    updatePortalDetailPart(view, "jsonPayload", payloadStamp, function (target) { appendPortalJsonPayloadDetails(target, row); });
+    updatePortalDetailPart(view, "jsonPayload", payloadStamp, function (target) { appendPortalJsonPayloadDetails(target, row, options?.recordPage); });
     updatePortalDetailPart(view, "body", JSON.stringify([row.raw, row.summary, row.loadError,
       !!state.pendingHydration[row.key], row.index, state.personalAccount, getPortalAnnotation(row).metadata,
       getStaticDataSources(), getFileProxyUrl(), state.fileProxyAvailable,
@@ -7346,7 +7346,21 @@
 
   }
 
-  function appendPortalJsonPayloadDetails(container, row) {
+  let mvcPinSession;
+  function cancelMvcPinSession() { mvcPinSession?.controller.abort(); mvcPinSession=null; }
+  function resolveMvcPinsForRow(row) {
+    const api=window.CHISEL_PORTAL_RECORD, native=window.CHISEL_UTXO_WIRE;
+    if(!api || !native || !row.raw || row.draftRecord || !api.verifiedArchivePageUrl(row,recordDataUrl(row)))return null;
+    const year=api.archiveInfo(row,recordDataUrl(row)).year;
+    if(!mvcPinSession || mvcPinSession.row!==row || mvcPinSession.year!==year) {
+      cancelMvcPinSession();
+      const controller=new AbortController();
+      mvcPinSession={row,year,controller,resolve:window.CHISEL_METAID.mvcArchiveReader(year,{decode:native.decodeTransaction,signal:controller.signal})};
+    }
+    const resolve=mvcPinSession.resolve, id=String(row.txid||"").toLowerCase()+"i0";
+    return pin=>pin===id ? Promise.resolve(null) : resolve(pin);
+  }
+  function appendPortalJsonPayloadDetails(container, row, recordPage) {
     const payloads = portalStructuredPayloadsForRow(row);
     payloads.forEach(function (payload) {
       const isJson = payload.kind === "json";
@@ -7371,6 +7385,7 @@
           metaidView = window.CHISEL_METAID.render(document, model, {
             operation: file.operation, pin: pinUrl ? pinUrl.split("/").pop() : "",
             metaId: info.metaId || info.metaID || info.MetaID,
+            resolvePin: recordPage ? resolveMvcPinsForRow(row) : null,
             recordHref: txid => relatedRecordUrl("mvc", txid),
             loadImage: (img,ref) => { const found = archivedMetaFile(ref); if (!found) return false; return !!setPortalAssetImage(img,found.asset.path,found.row); }
           });
@@ -9014,6 +9029,7 @@
       }
     });
     recordView = window.CHISEL_PORTAL_RECORD.createController({document: document, state: state,
+      onRoute: cancelMvcPinSession,
       onOpen: function (row) { recordPortalInteraction("select", row, {action: "open_record"}); },
       onRefresh: function (row) { if (recordExplore) recordExplore.setRow(row); },
       find: findPortalRecord, lookup: lookupPortalRecords, sourceUrl: recordDataUrl,
@@ -9062,6 +9078,7 @@
         return loaded;
       },
       onReturn: function () {
+        cancelMvcPinSession();
         if (recordExplore) recordExplore.clear();
         if(pendingTwetchFeed){pendingTwetchFeed=false;showTwetchFeed();}
         if (state.portalListDirty) { state.portalListDirty = false; window.setTimeout(requestPortalRender, 0); }

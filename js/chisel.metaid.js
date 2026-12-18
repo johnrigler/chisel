@@ -1,6 +1,6 @@
 (function (root) {
   "use strict";
-  // Portable MetaID presentation only. No wallet, network fetch, or HTML injection.
+  // Portable MetaID presentation; optional reads are confined to published Chisel archives.
   const MAN = "https://man.metaid.io";
   const AGENT = "https://openagentinternet.org/browser/";
   const PIN = /^[0-9a-f]{64}i[0-9]+$/i;
@@ -11,6 +11,128 @@
     const pin = match[2].toLowerCase(), extension = (match[3] || "").toLowerCase();
     return {pin, label:value, href:(match[1] || kind || "").toLowerCase() === "metaapp" ? AGENT+"metaapp/"+pin : MAN+"/pin/"+pin,
       stream:MAN+"/stream/"+pin, image:/^(jpg|jpeg|png|gif|webp|avif|bmp)$/.test(extension)};
+  }
+  // For the MVC locking-script profile, i0 refers to the carrier output;
+  // the envelope itself is in output 1. Caller must first verify native
+  // transaction bytes, public archive provenance and MVC chain.
+  function mvcPinText(pin, tx) {
+    const id=/^([0-9a-f]{64})i0$/.exec(pin);
+    if (!id || tx?.coin!=="mvc" || tx.txid!==id[1] || !Array.isArray(tx.vout)) return null;
+    const carrier=tx.vout[0], data=tx.vout[1];
+    const a=carrier?.scriptPubKey?.hex, b=data?.scriptPubKey?.hex;
+    if (carrier?.n!==0 || data?.n!==1 || !/^[1-9][0-9]{0,19}$/.test(carrier.valueSat) ||
+        data.valueSat!=="0" || !/^(?:76a914[0-9a-f]{40}88ac|a914[0-9a-f]{40}87)$/.test(a||"") ||
+        typeof b!=="string" || b.length>32768 || !/^006a(?:[0-9a-f]{2})+$/.test(b)) return null;
+    try {
+      const bytes=Uint8Array.from(b.match(/../g),value=>parseInt(value,16));
+      const display=new TextDecoder("utf-8",{fatal:true}), pushes=[];
+      let cursor=2;
+      while (cursor<bytes.length && pushes.length<7) {
+        let length=bytes[cursor++];
+        if (length===76) {
+          if (cursor>=bytes.length) return null;
+          length=bytes[cursor++];
+        } else if (length===77) {
+          if (cursor+1>=bytes.length) return null;
+          length=bytes[cursor]+256*bytes[cursor+1];cursor+=2;
+        } else if (length>75) return null;
+        if (cursor+length>bytes.length) return null;
+        pushes.push(display.decode(bytes.subarray(cursor,cursor+length)));
+        cursor+=length;
+      }
+      if (cursor!==bytes.length || pushes.length!==7) return null;
+      const [flag,op,path,encryption,version,mime,payload]=pushes;
+      if (flag!=="metaid" || op!=="create" || !["/protocols/simplequestion","/protocols/simpleanswer"].includes(path) ||
+          encryption!=="0" || version!=="1.0.0" || mime!=="application/json") return null;
+      const object=JSON.parse(payload);
+      if (!object || typeof object!=="object" || Array.isArray(object)) return null;
+      const title=typeof object.title==="string" ? object.title.slice(0,300) : "";
+      const content=typeof object.content==="string" ? object.content.slice(0,12000) : "";
+      const answerTo=typeof object.answerTo==="string" && PIN.test(object.answerTo) ? object.answerTo.toLowerCase() : "";
+      if (!title.trim() && !content.trim()) return null;
+      return {pin,path,title,content,answerTo};
+    } catch (_) { return null; }
+  }
+  const mvcTextCache = new Map();
+  function mvcArchiveReader(year, {request=root.fetch.bind(root), decode, signal}={}) {
+    const pending=new Map();
+    if (!/^20[0-9]{2}$/.test(String(year)) || typeof decode!=="function") return () => Promise.resolve(null);
+    const annual="https://johnrigler.github.io/chisel_"+year+"/";
+    const base="https://raw.githubusercontent.com/johnrigler/chisel_"+year+"/";
+    let publication;
+    async function bounded(url,limit) {
+      if (signal?.aborted) throw Error("Canceled");
+      const timeout=AbortSignal.timeout(9000), opts={credentials:"omit",referrerPolicy:"no-referrer",redirect:"error",
+        signal:signal && AbortSignal.any ? AbortSignal.any([signal,timeout]) : timeout};
+      const response=await request(url,opts);
+      if (!response.ok || Number(response.headers.get("content-length")||0)>limit || !response.body) throw Error("Archive data unavailable");
+      const reader=response.body.getReader(), chunks=[]; let size=0;
+      try {
+        while(true) {
+          const part=await reader.read(); if(part.done)break;
+          size+=part.value.length;
+          if(signal?.aborted || size>limit) { await reader.cancel(); throw Error("Archive read exceeds limit"); }
+          chunks.push(part.value);
+        }
+      } finally {reader.releaseLock();}
+      const bytes=new Uint8Array(size); let pos=0;
+      for(const part of chunks){bytes.set(part,pos);pos+=part.length;}
+      return bytes;
+    }
+    const json=async(url,limit)=>JSON.parse(new TextDecoder().decode(await bounded(url,limit)));
+    function pinned() {
+      return publication ||= (async()=>{
+        const html=new TextDecoder().decode(await bounded(annual,512*1024));
+        const tag=html.match(/<script type="application\/json" id="archive-source">([^<]*)<\/script>/);
+        const data=JSON.parse(tag?.[1]||"null");
+        if(!/^[a-f0-9]{40}$/.test(data?.revision||"") || data.rawBase!==base+data.revision+"/") throw Error("Archive revision unavailable");
+        return data;
+      })();
+    }
+    return function resolve(pin) {
+      if(!/^[0-9a-f]{64}i0$/.test(pin)||signal?.aborted) return Promise.resolve(null);
+      if(pending.has(pin)) return pending.get(pin);
+      if(pending.size>=2) return Promise.resolve(null);
+      const task=(async()=>{
+        const id=pin.slice(0,64), slice=id.slice(0,2), src=await pinned();
+        const cacheKey=year+":"+src.revision+":"+pin;
+        if(mvcTextCache.has(cacheKey))return mvcTextCache.get(cacheKey);
+        const shard=await json(src.rawBase+"data/index/custody/"+slice+".json",512*1024);
+        if(shard?.schema!=="chisel-custody-shard-v1" || String(shard.year)!==String(year) ||
+            shard.prefix!==slice || shard.pathBase!=="root" || !Array.isArray(shard.records))return null;
+        const row=shard.records.find(value=>value?.coin==="mvc" && value.txid===id && value.archivePathBase==="root");
+        const paths=(Array.isArray(row?.paths)?row.paths:[]).filter(path=>typeof path==="string" && path.endsWith("/"+id+".tx"));
+        if(paths.length!==1)return null;
+        const path=paths[0], m=/^mvc\/([0-9]{1,7})\/([0-9]{1,9})\/[a-f0-9]{64}\.tx$/.exec(path);
+        if(!m || String(Math.floor(Number(m[2])/1000))!==m[1] || String(Number(m[2]))!==m[2])return null;
+        const block=await json(annual+"data/index/archive-v2/mvc/"+m[1]+"/"+m[2]+".json",256*1024);
+        if(![1,3].includes(block?.[id]))return null;
+        const tx=await decode(await bounded(src.rawBase+path,64*1024),"mvc");
+        if(signal?.aborted)return null;
+        const model=mvcPinText(pin,tx);
+        if(!model)return null;
+        const verified={...model,year,revision:src.revision,path,block:Number(m[2]),record:annual+"#mvc/"+m[2]+"/"+id};
+        if(mvcTextCache.size>=64)mvcTextCache.delete(mvcTextCache.keys().next().value);
+        mvcTextCache.set(cacheKey,verified);return verified;
+      })().catch(()=>null);
+      pending.set(pin,task); return task;
+    };
+  }
+  function inlinePin(doc, ref, resolve, label) {
+    const details=doc.createElement("details"), summary=doc.createElement("summary"), body=doc.createElement("div");
+    summary.textContent=label || ref.label;
+    const status=doc.createElement("p");
+    status.textContent="Checking the public archive…";status.setAttribute("role","status");
+    body.appendChild(status);body.appendChild(link(doc,"Open exact PIN in MetaID",ref.href));
+    details.appendChild(summary);details.appendChild(body);
+    resolve(ref.pin).then(model=>{
+      if(!model){status.textContent="No verified inline preview available in this archive.";return;}
+      status.textContent=model.path.endsWith("simplequestion")?"Archived MVC question":"Archived MVC answer";
+      if(model.title){const title=doc.createElement("strong");title.textContent=model.title;body.appendChild(title);}
+      if(model.content){const text=doc.createElement("p");text.textContent=model.content;body.appendChild(text);}
+      body.appendChild(link(doc,"Open verified Chisel archive record",model.record));
+    });
+    return details;
   }
   // Resolve identifiers locally. The network is supplied by the MVC UI,
   // not inferred from the PIN. No external fetch or app execution occurs.
@@ -221,12 +343,17 @@
     a.addEventListener("click",event=>event.stopPropagation());
     return a;
   }
-  function appendText(doc, target, value) {
-    const pattern=/(?:pin|metafile|metaapp):\/\/[0-9a-f]{64}i[0-9]+(?:\.[a-z0-9]{1,8})?|https?:\/\/[^\s<>"']+/gi;
+  function appendText(doc, target, value, resolve) {
+    const pattern=/(?:pin|metafile|metaapp):\/\/[0-9a-f]{64}i[0-9]+(?:\.[a-z0-9]{1,8})?(?![a-z0-9_.-])|https?:\/\/[^\s<>"']+/gi;
     let start=0;
     for (const match of value.matchAll(pattern)) {
       target.appendChild(doc.createTextNode(value.slice(start,match.index)));
       const ref=reference(match[0]);
+      if (resolve && ref && /^pin:\/\//i.test(match[0]) && /^[a-f0-9]{64}i0$/.test(ref.pin)) {
+        target.appendChild(inlinePin(doc,ref,resolve));
+        start=match.index+match[0].length;
+        continue;
+      }
       let href=ref && ref.href;
       if (!href && /^https?:\/\//i.test(match[0])) {
         try { const url=new URL(match[0]); if (!url.username && !url.password) href=url.href; } catch (_) {}
@@ -243,9 +370,9 @@
     section.className="chiselMetaIdReader";
     Object.assign(section.style,{border:"1px solid currentColor",borderRadius:"8px",padding:"12px",margin:"8px 0",minWidth:"0"});
     const heading=doc.createElement("strong"); heading.textContent="MetaID · SimpleBuzz"; section.appendChild(heading);
-    const content=doc.createElement(/[\r\n]/.test(model.content)?"pre":"p");
+    const content=doc.createElement(options.resolvePin?"div":/[\r\n]/.test(model.content)?"pre":"p");
     Object.assign(content.style,{whiteSpace:"pre-wrap",overflowWrap:"anywhere",font:"inherit",margin:"10px 0"});
-    appendText(doc,content,model.content); section.appendChild(content);
+    appendText(doc,content,model.content,options.resolvePin); section.appendChild(content);
     if (model.attachments.length) {
       const title=doc.createElement("strong"); title.textContent="Attachments"; section.appendChild(title);
       const list=doc.createElement("ul");
@@ -276,8 +403,9 @@
       section.appendChild(list);
     }
     if (model.quote) {
-      const p=doc.createElement("p"); p.appendChild(doc.createTextNode("Quoted PIN: "));
-      p.appendChild(link(doc,model.quote.pin,model.quote.href));
+      const p=doc.createElement(options.resolvePin?"div":"p");
+      if (options.resolvePin && /^[a-f0-9]{64}i0$/.test(model.quote.pin)) p.appendChild(inlinePin(doc,model.quote,options.resolvePin,"Quoted PIN: "+model.quote.pin));
+      else {p.appendChild(doc.createTextNode("Quoted PIN: "));p.appendChild(link(doc,model.quote.pin,model.quote.href));}
       if (typeof options.recordHref==="function") {
         const local=options.recordHref(model.quote.pin.slice(0,64));
         if (local) {p.appendChild(doc.createTextNode(" · "));p.appendChild(link(doc,"Chisel",local));}
@@ -299,6 +427,6 @@
     section.appendChild(metadata);
     return section;
   }
-  root.CHISEL_METAID=Object.freeze({reference,lookupReference,identityReference,inventory,renderInventory,protocolPath,presentation,imageReferences,simpleBuzz,simpleNote,renderNote,appendText,render});
+  root.CHISEL_METAID=Object.freeze({reference,mvcPinText,mvcArchiveReader,lookupReference,identityReference,inventory,renderInventory,protocolPath,presentation,imageReferences,simpleBuzz,simpleNote,renderNote,appendText,render});
   if (typeof document !== "undefined") bindDiscovery(document);
 })(typeof window!=="undefined"?window:globalThis);

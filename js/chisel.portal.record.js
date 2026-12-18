@@ -457,6 +457,7 @@
     }
 
     async function openUnqualified(route) {
+      deps.onRoute?.();
       rememberList();
       const token = ++sequence;
       current = Object.assign({}, route, {lookup: true});
@@ -502,6 +503,7 @@
     }
 
     async function open(route, row, push) {
+      deps.onRoute?.();
       rememberList();
       const token = ++sequence;
       current = Object.assign({}, route, {row: row || deps.placeholder(route)});
