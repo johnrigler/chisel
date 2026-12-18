@@ -12,7 +12,7 @@ const make = (coin, summary={}, txid=id, ext='json') => ({
   txid,coin,rawPath:path(coin,txid,ext),summary:{blockHeight:202179,blockTime:1796709693,...summary}
 });
 async function fixture() {
-  const ctx = vm.createContext({URL,Blob,TextDecoder,Uint8Array,AbortSignal,Response,crypto:globalThis.crypto});
+  const ctx = vm.createContext({URL,Blob,TextDecoder,Uint8Array,AbortController,AbortSignal,setTimeout,clearTimeout,Response,crypto:globalThis.crypto});
   for (const name of ['chisel.utxo.wire.js','chisel.bsv.media.js','chisel.portal.payload.js','chisel.transform.js','chisel.gallery.js']) {
     vm.runInContext(await readFile(new URL('../js/'+name,import.meta.url),'utf8'),ctx,{filename:name});
   }
@@ -126,12 +126,12 @@ test('gallery pointer events turn pages, adjust density, suppress swipe clicks a
   const eventHandlers=new Map(), rootHandlers=new Map();
   const dimensions={width:328,top:220};
   const node=()=>({children:[],style:{setProperty(){}},append(...children){this.children.push(...children);},
-    replaceChildren(){this.children=[];},getBoundingClientRect(){return dimensions;},
+    replaceChildren(){this.children=[];},setAttribute(name,value){this[name]=value;},getBoundingClientRect(){return dimensions;},
     addEventListener(type,callback){eventHandlers.set(type,callback);}});
   const elements=Object.fromEntries(['gallery','status','page','year','coin','prev','next','smaller','larger','refresh'].map(id=>[id,node()]));
   elements.coin.value='mvc';
   const records=Array.from({length:180},(_,i)=>make('mvc',{imageAssetPath:'assets/mvc/ab/img.png',blockTime:1800000000-i},i.toString(16).padStart(64,'0')));
-  const ctx=vm.createContext({URL,URLSearchParams,AbortController,AbortSignal,Response,location:{href:'https://host.test/thumbnails.html',search:''},
+  const ctx=vm.createContext({URL,URLSearchParams,AbortController,AbortSignal,setTimeout,clearTimeout,Response,location:{href:'https://host.test/thumbnails.html',search:''},
     innerHeight:780,scrollY:0,document:{getElementById:id=>elements[id],createElement:node},
     addEventListener(type,callback){rootHandlers.set(type,callback);},
     fetch:async url=>Response.json(String(url)==='chisel.portal.config.json'?{archiveManifests:{2026:base}}:
@@ -171,4 +171,49 @@ test('gallery pointer events turn pages, adjust density, suppress swipe clicks a
   dimensions.width=700;dimensions.top=120;ctx.innerHeight=400;rootHandlers.get('resize')();
   assert.ok(visible().includes(initialFirst));
   assert.ok(count()>0);
+});
+
+test('gallery keeps old links during catalog wait and cancels a superseded selection', async()=>{
+  const node=()=>({children:[],style:{setProperty(){}},append(...children){this.children.push(...children);},
+    replaceChildren(){this.children=[];},setAttribute(n,v){this[n]=v;},getBoundingClientRect(){return {width:330,top:100};},addEventListener(){}});
+  const el=Object.fromEntries(['gallery','status','page','year','coin','prev','next','smaller','larger','refresh'].map(id=>[id,node()]));
+  el.coin.value='mvc';
+  const manifests=Object.fromEntries([2024,2025,2026].map(y=>[y,base.replace('_2026','_'+y)]));
+  let oldSignal, unstick;
+  const result = txid => Response.json({transactions:[make('mvc',{imageAssetPath:'assets/mvc/ab/a.png'},txid)]});
+  const ctx=vm.createContext({URL,URLSearchParams,AbortController,AbortSignal,setTimeout,clearTimeout,Response,
+    location:{href:'https://host.test/thumbnails.html',search:''},innerHeight:700,scrollY:0,
+    document:{getElementById:id=>el[id],createElement:node},addEventListener(){},
+    fetch:async (url,options)=>{
+      const path=String(url);
+      if(path==='chisel.portal.config.json')return Response.json({archiveManifests:manifests});
+      if(path.endsWith('manifest.json'))return Response.json({defaultIndex:'catalog.json'});
+      if(path.includes('_2026'))return result(id);
+      if(path.includes('_2025')){
+        oldSignal=options.signal;
+        return new Promise(resolve=>{unstick=()=>resolve(result('ef'.repeat(32)));});
+      }
+      return result(other);
+    }});
+  vm.runInContext(await readFile(new URL('../js/chisel.gallery.js',import.meta.url),'utf8'),ctx);
+  for(let i=0;i<20&&!el.gallery.children.length;i++)await new Promise(resolve=>setImmediate(resolve));
+  const original=el.gallery.children[0];
+  assert.ok(original);
+  el.year.value='2025';
+  let deferred=el.year.onchange();
+  for(let i=0;i<20&&!oldSignal;i++)await new Promise(resolve=>setImmediate(resolve));
+  assert.ok(oldSignal);
+  assert.equal(el.gallery.children[0],original);
+  assert.equal(new URL(original.href).searchParams.get('year'),'2026');
+  assert.equal(el.gallery['aria-busy'],'true');
+  assert.match(el.status.textContent,/Please wait: loading 2025/);
+  assert.equal(el.prev.disabled,true);
+  el.year.value='2024';
+  await el.year.onchange();
+  assert.equal(oldSignal.aborted,true);
+  assert.equal(new URL(el.gallery.children[0].href).searchParams.get('txid'),other);
+  assert.equal(new URL(el.gallery.children[0].href).searchParams.get('year'),'2024');
+  assert.equal(el.gallery['aria-busy'],'false');
+  unstick(); await deferred;
+  assert.equal(new URL(el.gallery.children[0].href).searchParams.get('txid'),other);
 });

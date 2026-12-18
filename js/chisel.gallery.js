@@ -65,15 +65,25 @@
     return [...map.values()].sort((a,b)=>b.stamp-a.stamp || a.coin.localeCompare(b.coin) ||
       (b.block ?? -1)-(a.block ?? -1) || a.id.localeCompare(b.id));
   }
-  async function readJson(url, timeout=15000) {
-    const response = await root.fetch(url,{credentials:"omit",cache:"no-store",signal:AbortSignal.timeout(timeout)});
-    if (!response.ok) throw Error("HTTP " + response.status);
-    return response.json();
+  async function readJson(url, timeout=15000, parent) {
+    const controller=new AbortController();
+    const abort=()=>controller.abort();
+    if (parent?.aborted) abort();
+    else parent?.addEventListener("abort",abort,{once:true});
+    const timer=root.setTimeout(abort,timeout);
+    try {
+      const response = await root.fetch(url,{credentials:"omit",cache:"no-store",signal:controller.signal});
+      if (!response.ok) throw Error("HTTP " + response.status);
+      return await response.json();
+    } finally {
+      root.clearTimeout(timer);
+      parent?.removeEventListener("abort",abort);
+    }
   }
-  async function readCatalog(manifest, selected) {
-    const meta = await readJson(manifest);
+  async function readCatalog(manifest, selected, signal) {
+    const meta = await readJson(manifest,15000,signal);
     if (!safePath(meta.defaultIndex)) throw Error("Invalid archive index");
-    const index = await readJson(new URL(meta.defaultIndex,manifest),30000);
+    const index = await readJson(new URL(meta.defaultIndex,manifest),30000,signal);
     const records = Array.isArray(index) ? index : index.transactions;
     if (!Array.isArray(records)) throw Error("Invalid archive catalog");
     return {...catalogRows(records,selected,manifest), count:records.length};
@@ -123,7 +133,7 @@
   root.CHISEL_GALLERY = Object.freeze({catalogRows,mergeRows,readCatalog,decodePreview,recordUrl,galleryLayout,swipeDirection});
   if (typeof document === "undefined") return;
   const $ = id => document.getElementById(id), gallery=$("gallery");
-  let config={}, rows=[], page=0, generation=0, viewGeneration=0;
+  let config={}, rows=[], page=0, viewGeneration=0, renderYear="", catalogController=null;
   let density=2, layout=null, pageSize=48;
   function updateLayout() {
     const rect=gallery.getBoundingClientRect();
@@ -182,7 +192,7 @@
     },{rootMargin:"160px"}) : null;
     for (const row of rows.slice(page*pageSize,(page+1)*pageSize)) {
       const link=document.createElement("a"), img=document.createElement("img"), label=document.createElement("small");
-      link.href=recordUrl(row,location.href,$("year").value);
+      link.href=recordUrl(row,location.href,renderYear);
       img.loading="lazy";img.draggable=false;link.draggable=false;img.alt=row.coin.toUpperCase()+" preview "+row.id.slice(0,12);
       label.textContent=row.coin.toUpperCase()+" · "+(row.block===null?"":row.block+" · ")+row.id;
       label.title=label.textContent;
@@ -204,18 +214,37 @@
     $("prev").disabled=page===0;$("next").disabled=page+1>=count;
     $("smaller").disabled=density===0;$("larger").disabled=density===DENSITIES.length-1;
   }
+  function setCatalogBusy(value) {
+    gallery.setAttribute("aria-busy",String(value));
+    if (value) for (const id of ["prev","next","smaller","larger"]) $(id).disabled=true;
+  }
   async function load() {
-    const token=++generation,year=$("year").value,manifest=new URL(config.archiveManifests[year],location.href),coin=$("coin").value;
-    $("status").textContent="Loading "+year+"…";
-    rows=[];page=0;render();
+    catalogController?.abort();
+    const controller=new AbortController();
+    catalogController=controller;
+    const signal=controller.signal,year=$("year").value;
+    const manifest=new URL(config.archiveManifests[year],location.href),coin=$("coin").value;
+    $("status").textContent="Please wait: loading "+year+" gallery…";
+    setCatalogBusy(true);
     const proxy=String(config.fileProxyUrl||"").replace(/\/$/,"");
-    const optional=(url,timeout)=>readJson(url,timeout).catch(()=>null);
+    const optional=(url,timeout)=>readJson(url,timeout,signal).catch(()=>null);
     const [catalog,published,live]=await Promise.all([
-      readCatalog(manifest,coin).catch(()=>null),
+      readCatalog(manifest,coin,signal).catch(()=>null),
       coin!=="mvc"?optional(new URL("thumbnails/bsv/index.json",manifest),5000):null,
       coin!=="mvc"&&proxy?optional(proxy+"/v1/bsv-thumbnails?year="+year,5000):null
     ]);
-    if (token!==generation) return;
+    if (catalogController!==controller || signal.aborted) return;
+    catalogController=null;
+    setCatalogBusy(false);
+    if (!catalog && !published && !live) {
+      $("status").textContent="Gallery unavailable for "+year+"."+ (rows.length?" The previous selection is still shown.":" Try refreshing.");
+      if (rows.length) {
+        $("prev").disabled=page===0;$("next").disabled=page+1>=Math.ceil(rows.length/pageSize);
+        $("smaller").disabled=density===0;$("larger").disabled=density===DENSITIES.length-1;
+      }
+      return;
+    }
+    renderYear=year;page=0;
     rows=mergeRows(catalog?.rows||[],[[published,false],[live,true]],manifest,proxy,year,coin);
     const parts=[rows.length+" image records"];
     for (const c of COINS) if (coin==="all"||coin===c) parts.push(c.toUpperCase()+" "+rows.filter(row=>row.coin===c).length);
@@ -229,12 +258,14 @@
     render();
   }
   function turnPage(delta) {
+    if (catalogController) return;
     const target=page+delta;
     if (target<0 || target>=Math.ceil(rows.length/pageSize)) return;
     page=target;
     render();
   }
   function changeDensity(delta) {
+    if (catalogController) return;
     const target=density+delta;
     if (target<0 || target>=DENSITIES.length) return;
     density=target;
@@ -242,7 +273,7 @@
   }
   $("prev").onclick=()=>turnPage(-1);$("next").onclick=()=>turnPage(1);
   $("smaller").onclick=()=>changeDensity(-1);$("larger").onclick=()=>changeDensity(1);
-  root.addEventListener("resize",()=>{if(updateLayout()) render();});
+  root.addEventListener("resize",()=>{if(!catalogController && updateLayout()) render();});
   let gesture=null, suppressClickUntil=0;
   gallery.addEventListener("pointerdown",event=>{
     suppressClickUntil=0;
@@ -275,7 +306,7 @@
     }
   },true);
   $("year").onchange=load;$("coin").onchange=load;$("refresh").onclick=load;
-  root.addEventListener("pagehide",resetView);
+  root.addEventListener("pagehide",event=>{if (!event.persisted) { catalogController?.abort(); resetView(); }});
   readJson("chisel.portal.config.json").then(doc=>{
     config=doc;
     const years=Object.keys(doc.archiveManifests||{}).filter(y=>/^\d{4}$/.test(y)).sort();
