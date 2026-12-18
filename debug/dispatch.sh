@@ -1424,3 +1424,15 @@ if [[ "$status" == current && "$sync_enabled" == true && "$sync_status" == not-n
         printf 'XEC incremental capture result needs verification.\n' >&2
     fi
 fi
+
+# A successful committed receipt and its sealed manifest gate publication.
+# Python rechecks the capture program's immutable Git blob, raw TXIDs and
+# projection before using the guarded existing annual V2 writer.
+if [[ "$status" == current && "$sync_enabled" == true && "$sync_status" == not-needed ]] &&
+   git -C "$core" show "$local_rev:debug/xec-incremental-ingestion-001-v1.ts" 2>/dev/null |
+      grep -Fxq 'CHISEL XEC INCREMENTAL INGESTION EXIT CODE=0' &&
+   ! git -C "$core" cat-file -e "$local_rev:debug/xec-incremental-publication-001-v1.ts" 2>/dev/null; then
+    if ! bash "$core/debug/dispatch-xec-incremental-publication.sh" "$core" "$state" "$local_rev"; then
+        printf 'XEC incremental publication requires verification.\n' >&2
+    fi
+fi

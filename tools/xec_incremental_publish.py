@@ -15,6 +15,7 @@ from xec_chat_publish import publish_year
 from xec_incremental_ingestion import ID, PAGES, SCHEMA, SIZE, WORKLOAD, YEAR, digest, drop_messages, native_outputs, txhash
 
 RECEIPT="debug/xec-incremental-ingestion-001-v1.ts"
+CAPTURE_PROGRAM_BLOB="01caaf5fab0dc0dae395ebc37fcbf4463e3e2a98"
 
 def records(receipt, content):
     require(b"CHISEL XEC INCREMENTAL INGESTION EXIT CODE=0" in receipt.splitlines(),"capture-not-successful")
@@ -63,7 +64,15 @@ def main():
         work=private_state(a.state); require(not any(work.iterdir()),"publish-state-not-empty")
         stage=private_state(dispatch/WORKLOAD/"stage")
         manifest=regular(stage,"manifest.json").read_bytes(); require(len(manifest)<=2*1024*1024,"manifest-size")
-        selected=records(commands(core)("show","HEAD:"+RECEIPT),manifest)
+        git=commands(core)
+        receipt=git("show","HEAD:"+RECEIPT)
+        revisions=re.findall(rb"(?m)^sourceRevision=([0-9a-f]{40})$",receipt)
+        require(len(revisions)==1,"invalid-capture-revision")
+        revision=revisions[0].decode()
+        require(git("merge-base","--is-ancestor",revision,"HEAD")==b"" and
+                git("rev-parse",revision+":tools/xec_incremental_ingestion.py").decode().strip()==CAPTURE_PROGRAM_BLOB,
+                "capture-source-drift")
+        selected=records(receipt,manifest)
         outcome=publish_year(core,work,stage,YEAR,selected,projection_fn=projection,preserve_duplicate_pairs=True) if selected else {"year":YEAR,"records":0,"status":"nothing-to-publish"}
         print(json.dumps(outcome,sort_keys=True),flush=True)
         return 0
