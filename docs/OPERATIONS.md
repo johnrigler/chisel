@@ -454,3 +454,8 @@ their txid and staged with native metadata sidecars at the v2 coordinates under 
 state. The annual root-custody cutover is still pending, so the job does not
 add root-layout files to live annual archives ahead of their readers and
 indexers. It reports this distinction explicitly.
+
+
+## XECX message-bearing airdrop cohort study (2026-12-17 MT)
+
+Operator requested a read-only dispatcher investigation of why his address first appears in the August 19 XECX-targeted message-bearing airdrop. The archived August 18 and 19 transactions have 1,670 and 1,708 distinct payment scripts; 39 joined and one left. The fixed `xec-airdrop-cohort-001` diagnostic revalidates the two anchors and reads ascending confirmed address histories for the operator-approved focus script and up to three other new, three retained, and three departed scripts. It computes XECX token-atom balances before each anchor block, records same-block ambiguity and incomplete coverage, and deliberately does not infer wallet-level identity, Agora custody, unconfirmed eligibility or the sender's minimum/exclusion settings. It uses the pinned FileProxy Chronik GET transport (45 requests total, two-second spacing, shared daily budget and backoff); cached pages resume on waiting slices. Only a sanitized aggregate receipt at `debug/xec-airdrop-cohort-001-v1.ts` is returned; no recipient addresses, private keys, transactions or archive changes. Seven mocked tests and shell syntax checks pass. Remote execution remains unverified until the receipt arrives. Cashtab's independent reference implementation is at https://github.com/Bitcoin-ABC/bitcoin-abc/blob/master/cashtab/src/airdrop/index.ts .
