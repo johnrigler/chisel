@@ -91,7 +91,7 @@ def merge(doc,rows):
     if isinstance(doc,dict) and "records" in doc:doc["records"]=len(allrows)
     return doc
 
-def publish_year(core,work,stage,year,items,projection_fn=projection):
+def publish_year(core,work,stage,year,items,projection_fn=projection,*,preserve_duplicate_pairs=False):
     repo=f"johnrigler/chisel_{year}"
     uri=f"https://github.com/{repo}.git"
     api=parse(gh("repos/"+repo))
@@ -114,7 +114,14 @@ def publish_year(core,work,stage,year,items,projection_fn=projection):
         raw=regular(stage/str(year),path).read_bytes()
         sidebytes=regular(stage/str(year),side).read_bytes()
         rows.append(projection_fn(item,raw,parse(sidebytes)))
-        files[path]=raw; files[side]=sidebytes
+        if preserve_duplicate_pairs and ((archive/path).exists() or (archive/side).exists()):
+            existing=regular(archive,path).read_bytes()
+            old=parse(regular(archive,side).read_bytes())
+            require(existing==raw and old.get("txid")==item["txid"] and old.get("wireSha256")==digest(raw)
+                    and old.get("blockHeight")==item["height"] and old.get("blockTime")==item["blockTime"]
+                    and old.get("blockHash")==item["blockHash"],"existing-native-custody-conflict")
+        else:
+            files[path]=raw; files[side]=sidebytes
     new=install(archive,files)
     if new:g("add","--",*sorted(new))
     p=archive/SELECTED
