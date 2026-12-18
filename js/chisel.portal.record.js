@@ -58,10 +58,19 @@
     const n = Number(value);
     return Number.isSafeInteger(n) && n >= 0 ? n : null;
   }
+  function rootArchivePathInfo(path) {
+    const m=/^(evm\/[1-9][0-9]*|[a-zA-Z0-9]+)\/([0-9]+)\/([0-9]+)\/([a-f0-9]{64})\.(tx|json)$/.exec(String(path||""));
+    if (!m) return null;
+    const coin=m[1]==="xec"?"ecash":m[1].split("/")[0],height=Number(m[3]),chainId=m[1].split("/")[1];
+    if (!COINS.includes(coin) || (coin==="evm" && !chainId) || !Number.isSafeInteger(height) || String(height)!==m[3] || String(Math.floor(height/1000))!==m[2]) return null;
+    return {coin,height,chainId,txid:m[4]};
+  }
   function archiveLocation(value) {
     try {
       const u = new URL(value);
       if (u.protocol !== "https:" || u.username || u.password || u.search || u.hash) return null;
+      const rootMatch = u.hostname === "raw.githubusercontent.com" ? u.pathname.match(/^\/johnrigler\/chisel_(20\d{2})\/(?:main|[a-f0-9]{40})\/(.+)$/) : null;
+      if (rootMatch && rootArchivePathInfo(rootMatch[2])) return {year:Number(rootMatch[1]),path:rootMatch[2],root:true};
       const m = u.hostname === "raw.githubusercontent.com" ? u.pathname.match(/^\/johnrigler\/chisel_(20\d{2})\/main\/data\/(transactions\/[A-Za-z0-9_.\/-]+\.(?:json|tx))$/) :
         u.hostname === "johnrigler.github.io" ? u.pathname.match(/^\/chisel_(20\d{2})\/data\/(transactions\/[A-Za-z0-9_.\/-]+\.(?:json|tx))$/) : null;
       if (!m || m[2].split("/").some(p => !p || p === "." || p === "..")) return null;
@@ -75,6 +84,10 @@
       block >= r[1] && (r[2] === null || Number.isSafeInteger(r[2]) && block <= r[2])).map(r=>r[0]);
   }
   function archiveDataUrl(year, path, txid, coin) {
+    if (!/^20\d{2}$/.test(String(year))) return "";
+    const rootPath = rootArchivePathInfo(path);
+    if (rootPath) return rootPath.coin===coin && rootPath.txid===txid ?
+      "https://raw.githubusercontent.com/johnrigler/chisel_"+year+"/main/"+path : "";
     if (!/^20\d{2}$/.test(String(year)) || !/^[a-zA-Z0-9_.\/-]+$/.test(path || "") ||
         !String(path).startsWith("transactions/" + coin + "/") ||
         String(path).split("/").some(p=>!p || p==="." || p==="..") ||
@@ -114,9 +127,9 @@
       (stamp > 0 && Number.isFinite(stamp) ? new Date(stamp * 1000).getUTCFullYear() : null);
     const txid = String(row.txid || "").toLowerCase();
     const chain = row.chainId || row.summary?.chainId;
-    if (row.archivePathBase === "root") {
+    if (row.archivePathBase === "root" || location?.root) {
       const coordinates = rootArchiveCoordinates(coin,height,txid,chain);
-      const actualRoot = String(row.staticRawPath || row.archivePath || "");
+      const actualRoot = String(location?.root ? location.path : row.staticRawPath || row.archivePath || "");
       const match = coordinates && [".tx",".json"].some(ext=>actualRoot === coordinates.directory+txid+ext);
       return {blockHeight:height,year,path:match ? actualRoot : "", pending:false, coordinates, root:true};
     }

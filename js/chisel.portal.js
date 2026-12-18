@@ -8667,7 +8667,9 @@
     if (!row?.raw || canonicalCoinForRow(row) !== "mvc" || mvcCaptureRequests.has(row)) return;
     const txid = String(row.txid || "").toLowerCase(), height = api.blockHeight(row);
     if (!TXID_RE.test(txid) || height === null || height < 1 ||
-        api.archiveLocation(recordDataUrl(row)) || extractTxid(row.raw).toLowerCase() !== txid) return;
+        extractTxid(row.raw).toLowerCase() !== txid) return;
+    const knownSource=recordDataUrl(row), knownLocation=api.archiveLocation(knownSource);
+    if (knownLocation && (!knownLocation.root || api.archiveInfo(row,knownSource).path)) return;
     const base = getFileProxyUrl();
     if (!base) return;
     mvcCaptureRequests.add(row);
@@ -8708,6 +8710,11 @@
           row.archiveYear = Number(result.archiveYear);
           row.staticRawUrl = source;
           row.archiveRoot = "chisel_"+result.archiveYear;
+          if (api.archiveLocation(source)?.root) {
+            row.archivePathBase = "root";
+            row.archivePath = path;
+            row.staticRawPath = path;
+          }
           update("Archived in GitHub · awaiting public archive verification");
           return;
         }

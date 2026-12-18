@@ -914,3 +914,17 @@ test("v2 archive links use published positional route and exact pinned root cust
   assert.equal(await f.record.verifyArchivePage(row,"",async(url,opts)=>
     url===annual+"archive-layout.json" ? {ok:false} : request(url,opts)),"");
 });
+
+test("direct root MVC URL and FileProxy custody coordinates resolve without a legacy wrapper", () => {
+  const f=fixture(), id="a".repeat(64), path="mvc/203/203803/"+id+".tx";
+  const raw="https://raw.githubusercontent.com/johnrigler/chisel_2026/main/"+path;
+  const row={coin:"mvc",txid:id,blockHeight:203803,staticRawUrl:raw};
+  assert.equal(f.record.archiveDataUrl(2026,path,id,"mvc"),raw);
+  assert.equal(f.record.archiveDataUrl(2026,path,id,"bsv"),"");
+  assert.equal(f.record.archiveDataUrl(2026,path.replace("/203/","/204/"),id,"mvc"),"");
+  assert.equal(f.record.archiveLocation(raw).root,true);
+  assert.equal(f.record.archivePageUrl(row,raw),"https://johnrigler.github.io/chisel_2026/#mvc/203803/"+id);
+  assert.equal(f.record.archivePageUrl({...row,blockHeight:203804},raw),"");
+  assert.equal(f.record.archivePageUrl({...row,txid:"b".repeat(64)},raw),"");
+  assert.equal(f.record.archiveLocation(raw.replace("raw.githubusercontent.com","other.invalid")),null);
+});
