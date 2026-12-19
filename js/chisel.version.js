@@ -3,7 +3,7 @@
 
   // Single source of truth for the Chisel application release.
   // Increment for every published update to main; preserve earlier ledger protocol versions.
-  const version = '2.10.67';
+  const version = '2.10.68';
   if (!/^\d+\.\d+\.\d+$/.test(version)) {
     throw new Error('Invalid Chisel release version.');
   }
@@ -11,6 +11,21 @@
 
   // Standalone pages can opt in without copying a version string.
   if (typeof document !== 'undefined') {
+    // A project site on GitHub Pages can navigate directly to its account
+    // homepage, even when it was launched without any browser history.
+    // Do not guess a parent on IPFS, custom domains or local deployments.
+    const parentLink = document.getElementById('headerParentLink');
+    if (parentLink && root.location) {
+      const location = new URL(root.location.href);
+      const githubPages = /^([a-z0-9]+(?:-[a-z0-9]+)*)\.github\.io$/i.test(location.hostname);
+      const rootDocument = /^\/[^/]+\.html?$/i.test(location.pathname);
+      if (['http:', 'https:'].includes(location.protocol) && githubPages &&
+          location.pathname.split('/').some(Boolean) && !rootDocument) {
+        parentLink.href = location.origin + '/';
+        parentLink.hidden = false;
+      }
+    }
+
     // The index shell is already visible here; no crypto, ledger or RPC dependency.
     const badge = document.getElementById('version');
     if (badge && document.body && document.getElementById('headerCurrency')) {

@@ -2289,6 +2289,8 @@
     .headerIdentityName { white-space:nowrap; overflow:hidden; text-overflow:ellipsis; max-width:25ch; color:#e6edf3; font-weight:700; }
     .headerIdentityBalance { white-space:nowrap; font-size:11px; color:#91a4b7; }
     .headerIcon { flex:0 0 auto; width:34px; height:34px; display:grid; place-items:center; text-decoration:none; font-size:20px; background:#1d2630; color:#e6edf3; border:1px solid #344150; border-radius:9px; }
+    #headerParentLink[hidden] { display:none !important; }
+    #headerParentLink:focus-visible { outline:2px solid #8baded; outline-offset:2px; }
     button.headerIcon { padding:0; cursor:pointer; font-weight:700; letter-spacing:0; }
     button.headerIcon:disabled { opacity:.45; cursor:default; }
     button.headerIcon:focus-visible { outline:2px solid #8baded; outline-offset:2px; }
@@ -2473,6 +2475,7 @@
   <header>
     <div class="shell">
       <div class="topBar">
+        <a class="headerIcon" id="headerParentLink" aria-label="Go to GitHub Pages home" title="Go to GitHub Pages home" referrerpolicy="no-referrer" hidden>←</a>
         <div class="headerBrand"><h1>Chisel</h1><p id="version" class="muted">chisel v2.9.68</p></div>
         <div class="headerIdentity" id="headerIdentity" title="Current public identity; open menu for account actions">
           <label class="headerCurrencyLabel" for="headerCurrency">Currency</label>
@@ -2562,7 +2565,7 @@
       setInterval(tick, 1000);
     })();
   </script>
-  <script src="js/chisel.version.js?rev=20261218-pin-label-v21067"></script>
+  <script src="js/chisel.version.js?rev=20261218-parent-home-v21068"></script>
   <main inert>
     <section class="panel">
       <div class="modeNav" aria-label="Chisel modes">

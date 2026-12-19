@@ -30,3 +30,46 @@ test('one canonical release value is shared by Chisel pages', async () => {
   assert.ok(qr.indexOf('js/chisel.version.js?rev=') < qr.indexOf('vendor/html5-qrcode.min.js'), 'load release before QR runtime');
   assert.match(main, /<script src="js\/app\.js\?rev=[^"]+"[^>]*><\/script>/);
 });
+
+test('project header links directly to its GitHub Pages account home, without state', async () => {
+  const release = await source('js/chisel.version.js');
+  const main = await source('index.html');
+  assert.match(main, /id="headerParentLink"[^>]*referrerpolicy="no-referrer" hidden>←<\/a>/);
+  assert.match(main, /#headerParentLink\[hidden\]\s*\{\s*display:none !important;\s*\}/);
+  const visit = href => {
+    const link = { hidden: true, href: '' };
+    vm.runInNewContext(release, {
+      URL,
+      window: { location: { href } },
+      document: {
+        getElementById: id => id === 'headerParentLink' ? link : null,
+        querySelector: () => null
+      }
+    });
+    return link;
+  };
+  for (const href of [
+    'https://johnrigler.github.io/chisel/',
+    'https://johnrigler.github.io/chisel',
+    'https://johnrigler.github.io/chisel/index.html?mode=portal#record',
+    'https://johnrigler.github.io/chisel_2026/#mvc/123/abc',
+    'https://johnrigler.github.io/chisel/tools/decoder/index.html',
+    'https://johnrigler.github.io/repo.html/'
+  ]) {
+    assert.deepEqual(visit(href), { hidden: false, href: 'https://johnrigler.github.io/' });
+  }
+  assert.deepEqual(visit('https://another-owner.github.io/project/'), {
+    hidden: false, href: 'https://another-owner.github.io/'
+  });
+  for (const href of [
+    'https://johnrigler.github.io/',
+    'https://johnrigler.github.io/index.html?mode=portal',
+    'https://johnrigler.github.io/about.html',
+    'https://rigler.org/chisel/',
+    'https://ipfs.io/ipfs/bafy-example/chisel/',
+    'http://127.0.0.1:1132/chisel/',
+    'https://johnrigler.github.io.example.net/chisel/'
+  ]) {
+    assert.deepEqual(visit(href), { hidden: true, href: '' });
+  }
+});
