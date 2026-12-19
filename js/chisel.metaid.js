@@ -55,11 +55,13 @@
   }
   const mvcTextCache = new Map();
   function mvcArchiveReader(year, {request=root.fetch.bind(root), decode, signal}={}) {
-    const pending=new Map();
+    const pending=new Map(), verifiedPins=new Map(), queue=[];
     if (!/^20[0-9]{2}$/.test(String(year)) || typeof decode!=="function") return () => Promise.resolve(null);
     const annual="https://johnrigler.github.io/chisel_"+year+"/";
     const base="https://raw.githubusercontent.com/johnrigler/chisel_"+year+"/";
-    let publication;
+    // Limit each open record to 32 preview attempts, with two active PIN reads.
+    // Settled requests must not permanently occupy a concurrency slot.
+    let publication, active=0, attempts=0;
     async function bounded(url,limit) {
       if (signal?.aborted) throw Error("Canceled");
       const timeout=AbortSignal.timeout(9000), opts={credentials:"omit",referrerPolicy:"no-referrer",redirect:"error",
@@ -81,19 +83,19 @@
     }
     const json=async(url,limit)=>JSON.parse(new TextDecoder().decode(await bounded(url,limit)));
     function pinned() {
-      return publication ||= (async()=>{
+      if(publication)return publication;
+      const task=(async()=>{
         const html=new TextDecoder().decode(await bounded(annual,512*1024));
         const tag=html.match(/<script type="application\/json" id="archive-source">([^<]*)<\/script>/);
         const data=JSON.parse(tag?.[1]||"null");
         if(!/^[a-f0-9]{40}$/.test(data?.revision||"") || data.rawBase!==base+data.revision+"/") throw Error("Archive revision unavailable");
         return data;
       })();
+      publication=task;
+      task.catch(()=>{if(publication===task)publication=undefined;});
+      return task;
     }
-    return function resolve(pin) {
-      if(!/^[0-9a-f]{64}i0$/.test(pin)||signal?.aborted) return Promise.resolve(null);
-      if(pending.has(pin)) return pending.get(pin);
-      if(pending.size>=2) return Promise.resolve(null);
-      const task=(async()=>{
+    async function lookup(pin) {
         const id=pin.slice(0,64), slice=id.slice(0,2), src=await pinned();
         const cacheKey=year+":"+src.revision+":"+pin;
         if(mvcTextCache.has(cacheKey))return mvcTextCache.get(cacheKey);
@@ -114,8 +116,31 @@
         const verified={...model,year,revision:src.revision,archivePath:path,block:Number(m[2]),record:annual+"#mvc/"+m[2]+"/"+id};
         if(mvcTextCache.size>=64)mvcTextCache.delete(mvcTextCache.keys().next().value);
         mvcTextCache.set(cacheKey,verified);return verified;
-      })().catch(()=>null);
-      pending.set(pin,task); return task;
+    }
+    function pump() {
+      while(queue.length && (signal?.aborted || active<2)) {
+        const {pin,finish}=queue.shift();
+        if(signal?.aborted) {pending.delete(pin);finish(null);continue;}
+        active++;
+        lookup(pin).catch(()=>null).then(result=>{
+          active--;pending.delete(pin);
+          if(signal?.aborted)result=null;
+          if(result)verifiedPins.set(pin,result);
+          finish(result);pump();
+        });
+      }
+    }
+    signal?.addEventListener("abort",pump,{once:true});
+    return function resolve(pin) {
+      if(!/^[0-9a-f]{64}i0$/.test(pin)||signal?.aborted) return Promise.resolve(null);
+      if(verifiedPins.has(pin))return Promise.resolve(verifiedPins.get(pin));
+      if(pending.has(pin))return pending.get(pin);
+      if(attempts>=32)return Promise.resolve(null);
+      attempts++;
+      let finish;
+      const task=new Promise(resolve=>{finish=resolve;});
+      pending.set(pin,task);queue.push({pin,finish});pump();
+      return task;
     };
   }
   function inlinePin(doc, ref, resolve, label) {

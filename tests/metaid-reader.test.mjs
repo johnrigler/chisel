@@ -164,6 +164,56 @@ test("MVC archive reader uses a deployed pin, bounded canonical custody and the 
  assert.equal(await wrong(pin),null);
 });
 
+test("MVC PIN previews drain a bounded two-reader queue instead of abandoning the third PIN",async()=>{
+ const year=2026, revision="2".repeat(40), annual="https://johnrigler.github.io/chisel_2026/";
+ const raw="https://raw.githubusercontent.com/johnrigler/chisel_2026/"+revision+"/";
+ const publication='<script type="application/json" id="archive-source">'+JSON.stringify({revision,rawBase:raw})+'</script>';
+ const pins=["aa","bb","cc","dd","ee"].map(prefix=>prefix.repeat(32)+"i0");
+ let active=0,maxActive=0,publications=0;
+ const visited=[];
+ const resolve=api.mvcArchiveReader(year,{request:async url=>{
+  if(url===annual){publications++;return new Response(publication);}
+  const prefix=url.match(/custody\/([a-f0-9]{2})\.json$/)?.[1];
+  assert.ok(prefix);visited.push(prefix);
+  active++;maxActive=Math.max(maxActive,active);
+  await new Promise(resolve=>setImmediate(resolve));
+  active--;
+  return Response.json({schema:"chisel-custody-shard-v1",year,prefix,pathBase:"root",records:[]});
+ },decode:()=>{throw Error("missing PIN must not be decoded");}});
+ const requests=pins.map(resolve);
+ assert.equal(resolve(pins[2]),requests[2],"queued PINs share the in-flight promise");
+ assert.deepEqual(await Promise.all(requests),pins.map(()=>null));
+ assert.deepEqual(visited,["aa","bb","cc","dd","ee"]);
+ assert.equal(maxActive,2);assert.equal(publications,1);
+ await resolve("ff".repeat(32)+"i0");
+ assert.equal(visited.at(-1),"ff","settled work releases its slot");
+ for(let i=0;i<40;i++)await resolve(i.toString(16).padStart(64,"0")+"i0");
+ assert.equal(visited.length,32,"a record cannot cause unbounded prefetch");
+});
+
+test("MVC PIN previews can retry a failed publication lookup and cancel queued work",async()=>{
+ const year=2026, revision="3".repeat(40), annual="https://johnrigler.github.io/chisel_2026/";
+ const raw="https://raw.githubusercontent.com/johnrigler/chisel_2026/"+revision+"/";
+ const publication='<script type="application/json" id="archive-source">'+JSON.stringify({revision,rawBase:raw})+'</script>';
+ const id="ab".repeat(32)+"i0";
+ let calls=0,shards=0;
+ const retry=api.mvcArchiveReader(year,{request:async url=>{
+  if(url===annual){if(++calls===1)throw Error("temporary failure");return new Response(publication);}
+  shards++;return Response.json({schema:"chisel-custody-shard-v1",year,prefix:"ab",pathBase:"root",records:[]});
+ },decode:()=>{throw Error("unexpected decode");}});
+ assert.equal(await retry(id),null);
+ assert.equal(await retry(id),null);
+ assert.equal(calls,2);assert.equal(shards,1,"a failed publication promise must not poison later lookups");
+ const stop=new AbortController();let release,started=0;
+ const canceled=api.mvcArchiveReader(year,{signal:stop.signal,request:async url=>{
+  if(url===annual)return new Promise(resolve=>{release=()=>resolve(new Response(publication));started++;});
+  throw Error("no shard should be fetched after cancellation");
+ },decode:()=>{throw Error("unexpected decode");}});
+ const tasks=[id,"cd".repeat(32)+"i0","ef".repeat(32)+"i0"].map(canceled);
+ stop.abort();assert.equal(await tasks[2],null);assert.equal(started,1);
+ release();assert.deepEqual(await Promise.all(tasks),[null,null,null]);
+});
+
 test('archived PINs expand in place while keeping the explicit original link and plaintext', async()=>{
  const doc={createTextNode:text=>({text}),createElement:tag=>({tag,style:{},children:[],
    appendChild(x){this.children.push(x)},setAttribute(){},addEventListener(){}})};

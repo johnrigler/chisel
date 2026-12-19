@@ -4164,6 +4164,7 @@
     if (row.rawCachePromise) return row.rawCachePromise;
 
     const options = Object.assign({}, opts || {}, { quiet: true, throwOnError: true });
+    row.fileProxySaveState = "pending";
     row.rawCachePromise = autoSaveTransactionMaybe(row.raw, row.txid, rowIndexEntry(row), options);
     try {
       const saved = await row.rawCachePromise;
@@ -4172,13 +4173,17 @@
         row.rawCacheSavedAt = Date.now();
         row.rawCacheError = "";
       }
+      row.fileProxySaveState = saved && saved.path ? "acknowledged" : "unconfirmed";
       return saved;
     } catch (error) {
+      row.fileProxySaveState = "failed";
       row.rawCacheError = error.message || String(error);
       console.warn("Portal raw address-result cache failed:", error);
       return null;
     } finally {
       delete row.rawCachePromise;
+      if (state.portalRowKeys[row.key] === row &&
+          (state.expandedRowKeys[row.key] || recordView?.currentRow() === row)) requestPortalRender();
     }
   }
 
@@ -4219,12 +4224,13 @@
       txidVerified: true, wireSha256: checksum});
   }
 
-  async function loadLocalTransaction(txid, coin) {
+  async function loadLocalTransaction(txid, coin, options) {
     const requestedCoin = normalizeCoinName(coin || "");
     const lookupCoin = requestedCoin && requestedCoin !== "unknown" ? requestedCoin : "";
     let json;
-    try { json = await fileProxyJson("/tx", { txid: txid, coin: lookupCoin, native: "1" }, 12000); }
+    try { json = await fileProxyJson("/tx", { txid: txid, coin: lookupCoin, native: "1" }, options?.timeoutMs || 12000); }
     catch (error) {
+      if (options?.proxyOnly) throw error;
       try {
         const loaded = await loadStaticHttpTransaction(txid, lookupCoin);
         return {txid: txid, coin: lookupCoin, path: "", raw: loaded.json, source: "static", url: loaded.url};
@@ -4232,12 +4238,17 @@
     }
     const tx = json.format === "native" ? await decodeAnnualNativeCapture(json, txid, lookupCoin) :
       (json.json || tryParseJsonText(json.text) || { text: json.text, txid: txid });
+    const actualId = extractTxid(tx);
+    if ((actualId && actualId !== cleanTxid(txid)) ||
+        (json.coin && lookupCoin && normalizeCoinName(json.coin) !== lookupCoin)) {
+      throw new Error("FileProxy transaction identity does not match the requested network and TXID.");
+    }
     if (json.format === "native") {
       try { window.CHISEL_DIAGNOSTICS?.record("portal.native", "Verified native " + normalizeCoinName(json.coin) +
         " transaction from " + (json.source === "annual-sqlite" ? "annual-sqlite" : "FileProxy") +
         "; bytes=" + json.metadata.size + "; algorithm=" + tx.txidAlgorithm, {level:"info"}); } catch (_) {}
     }
-    return { txid: txid, coin: normalizeCoinName(lookupCoin || json.coin || tx.coin || tx.ticker || tx.chain || ""), path: json.path, raw: tx, source: json.source || "local" };
+    return { txid: txid, coin: normalizeCoinName(lookupCoin || json.coin || tx.coin || tx.ticker || tx.chain || ""), path: json.path, raw: tx, source: json.source || "local", fileProxyHit: true };
   }
 
   async function loadLocalTransactionPath(path, txid, coin) {
@@ -4264,6 +4275,7 @@
       coin: requestedCoin && requestedCoin !== "unknown" ? requestedCoin : normalizeCoinName(tx.coin || tx.ticker || tx.chain || ""),
       path: localPath,
       source: offline ? "browser-cache (offline)" : cached ? "browser-cache" : "local",
+      fileProxyHit: !cached && !offline,
       raw: tx
     };
   }
@@ -6993,7 +7005,7 @@
 
   function portalDisplayStamp(row) {
     return JSON.stringify([bsvThumbnailForRow(row), row.raw, row.summary, row.publication, row.index, row.localPath,
-      row.rawSourceUrl, row.blockTime, row.confirmed, row.ledgerObserved, row.loadError, row.dateLookupError,
+      row.rawSourceUrl, row.rawReadSource, row.fileProxySaveState, row.rawCacheSavedAt, row.blockTime, row.confirmed, row.ledgerObserved, row.loadError, row.dateLookupError,
       getPortalAnnotation(row), row.notepadStatus, state.personalAccount, !!state.pendingHydration[row.key],
       !!state.pendingDateLookup[row.key], !!state.attemptedFinanceLookup[row.key],
       rowExplorerUrl(row), portalRecordUrl(row), buzzArchivedImages(row).map(({row,asset})=>[asset.path,row.staticBaseUrl,row.staticRemoteBaseUrls]),
@@ -7303,17 +7315,22 @@
       if (fileProxyControlsAvailable() && canonicalCoinForRow(row) !== "evm") {
         const cache = document.createElement("button");
         cache.type = "button"; cache.className = "secondaryButton"; cache.textContent = "cache on FileProxy";
+        cache.disabled = row.fileProxySaveState === "pending";
         cache.onclick = function (event) {
           event.preventDefault(); event.stopPropagation();
+          if (row.fileProxySaveState === "pending") return;
+          row.fileProxySaveState = "pending";
           cache.disabled = true; feedback.textContent = "Saving to FileProxy…";
           saveTransactionToFileProxy(row.raw,row.txid,rowIndexEntry(row)).then(function (saved) {
             row.localPath = saved.path || row.localPath;
-            feedback.textContent = "FileProxy saved: " + (saved.path || saved.filename || row.txid);
-            requestPortalRender();
+            row.fileProxySaveState = saved.path ? "acknowledged" : "unconfirmed";
+            if (saved.path) row.rawCacheSavedAt = Date.now();
+            feedback.textContent = saved.path ? "FileProxy save acknowledged: " + saved.path : "FileProxy save not confirmed.";
           }).catch(function (error) {
+            row.fileProxySaveState = "failed";
             feedback.textContent = "FileProxy save failed: " + (error.message || String(error)) + ". Save JSON still works.";
             setStatus(feedback.textContent,true);
-          }).finally(function () { cache.disabled = false; });
+          }).finally(function () { cache.disabled = false; requestPortalRender(); });
         };
         technicalActions.appendChild(cache);
       }
@@ -7341,6 +7358,14 @@
     if (meta.textContent) technical.appendChild(meta);
     if (technicalActions.childNodes.length) technical.appendChild(technicalActions);
     if (actions.childNodes.length) header.appendChild(actions);
+    if (!(options && options.recordPage)) {
+      const storage = window.CHISEL_PORTAL_RECORD?.storageStatus?.(row,state.fileProxyAvailable);
+      if (storage) {
+        const status = document.createElement("p");
+        status.className = "muted"; status.setAttribute("role","status"); status.textContent = storage;
+        header.appendChild(status);
+      }
+    }
     header.appendChild(technical);
     container.appendChild(header);
 
@@ -7767,7 +7792,7 @@
   }
 
   // Public archive indexing hint, not a client-provided interpretation.
-  const hydrationHints = new Set();
+  const hydrationHints = new Map();
   function contributeHydrationHint(row) {
     if (!row || !row.raw || !configBool("contributePublicHydration", false)) return;
     const coin = String(canonicalCoinForRow(row) || "").toLowerCase();
@@ -7777,19 +7802,28 @@
     const chainId = coin === "evm" ? Number(row.raw.chainId || row.raw.tx?.chainId || row.index?.chainId) : 0;
     if (coin === "evm" && (!Number.isSafeInteger(chainId) || chainId <= 0)) return;
     const base = getFileProxyUrl(), key = base + ":" + coin + ":" + chainId + ":" + txid;
-    if (!base || hydrationHints.has(key) || hydrationHints.size >= 200) return;
-    hydrationHints.add(key);
+    if (!base) return;
+    const previous = hydrationHints.get(key);
+    if (previous ? previous.pending || previous.accepted || previous.attempts >= 3 || previous.retryAfter > Date.now() :
+      hydrationHints.size >= 200) return;
+    const hint = {pending:true,accepted:false,attempts:(previous?.attempts || 0)+1,retryAfter:0};
+    hydrationHints.set(key,hint);
+    const failed = () => {hint.pending=false;hint.retryAfter=Date.now()+60000;};
+    let timer;
     // Never block a reader, attach credentials, or change proxy health.
     try {
       const controller = new AbortController();
-      const timer = window.setTimeout(() => controller.abort(), 5000);
+      timer = window.setTimeout(() => controller.abort(), 5000);
       const body = coin === "evm" ? {coin,txid,chainId} : {coin,txid};
       fetch(base + "/v1/hydration-candidate", {
         method:"POST", headers:{"Content-Type":"application/json"},
         body:JSON.stringify(body), credentials:"omit", referrerPolicy:"no-referrer",
         signal:controller.signal, cache:"no-store"
-      }).catch(() => {}).finally(() => window.clearTimeout(timer));
-    } catch (_) {}
+      }).then(response => {
+        if (!response?.ok) {failed();return;}
+        hint.pending=false;hint.accepted=true;
+      }).catch(failed).finally(() => window.clearTimeout(timer));
+    } catch (_) {if(timer != null)window.clearTimeout(timer);failed();}
   }
 
   function hydratePortalRow(key, opts) {
@@ -7821,6 +7855,7 @@
       const loaded = await loadTransactionForRow(row, opts);
       if (generation !== state.portalLoadGeneration || state.portalRowKeys[key] !== row) return null;
       row.raw = loaded.json;
+      row.rawReadSource = observedTransactionSource(loaded);
       row.rawSourceUrl = loaded.url || row.rawSourceUrl || "";
       row.localPath = loaded.path || row.localPath;
       row.summary = mergePortalSummary(row.summary, extractSummary(loaded.json, rowIndexEntry(row)));
@@ -7833,9 +7868,26 @@
         Number(tx.confirmations) > 0 || Number(tx.block_height || tx.blockHeight) > 0);
       upsertPortalRow(row, { silent: true, deferSort: !!(opts && opts.deferSort),
         ledgerObserved: liveTx && confirmed });
+      if (loaded.saved?.path) {
+        row.fileProxySaveState = "acknowledged";
+        row.rawCacheSavedAt = Date.now();
+      } else if (Object.prototype.hasOwnProperty.call(loaded,"saved") && !loaded.cachePromise) {
+        row.fileProxySaveState = "unconfirmed";
+      }
       if (loaded.cachePromise) {
+        row.fileProxySaveState = "pending";
         loaded.cachePromise.then(function (saved) {
-          if (saved && state.portalRowKeys[key] === row) row.localPath = saved.path || row.localPath;
+          if (state.portalRowKeys[key] !== row) return;
+          if (saved?.path) {
+            row.localPath = saved.path;
+            row.rawCacheSavedAt = Date.now();
+          }
+          row.fileProxySaveState = saved?.path ? "acknowledged" : "unconfirmed";
+          requestPortalRender();
+        }).catch(function () {
+          if (state.portalRowKeys[key] !== row) return;
+          row.fileProxySaveState = "failed";
+          requestPortalRender();
         });
       }
       contributeHydrationHint(row);
@@ -8777,6 +8829,14 @@
     return "";
   }
 
+  function observedTransactionSource(loaded) {
+    if (loaded.fileProxyHit) return "fileproxy";
+    if (["live","browser-cache","browser-cache (offline)","archive","static"].includes(loaded.source)) return loaded.source;
+    // Manifest source badges (e.g. bundled/scan) are presentation metadata.
+    // A successful URL-backed file read is still a public file read.
+    return loaded.url ? "static" : "";
+  }
+
   // On-demand recovery for a catalog record whose original source has moved.
   // The year is a routing hint, never a claim that a transaction is present.
   async function recoverArchivedBsvRow(row) {
@@ -8839,6 +8899,20 @@
       catch (_) { return null; }
     }));
     let loaded = saved.find(Boolean);
+    // Keep the existing static/browser cache fast path. On an exact search
+    // miss, consult the network-qualified FileProxy cache before WhatsOnChain.
+    // Recovery callers already attempted the ordinary local-first reader.
+    if (!loaded && !(options && options.lookupOnly) && configBool("localFirstTransactions",true)) {
+      try {
+        const local = await loadLocalTransaction(txid,"bsv",{proxyOnly:true,timeoutMs:fileProxyReadTimeout()});
+        const tx = local && txObject(local.raw);
+        if (tx && extractTxid(local.raw) === txid &&
+            (Array.isArray(tx.vin) || Array.isArray(tx.inputs)) &&
+            (Array.isArray(tx.vout) || Array.isArray(tx.outputs))) {
+          loaded = {json:local.raw,source:local.source,coin:"bsv",path:local.path,fileProxyHit:true};
+        }
+      } catch (_) { /* Offline/missing FileProxy must not prevent a public read. */ }
+    }
     if (!loaded) {
       const url = "https://api.whatsonchain.com/v1/bsv/main/tx/hash/" + txid;
       const json = await staticTransport.request(url,{cache:"no-store",credentials:"omit",referrerPolicy:"no-referrer"},async function (response) {
@@ -8853,9 +8927,11 @@
     const summary = extractSummary(loaded.json,index);
     const row = upsertPortalRow({coin:"bsv",txid,index,raw:loaded.json,summary,
       blockTime:summary.blockTime || 0,rawSourceUrl:loaded.url,
-      staticRawUrl:loaded.source === "live" ? "" : loaded.url,
+      rawReadSource:observedTransactionSource(loaded),
+      localPath:loaded.path,
+      staticRawUrl:loaded.source === "live" || loaded.fileProxyHit ? "" : loaded.url,
       discoverySource:"exact-id-lookup"}, {silent:true});
-    return {row,source:loaded.source,url:loaded.url,json:loaded.json,coin:"bsv"};
+    return {row,source:loaded.source,url:loaded.url,json:loaded.json,coin:"bsv",fileProxyHit:!!loaded.fileProxyHit};
   }
 
   async function openSkulkerRecords(reader, scanUrl) {
@@ -8914,14 +8990,16 @@
         setStatus("Found " + matches.length + " matching catalog record(s).",false);
         return;
       }
-      setStatus("Searching saved BSV files, then WhatsOnChain…",false);
+      setStatus("Searching saved BSV files and FileProxy, then WhatsOnChain…",false);
       try {
         const result = await readExactBsvTransaction(id);
         if (token !== exactSearchSequence || exactPortalSearchId(box.value) !== id) return;
         setPortalFilterValue("bsv",true);
         state.portalPage = 1;
         requestPortalRender();
-        setStatus(result.source === "live" ? "BSV transaction retrieved from WhatsOnChain. Expand it to cache on FileProxy." : "BSV transaction found in static catalog files.",false);
+        setStatus(result.fileProxyHit ? "BSV transaction read from FileProxy." :
+          result.source === "live" ? "BSV transaction retrieved from WhatsOnChain. FileProxy persistence not confirmed." :
+          "BSV transaction found in static catalog files.",false);
       } catch (error) {
         if (token !== exactSearchSequence || exactPortalSearchId(box.value) !== id) return;
         setStatus("No available BSV result: " + (error.message || String(error)) + ". Other ledger providers were not queried.",true);
@@ -9066,7 +9144,7 @@
         if (route.blockHeight != null && window.CHISEL_PORTAL_RECORD.blockHeight(row) == null) row.blockHeight = route.blockHeight;
         if (route.archiveYear) row.archiveYear = route.archiveYear;
         if (route.dataUrl && !row.staticRawUrl) row.staticRawUrl = route.dataUrl;
-        if (row.raw) { contributeMvcCapture(row); return row; }
+        if (row.raw) { contributeHydrationHint(row); contributeMvcCapture(row); return row; }
         if (route.blockHeight != null || route.archiveYear) {
           // Boot binds the record reader before static config is assigned.
           // Yield once; then use the same configured registry as normal reads.
@@ -9117,7 +9195,7 @@
     if (row.archiveCatalogOnly && !row.archiveReference && !row.staticRawPath && !row.staticRawUrl) {
       try {
         const local = await loadLocalTransaction(row.txid, canonicalCoinForRow(row));
-        if (local && local.raw) return {json: local.raw, source: local.source || "local", path: local.path, coin: local.coin, url: local.url};
+        if (local && local.raw) return {json: local.raw, source: local.source || "local", path: local.path, coin: local.coin, url: local.url, fileProxyHit:local.fileProxyHit};
       } catch (error) { row.archiveLoadError = error.message || String(error); }
     }
     if (row.staticRawPath || row.staticRawUrl) {
@@ -9131,7 +9209,7 @@
     if (row.localPath) {
       try {
         const local = await loadLocalTransactionPath(row.localPath, row.txid, canonicalCoinForRow(row));
-        return { json: local.raw, source: local.source || "local", path: local.path, coin: local.coin, url: local.url };
+        return { json: local.raw, source: local.source || "local", path: local.path, coin: local.coin, url: local.url, fileProxyHit:local.fileProxyHit };
       } catch (error) {
         row.localPathLoadError = error.message || String(error);
       }
@@ -9192,7 +9270,7 @@
     if (configBool("localFirstTransactions", true)) {
       try {
         const local = await loadLocalTransaction(id, coin || (indexEntry && indexEntry.coin) || "");
-        if (local && local.raw) return { json: local.raw, source: local.source || "local", path: local.path, coin: local.coin, url: local.url };
+        if (local && local.raw) return { json: local.raw, source: local.source || "local", path: local.path, coin: local.coin, url: local.url, fileProxyHit:local.fileProxyHit };
       } catch (error) {}
     }
 

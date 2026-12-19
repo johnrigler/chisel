@@ -494,3 +494,39 @@ Native sample inspection independently checked all 12 double-SHA256 TXIDs. All 1
 Operator requested more messages after the initial 12 published and rendered. xec-chat-backfill-001 uses 100-row confirmed LOKAD pages, reads the latest ten pages and page zero for an index count (maximum 1,000 rows, 20 GET cap), reuses FileProxy's private cache/UTC quota/retry policy. Chronik's proto Tx/TxInput/TxOutput fields are serialized in native XEC order with canonical CompactSize; verify reported serialized size, double-SHA256 TXID, parsed output scripts and all 12 previously independently captured native SHA256 hashes before accepting a batch. Only exact chat/post or classic two-push chat with valid readable UTF-8 enters private annual staging. Report other marker shapes and failures separately; no text/address lists or per-TX manifest in the public receipt. Manifest sealed with SHA256, coverage and next older page; blocked if page counts/order or anchors disagree. No broadcast or annual writes. Four new mocked tests plus four capture tests pass. Remote result debug/xec-chat-backfill-001-v1.ts; publication is a subsequent receipt-pinned step. This is a bounded historical slice, not a complete census or persistent worker.
 
 Backfill 001 completed at 2026-12-18 11:44:28 UTC, 11 provider GETs, no reconstruction failures. 936 confirmed hits across pages 129–138 (April 2025–July 2026); all 12 original anchors match independently captured bytes. 348 new readable records (346 exact chat/post and two classic chat/message) in 2025, 576 unclassified hits (496 four-push hash, 73 three-push tips, five four-push nfts, two three-push pass). Do not interpret these other forms as conversational body or publish them as such. Next older page 128. Receipt debug/xec-chat-backfill-001-v1.ts; the private manifest is SHA256-sealed. 2.10.57 authorizes only this receipt-pinned manifest to the same isolated annual publisher, now accepting a specific projection callback so these verified formats get plain message bodies; unknown forms stay out of the common feed. Browser decoder now recognizes the documented two-push message too. 13 Python tests, 10 payload tests and release test pass. Publication needs receipt debug/xec-chat-backfill-publication-001-v1.ts. Full historical coverage and UI deployment remain unverified.
+
+## Browse-to-cache stabilization (2.10.69, 2026-12-19)
+
+The live FileProxy ping observed 1.0.24 while canonical FileProxy main
+advertised 1.0.25; this is an observed deployment gap, not a restart
+request. A read-only native XEC lookup returned source=annual-sqlite and
+empty path. Consequently a localPath or an enabled autosave setting is
+not proof of server persistence. Expanded and standalone Portal records
+now label the observed read source, FileProxy hits, pending saves,
+acknowledgements (readback not checked), failures and unchecked state.
+Archive publication/verification remains a separate indication.
+
+Exact BSV lookup retains the existing static/browser fast path and on
+a miss attempts a bounded, coin-qualified FileProxy exact lookup before
+WhatsOnChain; conflicts in reported TXID/network are rejected. The
+explicit archive-recovery fallback does not duplicate its existing
+local-first lookup. Offline/FileProxy misses leave public reads usable.
+No new cache-write or publication route is enabled. Previously failed
+identity-only hydration hints may be retried on a later browse after
+60 seconds, at most three attempts per identity and 200 identities per
+session; an accepted hint is not a persistence acknowledgement.
+
+MVC inline previews now queue up to 32 attempts per record with at most
+two concurrent PIN reads, deduplicate pending work, release settled
+slots, retry a failed publication lookup and cancel remaining work on
+navigation. Verified preview results retain the revision-qualified
+memory cache; durable PIN association storage and other formats are
+still separate work. Preserve the verified annual-revision and native
+decode checks.
+
+56 related test files (395 tests) passed locally using the exact source
+and required test fixtures from base 5b257a8 with the reviewed edits.
+Full CI/Pages and live browser readback need verification after commit.
+The existing 30-minute operational cycle tracks the remaining server
+cache/capture, deployed version, cold/warm readback, and durable PIN
+association work. No service restart or archive rewrite was performed.

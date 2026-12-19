@@ -14,6 +14,8 @@ function harness(staticResult, extra = {}) {
   const context = {
     URL, window:{location:{href:'https://example.test/'},CHISEL_PORTAL_RECORD:{encodeTxid:()=> 'base58'}},
     getCoinIndexByCoinName:()=>({coin:'bsv'}), normalizeCoinName:x=>x,
+    configBool:()=>true,fileProxyReadTimeout:()=>2000,
+    loadLocalTransaction:async()=>{throw Error("FileProxy missing");},
     getStaticDataSources:()=>['https://example.test/data/'],
     staticData:{sourceLocation:x=>({baseUrl:x}),joinDataPath:(a,b)=>a+b},
     staticTransport:{
@@ -42,6 +44,40 @@ test('static first, then BSV provider only on miss',async()=>{
   assert.equal(cached.calls.length,2);
   assert.equal((await live.api.readExactBsvTransaction(id)).source,'live');
   assert.equal(live.calls[2],'https://api.whatsonchain.com/v1/bsv/main/tx/hash/'+id);
+});
+
+test('exact BSV search reuses a network-qualified FileProxy hit without consulting the provider',async()=>{
+  const lookups=[],raw={txid:id,vin:[],vout:[]};
+  const f=harness(false,{loadLocalTransaction:async(txid,coin,opts)=>{
+    lookups.push([txid,coin,opts.proxyOnly,opts.timeoutMs]);
+    return {raw,source:"annual-sqlite",path:"",fileProxyHit:true};
+  }});
+  const result=await f.api.readExactBsvTransaction(id);
+  assert.deepEqual(lookups,[[id,"bsv",true,2000]]);
+  assert.equal(f.calls.length,2,"only the static probes, never WhatsOnChain");
+  assert.equal(result.fileProxyHit,true);
+  assert.equal(result.row.rawReadSource,"fileproxy","empty native archive path must still register a hit");
+  assert.equal(result.row.staticRawUrl,"");
+  assert.equal(result.row.localPath,"");
+});
+
+test('exact BSV lookup rejects a wrong or incomplete local record and falls back to the provider',async()=>{
+  for(const raw of [{txid:"b".repeat(64),vin:[],vout:[]},{txid:id}]){
+    const f=harness(false,{loadLocalTransaction:async()=>({raw,source:"legacy"})});
+    const result=await f.api.readExactBsvTransaction(id);
+    assert.equal(result.source,"live");assert.equal(result.fileProxyHit,false);
+    assert.match(f.calls.at(-1),/api\.whatsonchain\.com/);
+  }
+});
+
+test('static hits and disabling optional local-first reads do not invoke FileProxy',async()=>{
+  let calls=0;
+  const source=async()=>{calls++;throw Error("unexpected FileProxy read");};
+  const f=harness(true,{loadLocalTransaction:source});
+  assert.equal((await f.api.readExactBsvTransaction(id)).source,"static");
+  const disabled=harness(false,{configBool:()=>false,loadLocalTransaction:source});
+  assert.equal((await disabled.api.readExactBsvTransaction(id)).source,"live");
+  assert.equal(calls,0);
 });
 
 test('explicit recovery follows a known annual archive and validates exact catalog identity', async()=>{

@@ -373,6 +373,26 @@
     } catch (_) { return false; }
   }
 
+  // Only describe observed reads and save acknowledgements. A localPath may
+  // be an archive hint, and an annual SQLite read can have no localPath at all.
+  function storageStatus(row, fileProxyAvailable) {
+    if (!row?.raw || row.draftRecord) return "";
+    const source = row.rawReadSource || (row.discoverySource === "live-search" ? "live" : "");
+    const labels = {"fileproxy":"FileProxy hit","live":"ledger provider",
+      "browser-cache":"browser cache","browser-cache (offline)":"browser cache (offline)",
+      "static":"public file","archive":"public archive"};
+    const read = labels[source] || "loaded record";
+    let save;
+    if (source === "fileproxy") return "Read: FileProxy hit";
+    if (row.fileProxySaveState === "pending") save = "save pending";
+    else if (row.fileProxySaveState === "failed") save = "save failed";
+    else if (row.fileProxySaveState === "unconfirmed") save = "save not confirmed";
+    else if (row.fileProxySaveState === "acknowledged" || row.rawCacheSavedAt) save = "save acknowledged (readback not checked)";
+    else if (fileProxyAvailable === false) save = "offline; persistence not checked";
+    else save = "persistence not checked";
+    return "Read: " + read + " · FileProxy: " + save;
+  }
+
   function createController(options) {
     const deps = options, doc = deps.document || root.document, state = deps.state;
     const get = function (id) { return doc.querySelector("#" + id); };
@@ -413,7 +433,7 @@
       if (page) page.classList.toggle("isAwaitingLedger", root.CHISEL_PORTAL_STORE.ledgerDisplayState(row) === "awaiting-ledger");
       const url = recordUrl(row, root.location.href, source);
       const signature = [row, row.raw, row.summary, row.loadError, row.publication && row.publication.ledgerState,
-        row.ledgerObserved, row.annotationRevision, row.archiveVerifiedUrl, state.fileProxyAvailable];
+        row.ledgerObserved, row.annotationRevision, row.archiveVerifiedUrl, row.fileProxySaveState, row.localPath, state.fileProxyAvailable];
       if (content && (force || !lastRender || signature.some(function (value, i) { return value !== lastRender[i]; }))) {
         try { deps.render(content, row); }
         catch (error) {
@@ -445,7 +465,8 @@
       const download = get("portalRecordDownload");
       if (download) download.disabled = !row.raw;
       const status = get("portalRecordStatus");
-      if (status) status.textContent = row.loadError || (!row.raw ? "Reading transaction…" : (row.archiveCaptureStatus || ""));
+      if (status) status.textContent = row.loadError || (!row.raw ? "Reading transaction…" :
+        [storageStatus(row,state.fileProxyAvailable),row.archiveCaptureStatus].filter(Boolean).join(" · "));
       if (deps.onRefresh) deps.onRefresh(row);
     }
 
@@ -674,5 +695,5 @@
   root.CHISEL_PORTAL_RECORD = {publicDataUrl: publicDataUrl, parseRoute: parseRoute, recordUrl: recordUrl,
     compactRecordUrl: compactRecordUrl, encodeTxid: encodeTxid, decodeTxid: decodeTxid,
     encodeBlock, decodeBlock, blockHeight, archiveLocation, archiveYears, archiveDataUrl, archiveCandidates, archiveInfo, archivePageUrl, archiveDirectoryUrl, verifiedArchivePageUrl, verifyArchivePage,
-    facebookShareUrl: facebookShareUrl, exportRecord: exportRecord, createController: createController};
+    facebookShareUrl: facebookShareUrl, exportRecord: exportRecord, storageStatus, createController: createController};
 })(window);

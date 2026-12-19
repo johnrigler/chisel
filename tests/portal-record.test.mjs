@@ -182,6 +182,23 @@ test("a fresh record URL reads its direct JSON source without an index, Python o
   assert.equal(f.nodes.get("portalListView").hidden, false); assert.equal(new URL(f.context.location.href).searchParams.has("txid"), false);
 });
 
+test("a FileProxy record read shows a hit even when the annual index does not return a local path", async () => {
+  const href = "https://chisel.example/?mode=portal&coin=litecoin&txid=" + txid;
+  const f = fixture(href,url=>{
+    const request = new URL(url);
+    assert.match(request.pathname,/\/tx$/);
+    assert.equal(request.searchParams.get("txid"),txid);
+    assert.equal(request.searchParams.get("coin"),"litecoin");
+    return json({ok:true,coin:"litecoin",json:raw,source:"annual-sqlite",path:""});
+  });
+  await f.portal.loadRecordFromUrl();
+  const row=f.portal.state.portalRows[0];
+  assert.equal(row.rawReadSource,"fileproxy");
+  assert.equal(f.nodes.get("portalRecordStatus").textContent,"Read: FileProxy hit");
+  assert.match(f.nodes.get("portalRecordContent").textContent,/Testing/);
+  assert.equal(f.calls.length,1);
+});
+
 test("returning while a record is loading prevents a late completion from reopening the page", async () => {
   let release;
   const f = fixture(undefined, url => { assert.equal(url, dataUrl); return new Promise(resolve => { release = resolve; }); });
@@ -205,7 +222,7 @@ test("opening a record already loading in the background shares its pending read
   await flush();
   assert.equal(f.calls.length, 1);
   release(json(raw)); await Promise.all([opened, background]);
-  assert.equal(f.nodes.get("portalRecordStatus").textContent, "");
+  assert.match(f.nodes.get("portalRecordStatus").textContent, /Read: public file.*FileProxy: persistence not checked/);
   assert.match(f.nodes.get("portalRecordContent").textContent, /Testing/);
   assert.equal(f.calls.length, 1);
 });

@@ -4,6 +4,45 @@ import {readFile} from 'node:fs/promises';
 import vm from 'node:vm';
 
 const source = await readFile(new URL('../js/chisel.portal.js', import.meta.url), 'utf8');
+const recordSource = await readFile(new URL('../js/chisel.portal.record.js', import.meta.url), 'utf8');
+
+test('record storage status reports observed reads and distinguishes acknowledgements from readback', () => {
+  const context = vm.createContext({window:{}});
+  vm.runInContext(recordSource,context);
+  const status=context.window.CHISEL_PORTAL_RECORD.storageStatus;
+  const row={raw:{txid:'a'.repeat(64)}};
+  assert.equal(status({...row,rawReadSource:'fileproxy',localPath:''},true),'Read: FileProxy hit');
+  assert.equal(status({...row,rawReadSource:'static',localPath:'unverified/path'},true),'Read: public file · FileProxy: persistence not checked');
+  assert.match(status({...row,rawReadSource:'browser-cache (offline)'},false),/browser cache \(offline\).*persistence not checked/);
+  assert.match(status({...row,rawReadSource:'live',fileProxySaveState:'pending'},true),/save pending$/);
+  assert.match(status({...row,rawReadSource:'live',fileProxySaveState:'acknowledged'},true),/save acknowledged \(readback not checked\)$/);
+  assert.match(status({...row,rawReadSource:'live',fileProxySaveState:'unconfirmed',rawCacheSavedAt:123},true),/save not confirmed$/);
+  assert.match(status({...row,rawReadSource:'live',fileProxySaveState:'failed'},true),/save failed$/);
+  assert.equal(status({...row,draftRecord:true},true),'');
+  assert.equal(status({summary:{title:'only a summary'}},true),'');
+});
+test('proxy-only transaction lookup cannot fall back through the static catalog or report a conflicting identity',async()=>{
+  const id="a".repeat(64),calls=[],hits=[];
+  let response={coin:"bsv",source:"annual-sqlite",path:"",json:{txid:id,vin:[],vout:[]}};
+  const context=vm.createContext({
+    normalizeCoinName:x=>x,cleanTxid:x=>x,extractTxid:tx=>tx.txid||"",
+    fileProxyJson:async(path,params,timeout)=>{calls.push([path,params.coin,params.txid,timeout]);if(!response)throw Error("missing");return response;},
+    loadStaticHttpTransaction:async()=>{hits.push("static");return {json:{txid:id},url:"https://archive.example/a"};},
+    tryParseJsonText:()=>null
+  });
+  vm.runInContext(source.slice(source.indexOf("  async function loadLocalTransaction("),source.indexOf("  async function loadLocalTransactionPath(")),context);
+  const hit=await context.loadLocalTransaction(id,"bsv",{proxyOnly:true,timeoutMs:2000});
+  assert.equal(hit.fileProxyHit,true);assert.equal(hit.path,"");assert.deepEqual(calls[0],["/tx","bsv",id,2000]);
+  response={...response,coin:"mvc"};
+  await assert.rejects(context.loadLocalTransaction(id,"bsv"),/identity does not match/);
+  response={...response,coin:"bsv",json:{txid:"b".repeat(64)}};
+  await assert.rejects(context.loadLocalTransaction(id,"bsv"),/identity does not match/);
+  response=null;
+  await assert.rejects(context.loadLocalTransaction(id,"bsv",{proxyOnly:true}),/missing/);
+  assert.equal(hits.length,0);
+  const fallback=await context.loadLocalTransaction(id,"bsv");
+  assert.equal(fallback.source,"static");assert.notEqual(fallback.fileProxyHit,true);assert.equal(hits.length,1);
+});
 test('FileProxy controls require confirmed current connection and redraw on transition', () => {
   const start = source.indexOf('  function fileProxyControlsAvailable()');
   const end = source.indexOf('  async function requestFileProxyJson(', start);
