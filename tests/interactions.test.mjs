@@ -213,11 +213,12 @@ function uiFixture(options = {}) {
   return {...f, view, doc, nodes, intervals, opens, comments};
 }
 
-test("Viewing now starts collapsed and the one-line summary follows the latest activity", async () => {
+test("Viewing now starts closed in a dismissible popover and still follows activity", async () => {
   const html = await readFile(new URL("../index.html", import.meta.url), "utf8");
-  assert.match(html, /<details id="portalInteractionDisclosure">/);
-  assert.match(html, /<summary class="portalViewingNowSummary">/);
-  assert.doesNotMatch(html, /<details id="portalInteractionDisclosure"[^>]*\\sopen(?:\\s|=|>)/);
+  assert.match(html, /<section id="portalViewingNow"[^>]*popover="auto"[^>]*role="dialog"[^>]*hidden>/);
+  assert.match(html, /id="portalViewingNowOpen"[^>]*popovertarget="portalViewingNow"/);
+  assert.match(html, /id="portalViewingNowClose"[^>]*popovertarget="portalViewingNow"[^>]*popovertargetaction="hide"/);
+  assert.doesNotMatch(html, /id="portalInteractionDisclosure"/);
   const f = uiFixture(), latest = f.nodes.get("portalInteractionLatest");
   await flush();
   assert.equal(latest.textContent, "No transaction selected");
