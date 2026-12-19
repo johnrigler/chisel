@@ -2378,6 +2378,7 @@
     .portalStreamItem .portalInlineDetails :is(.portalInlineHeader h4, .portalInlineHeader code, .portalInlineHeader .muted, .portalEvmMediaBody, .portalEvmMediaBody .muted) { color: var(--publication-text); }
     /* Compact Portal card: keep the most recently selected record in the upper right. */
     .portalViewingNow { box-sizing:border-box; position:fixed; inset:72px 16px auto auto; margin:0; width:min(360px,calc(100vw - 32px)); max-height:min(65dvh,520px); overflow:auto; overscroll-behavior:contain; padding:12px; background:#111a24; color:#e6edf3; border:1px solid #42566a; box-shadow:0 12px 36px #0008; }
+    .portalViewingNow:not(:popover-open), .portalViewingNow[hidden] { display:none; }
     .portalViewingNowHeader { display:flex; align-items:center; justify-content:space-between; gap:8px; margin-bottom:10px; }
     .portalViewingNowHeader h2 { flex:1; margin:0; font-size:14px; color:#c2d4e6; }
     @media(min-width:601px) { .portalViewingNowHeader h2 { cursor:grab; touch-action:none; user-select:none; } }
