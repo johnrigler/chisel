@@ -30,8 +30,8 @@ test('closed previews bound prose but retain complete multiline source', () => {
   assert.equal(short.children[0].children.length, 1);
 });
 test('bare and JSON-carried base64 raster images are recognized without a protocol marker', () => {
-  const context = vm.createContext({canonicalCoinForRow: () => 'bsv', atob});
-  vm.runInContext(portal.slice(portal.indexOf('  function bsvInlineImageForRow('), portal.indexOf('  function looksLikeAddressLine(')), context);
+  const context = vm.createContext({canonicalCoinForRow: () => 'bsv', atob, safeArray:v=>Array.isArray(v)?v:[]});
+  vm.runInContext(portal.slice(portal.indexOf('  function base64NativeFileForRow('), portal.indexOf('  function looksLikeAddressLine(')), context);
   const png = 'iVBORw0KGgoAAAANSUhEUgAAAAEAAAAB';
   const row = text => ({summary: {opReturnText: text}});
   assert.equal(context.bsvInlineImageForRow(row(png)).mime, 'image/png');

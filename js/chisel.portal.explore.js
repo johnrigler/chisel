@@ -13,7 +13,7 @@
     }
     return row.summary && Array.isArray(row.summary.files) ? row.summary.files : [];
   }
-  const protocolLabel=p=>root.CHISEL_BSV_MEDIA?.protocolLabel(p)||p;
+  const protocolLabel=p=>root.CHISEL_BSV_MEDIA?.protocolLabel?.(p)||(p==="B"?"Bitcom B":p);
   const recordFacts=new WeakMap();
   const list=v=>Array.isArray(v)?v:[];
   const norm=v=>String(v||"").trim().toLowerCase();

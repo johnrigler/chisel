@@ -14,7 +14,11 @@ function node(tag) {
     toggleAttribute(k,force) { if(force) this.attributes[k]=""; else delete this.attributes[k]; }
   };
 }
-const api = vm.runInNewContext(helpers + "\n({portalPayloadForRow,appendReadablePortalText})", {
+// The isolated text fixture has no HTML/image renderer or native file bytes.
+const fileHelpers = source.slice(source.indexOf("  function htmlFilesForRow("),source.indexOf("  function displayTitleForRow(")) +
+  source.slice(source.indexOf("  function base64NativeFileForRow("),source.indexOf("  function bsvInlineImageForRow("));
+const api = vm.runInNewContext(fileHelpers + helpers + "\n({portalPayloadForRow,appendReadablePortalText})", {
+  window:{}, portalRowCacheFor:()=>({}),canonicalCoinForRow:r=>r.coin,
   metaIdPresentation:()=>null, // This fixture exercises non-MVC literal text.
   document:{createElement:node},
   appendLinkedTransactionText:(n,v)=>{n.textContent=v;},

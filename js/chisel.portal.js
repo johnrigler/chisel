@@ -1346,7 +1346,7 @@
     const cache=portalRowCacheFor(row);
     if (cache.inspectionRaw!==row.raw) {
       cache.inspectionRaw=row.raw;
-      cache.inspection=window.CHISEL_TRANSFORM?.inspectArchive(row.raw);
+      cache.inspection=window.CHISEL_TRANSFORM?.inspectArchive?.(row.raw);
     }
     return cache.inspection || null;
   }
@@ -4101,7 +4101,7 @@
     const id = String(txid || extractTxid(raw) || state.selectedTxid || "").trim();
     const options = opts || {};
     if (!raw) throw new Error("No transaction JSON is loaded in Portal.");
-    if (window.CHISEL_TRANSFORM?.inspectArchive(raw).state==="repair-needed")
+    if (window.CHISEL_TRANSFORM?.inspectArchive?.(raw)?.state==="repair-needed")
       throw new Error("Incomplete archive: request native repair rather than caching truncated JSON.");
     if (!TXID_RE.test(id)) throw new Error("Cannot save: loaded transaction does not expose a 64-character txid.");
     const coin = getCurrentCoinName(indexEntry);
@@ -4189,7 +4189,7 @@
   async function autoSaveTransactionMaybe(tx, txid, indexEntry, opts) {
     const options = opts || {};
     if (!shouldAutoSaveFetchedTxs()) return null;
-    if (!tx || typeof tx !== "object" || window.CHISEL_TRANSFORM?.inspectArchive(tx).state==="repair-needed") return null;
+    if (!tx || typeof tx !== "object" || window.CHISEL_TRANSFORM?.inspectArchive?.(tx)?.state==="repair-needed") return null;
     if (!(await fileProxyIsAvailable())) return null;
 
     try {
@@ -8237,15 +8237,21 @@
         signal:controller.signal, cache:"no-store"
       });
       hint.promise = (async function () {
+        let inspectionAccepted=inspect;
         let response = await send(opened ? Object.assign({},body,{interest:inspect?"inspect":"open"}) : body);
         // Older FileProxy accepts an open hint but not explicit reinspection.
-        if (inspect && response?.status === 400) response = await send(Object.assign({},body,{interest:"open"}));
+        if (inspect && response?.status === 400) {
+          inspectionAccepted=false;
+          response = await send(Object.assign({},body,{interest:"open"}));
+        }
         if (opened && response?.status === 400) response = await send(body);
         if (!response?.ok) {failed();return;}
         const result = typeof response.json === "function" ? await response.json().catch(()=>null) : null;
         hint.pending=false;hint.accepted=true;
-        update(result?.status === "repair-needed" ? "repair marked" : result?.status === "processed" ? "enriched" :
-          result?.status === "missing" ? "record unavailable" : inspect ? "inspection accepted" : "accepted");
+        update(result?.status === "repair-needed" ? "repair marked" : inspect && !inspectionAccepted ? "legacy hint accepted; repair unconfirmed" :
+          result?.status === "missing" ? "record unavailable" : inspect ?
+          (result?.status==="processed"?"inspection not yet confirmed":"inspection accepted") :
+          result?.status === "processed" ? "enriched" : "accepted");
       })().catch(failed).finally(() => window.clearTimeout(timer));
       return hint.promise;
     } catch (_) {if(timer != null)window.clearTimeout(timer);failed();}
@@ -8293,7 +8299,7 @@
         const local = await loadLocalTransaction(txid,coin,{proxyOnly:true,chainId,requireIdentity:true,timeoutMs:3000});
         if (base !== getFileProxyUrl()) return;
         if (local?.fileProxyHit && extractTxid(local.raw) === txid) row.fileProxySaveState =
-          window.CHISEL_TRANSFORM?.inspectArchive(local.raw).state==="repair-needed" ? "incomplete" : "verified";
+          window.CHISEL_TRANSFORM?.inspectArchive?.(local.raw)?.state==="repair-needed" ? "incomplete" : "verified";
         else if (!row.fileProxySaveState) row.fileProxySaveState = "readback-unconfirmed";
       } catch (_) {
         if (base === getFileProxyUrl() && (!row.fileProxySaveState || row.fileProxySaveState === "verified")) row.fileProxySaveState = "readback-unconfirmed";

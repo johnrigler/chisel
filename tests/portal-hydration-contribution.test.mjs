@@ -3,13 +3,16 @@ import assert from 'node:assert/strict';
 import {readFile} from 'node:fs/promises';
 import vm from 'node:vm';
 const source = await readFile(new URL('../js/chisel.portal.js',import.meta.url),'utf8');
+const inspection=source.slice(source.indexOf('  function archiveInspectionForRow('),source.indexOf('  function bsvInlineImageForRow('));
+const hydration=inspection+source.slice(source.indexOf('  const hydrationHints ='),source.indexOf('  function hydratePortalRow(key, opts)'));
+const transform=await readFile(new URL('../js/chisel.transform.js',import.meta.url),'utf8');
 test('public hydration submits only network-qualified identities, once per session',async()=>{
   const calls=[];
   const ctx=vm.createContext({canonicalCoinForRow:r=>r.coin,configBool:()=>true,TXID_RE:/^[0-9a-f]{64}$/,
     getFileProxyUrl:()=> 'https://example.invalid',AbortController,
     window:{setTimeout:()=>1,clearTimeout:()=>{}},
     fetch:async(url,options)=>{calls.push({url,...options});return {ok:true};}});
-  vm.runInContext(source.slice(source.indexOf('  const hydrationHints ='),source.indexOf('  function hydratePortalRow(key, opts)')),ctx);
+  vm.runInContext(hydration,ctx);
   const txid='a'.repeat(64);
   for(const coin of ['bitcoin','litecoin','digibyte','ravencoin','dogecoin','ecash','bsv','mvc','litecoinTestnet','bsvTestnet','evm']){
     const row={coin,txid,raw:{chainId:137,secret:'not transmitted'},staticRawPath:'public.json'};
@@ -29,7 +32,7 @@ test('failed hydration hints can retry on a later browse, with cooldown and an a
     getFileProxyUrl:()=> 'https://example.invalid',AbortController,Date:{now:()=>now},
     window:{setTimeout:()=>1,clearTimeout:()=>{}},
     fetch:async()=>{calls++;if(!accept)throw Error('offline');return {ok:true};}});
-  vm.runInContext(source.slice(source.indexOf('  const hydrationHints ='),source.indexOf('  function hydratePortalRow(key, opts)')),ctx);
+  vm.runInContext(hydration,ctx);
   const row={coin:'mvc',txid:'a'.repeat(64),raw:{},archiveRoot:'public'};
   const flush=()=>new Promise(resolve=>setImmediate(resolve));
   ctx.contributeHydrationHint(row);ctx.contributeHydrationHint(row);await flush();
@@ -51,7 +54,7 @@ test('visible summaries are queued and explicit opens upgrade the same identity,
     state:{portalRowKeys:{}},recordView:null,requestPortalRender(){},
     document:{body:{dataset:{mode:'portal'}}},window:{setTimeout:()=>1,clearTimeout:()=>{}},
     fetch:async(url,options)=>{calls.push(JSON.parse(options.body));return {ok:true,json:async()=>({status:'queued'})};}});
-  vm.runInContext(source.slice(source.indexOf('  const hydrationHints ='),source.indexOf('  function hydratePortalRow(key, opts)')),ctx);
+  vm.runInContext(hydration,ctx);
   ctx.scheduleVisibleHydrationHints(rows);
   await new Promise(resolve=>setImmediate(resolve));
   assert.deepEqual(calls,[{coin:'mvc',txid:rows[0].txid},{coin:'evm',txid:rows[1].txid,chainId:137}]);
@@ -69,8 +72,23 @@ test('explicit interest falls back to the legacy FileProxy identity API when nec
     getFileProxyUrl:()=> 'https://example.invalid',AbortController,state:{portalRowKeys:{}},
     recordView:null,requestPortalRender(){},window:{setTimeout:()=>1,clearTimeout:()=>{}},
     fetch:async(url,options)=>{const data=JSON.parse(options.body);calls.push(data);return data.interest?{ok:false,status:400}:{ok:true,json:async()=>({status:'known'})};}});
-  vm.runInContext(source.slice(source.indexOf('  const hydrationHints ='),source.indexOf('  function hydratePortalRow(key, opts)')),ctx);
+  vm.runInContext(hydration,ctx);
   await ctx.contributeHydrationHint(row,'open');
   assert.deepEqual(calls,[{coin:'bsv',txid:row.txid,interest:'open'},{coin:'bsv',txid:row.txid}]);
   assert.equal(row.fileProxyInterestState,'accepted');
+});
+
+test('opening a truncated archive submits a distinct identity-only inspection hint and falls back to open on older FileProxy',async()=>{
+  const calls=[], txid='d'.repeat(64), row={coin:'bsv',txid,raw:{vout:[{n:0,scriptPubKey:{isTruncated:true,hex:'6a'}}],secret:'never uploaded'}};
+  const ctx=vm.createContext({canonicalCoinForRow:r=>r.coin,configBool:()=>true,TXID_RE:/^[0-9a-f]{64}$/,
+    portalRowCacheFor:()=>({}),getFileProxyUrl:()=> 'https://example.invalid',AbortController,
+    state:{portalRowKeys:{}},recordView:null,requestPortalRender(){},window:{setTimeout:()=>1,clearTimeout:()=>{}},
+    fetch:async(url,options)=>{const body=JSON.parse(options.body);calls.push(body);return body.interest==='inspect'?{ok:false,status:400}:{ok:true,json:async()=>({status:'queued'})};}});
+  vm.runInContext(transform,ctx);
+  vm.runInContext(hydration,ctx);
+  await ctx.contributeHydrationHint({coin:'bsv',txid},'open');
+  await ctx.contributeHydrationHint(row,'open');
+  await ctx.contributeHydrationHint(row,'open');
+  assert.deepEqual(calls,[{coin:'bsv',txid,interest:'open'},{coin:'bsv',txid,interest:'inspect'},{coin:'bsv',txid,interest:'open'}]);
+  assert.equal(row.fileProxyInterestState,'legacy hint accepted; repair unconfirmed');
 });
