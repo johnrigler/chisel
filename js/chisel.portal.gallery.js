@@ -1,7 +1,7 @@
 (function (root) {
   "use strict";
-  // Presentation only: the Portal owns the row store, filters, pagination,
-  // canonical media renderer, hydration and FileProxy interest pipeline.
+  // Presentation only: the Portal owns the row store, filters, incremental
+  // loading, canonical media renderer and FileProxy interest pipeline.
   const sizes = [[84,64],[112,84],[150,112],[220,168],[320,240],[480,360]];
   const GAP=12, CAPTION=22;
   function galleryLayout(width,height,density) {
@@ -14,18 +14,40 @@
   function swipeDirection(dx,dy) {
     const x=Math.abs(dx), y=Math.abs(dy);
     if (x>=48 && x>=1.35*y) return dx<0?"larger":"smaller";
-    if (y>=48 && y>=1.35*x) return dy<0?"previous":"next";
     return "";
   }
-  function bind({list,toggle,heading,smaller,larger,controls=[],previous=[],next=[],active=()=>true,page=()=>{},onChange=()=>{},onLayout=()=>{}}) {
+  function bind({list,toggle,heading,smaller,larger,controls=[],previous=[],next=[],active=()=>true,page=()=>{},onChange=()=>{},onLayout=()=>{},onViewport=()=>{},onMore=()=>false}) {
     if (!list || !toggle || !heading || !smaller || !larger) return null;
-    let density=2, gesture=null, suppressClickUntil=0, layout=null;
+    let density=2, gesture=null, suppressClickUntil=0, layout=null, viewportQueued=false, moreQueued=false;
+    function refreshViewport(allowMore=false) {
+      if (!isGallery() || !active()) return;
+      onViewport();
+      if (allowMore && list.scrollHeight-list.scrollTop-list.clientHeight<=Math.max(80,list.clientHeight/2)) onMore();
+    }
+    function queueViewport(allowMore=true) {
+      moreQueued=moreQueued||allowMore;
+      if (viewportQueued) return;
+      viewportQueued=true;
+      (root.requestAnimationFrame || (callback=>root.setTimeout(callback,16)))(()=>{
+        viewportQueued=false;const append=moreQueued;moreQueued=false;refreshViewport(append);
+      });
+    }
+    function navigate(delta) {
+      if (!isGallery() || !active()) return;
+      const appended=delta>0 && list.scrollHeight-list.scrollTop-list.clientHeight<=list.clientHeight && onMore();
+      const move=()=>{
+        if (typeof list.scrollBy==="function") list.scrollBy({top:delta*Math.max(80,list.clientHeight-40),behavior:"smooth"});
+        else page(delta);
+        queueViewport(false);
+      };
+      if (appended && root.requestAnimationFrame) root.requestAnimationFrame(move); else move();
+    }
     const isGallery=()=>list.dataset.presentation==="gallery";
     function resize(delta) {
       density=Math.max(0,Math.min(sizes.length-1,density+delta));
       smaller.disabled=density===0; larger.disabled=density===sizes.length-1;
-      // Reserve room for the page controls on both ends. A viewport-sized
-      // page, not a scrolling wall of full-size images, is the gallery unit.
+      // Calculate the viewport capacity for incremental loading; density changes
+      // do not discard the images already loaded.
       if (!list.clientWidth) return;
       const width=Math.max(1,list.clientWidth-16);
       const height=Math.max(90,Math.floor((root.innerHeight||700)*0.76)-96);
@@ -54,9 +76,10 @@
     }
     toggle.onclick=()=>setView(!isGallery());
     smaller.onclick=()=>resize(-1); larger.onclick=()=>resize(1);
-    for (const button of previous) if (button) button.onclick=()=>page(-1);
-    for (const button of next) if (button) button.onclick=()=>page(1);
-    const refresh=()=>{if (isGallery() && active()) resize(0);};
+    for (const button of previous) if (button) button.onclick=()=>navigate(-1);
+    for (const button of next) if (button) button.onclick=()=>navigate(1);
+    const refresh=()=>{if (isGallery() && active()) {resize(0);queueViewport(false);}};
+    list.addEventListener("scroll",()=>queueViewport(true),{passive:true});
     root.addEventListener?.("resize",refresh);
     // Width can change when the Portal opens from another mode, or the
     // record view closes. Ignore height-only observer notifications.
@@ -66,13 +89,12 @@
     }
     function key(event) {
       if (!isGallery() || !active() || event.target!==list) return false;
-      const actions={ArrowUp:()=>page(-1),ArrowDown:()=>page(1),ArrowLeft:()=>resize(1),ArrowRight:()=>resize(-1)};
+      const actions={ArrowUp:()=>navigate(-1),ArrowDown:()=>navigate(1),ArrowLeft:()=>resize(1),ArrowRight:()=>resize(-1)};
       if (!actions[event.key]) return false;
       event.preventDefault();actions[event.key]();return true;
     }
     setView(new URL(root.location.href).searchParams.get("view")==="gallery",false);
-    // Restore the original gallery gestures: one swipe to turn a page,
-    // left for larger images and right for smaller images. Pinch stays native.
+    // Vertical scrolling and pinch are native. Horizontal swipes resize tiles.
     list.addEventListener("touchstart",event=>{
       gesture=null; suppressClickUntil=0;
       if (!isGallery() || !active() || event.touches.length!==1 ||
@@ -85,8 +107,7 @@
       const t=event.touches[0], dx=t.clientX-gesture.x, dy=t.clientY-gesture.y;
       if (Math.hypot(dx,dy)>16) gesture.dragged=true;
       const horizontal=Math.abs(dx)>16 && Math.abs(dx)>Math.abs(dy)*1.35;
-      const vertical=Math.abs(dy)>16 && Math.abs(dy)>Math.abs(dx)*1.35;
-      if ((horizontal||vertical) && event.cancelable) {event.preventDefault();gesture.accepted=true;}
+      if (horizontal && event.cancelable) {event.preventDefault();gesture.accepted=true;}
     },{passive:false});
     list.addEventListener("touchend",event=>{
       const start=gesture;gesture=null;
@@ -99,8 +120,6 @@
       const action=swipeDirection(dx,dy);
       if (action==="larger") resize(1);
       else if (action==="smaller") resize(-1);
-      else if (action==="previous") page(-1);
-      else if (action==="next") page(1);
     },{passive:true});
     list.addEventListener("touchcancel",()=>{gesture=null;},{passive:true});
     list.addEventListener("click",event=>{
@@ -108,7 +127,7 @@
         event.preventDefault();event.stopImmediatePropagation();
       }
     },true);
-    return Object.freeze({setView,isGallery,key,refresh});
+    return Object.freeze({setView,isGallery,key,refresh,refreshViewport,queueViewport});
   }
   root.CHISEL_PORTAL_GALLERY=Object.freeze({galleryLayout,swipeDirection,bind});
 })(typeof window!=="undefined"?window:globalThis);

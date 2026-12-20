@@ -5038,7 +5038,8 @@
 
   const galleryInventoryObserved = new WeakSet();
   const galleryPageMemory = Object.create(null);
-  let galleryPageSize = 6;
+  let galleryPageSize = 6, galleryLimit = 0, galleryContext = "";
+  let galleryRows = [], galleryTotal = 0, portalGalleryController = null;
   function galleryFilterContext() {
     return JSON.stringify([portalArchiveYear,portalContentOnly,portalMinBytes,getPortalSearchText(),
       PORTAL_FILTER_IDS.filter(getPortalFilterValue),getStreamPortalPageSize(),state.portalLoadGeneration]);
@@ -5057,12 +5058,71 @@
 
   function setGalleryPageSize(size) {
     if (size===galleryPageSize) return;
-    // Keep the first old image within the new page on density/orientation
-    // changes. Do not alter the stream's user-selected records per page.
-    const offset=(Math.max(1,state.portalPage)-1)*galleryPageSize;
     galleryPageSize=size;
-    state.portalPage=Math.floor(offset/size)+1;
+    // Never remove already loaded images on a density change.
+    galleryLimit=Math.max(galleryLimit,size*2,12);
     requestPortalRender();
+  }
+
+  function galleryWindowRows(rows) {
+    const context=galleryFilterContext();
+    if (galleryContext!==context) {
+      galleryContext=context;
+      galleryLimit=0;
+      const list=$("#portalTransactionList");
+      if (list) list.scrollTop=0;
+    }
+    galleryLimit=Math.max(galleryLimit,galleryPageSize*2,12);
+    galleryTotal=rows.length;
+    galleryRows=rows.slice(0,galleryLimit);
+    return galleryRows;
+  }
+
+  function appendGalleryRows() {
+    if (!portalGalleryActive() || galleryRows.length>=galleryTotal || galleryRows.length<galleryLimit) return false;
+    galleryLimit+=Math.max(galleryPageSize,8);
+    requestPortalRender();
+    return true;
+  }
+
+  // Only bring original bytes and previews forward for the current viewport.
+  // Include nearby hidden candidates so source-less tiles can become visible.
+  function galleryViewportRows(list) {
+    if (!list || !galleryRows.length) return [];
+    const bounds=list.getBoundingClientRect(), children=Array.from(list.children);
+    const visible=[];
+    children.forEach((tile,i)=>{
+      if (tile.hidden) return;
+      const rect=tile.getBoundingClientRect();
+      if (rect.bottom>bounds.top && rect.top<bounds.bottom) visible.push(i);
+    });
+    const start=visible.length?Math.max(0,visible[0]-galleryPageSize):0;
+    const end=visible.length?Math.min(galleryRows.length,visible.at(-1)+galleryPageSize+1):Math.min(galleryRows.length,galleryPageSize*2);
+    return galleryRows.slice(start,end);
+  }
+
+  function refreshGalleryViewport() {
+    if (!portalGalleryActive() || recordView?.active()) return;
+    const list=$("#portalTransactionList");
+    if (!list) return;
+    const rows=galleryViewportRows(list);
+    state.visiblePortalRowKeys=Object.create(null);
+    rows.forEach(row=>{state.visiblePortalRowKeys[row.key]=true;});
+    scheduleVisibleHydrationHints(rows);
+    loadingQueue.reprioritize(portalReadPriority);
+    scheduleVisibleBsvThumbnails(rows);
+    scheduleGalleryQuality(rows,list);
+    updateGalleryNavigation(list);
+  }
+
+  function updateGalleryNavigation(list) {
+    const more=galleryRows.length<galleryTotal, bottom=list.scrollHeight-list.scrollTop-list.clientHeight<=3;
+    for (const id of ["#portalGalleryPrevious","#portalGalleryPreviousBottom"]) {
+      const button=$(id);if (button) button.disabled=list.scrollTop<=3;
+    }
+    for (const id of ["#portalGalleryNext","#portalGalleryNextBottom"]) {
+      const button=$(id);if (button) button.disabled=bottom&&!more;
+    }
   }
 
   function galleryInventoryForYear(year) {
@@ -5141,13 +5201,21 @@
     const tile=existing||document.createElement("a"), stamp=portalDisplayStamp(row);
     const previous=galleryTileState.get(tile);
     if (previous?.stamp===stamp) return tile;
+    // Keep decoded pixels on screen while a better source is being resolved.
+    // Fully decoded originals need not be rebuilt for unrelated status changes.
+    if (previous && !tile.hidden && tile.dataset.full==="true") {
+      previous.stamp=stamp;return tile;
+    }
+    const keepPreview=!!(previous && !tile.hidden);
     disposePortalGalleryItem(tile);
     const entry={stamp,objectUrl:""};
     galleryTileState.set(tile,entry);
     tile.className="portalGalleryTile";
     tile.dataset.key=row.key;
-    tile.hidden=true;
-    tile.removeAttribute("data-full");
+    if (!keepPreview) {
+      tile.hidden=true;
+      tile.removeAttribute("data-full");
+    }
     const label=coinLabelForRow(row)+" · "+formatRowTime(row)+" · "+row.txid;
     tile.title=label; tile.setAttribute("aria-label","Open "+label);
     const href=portalRecordUrl(row);
@@ -5156,14 +5224,13 @@
       if (!href || event.ctrlKey||event.metaKey||event.shiftKey||event.altKey||event.button>0) return;
       event.preventDefault();openPortalRecord(row);
     };
-    tile.replaceChildren();
     const frame=document.createElement("span");
     frame.className="portalGalleryMedia";
-    tile.appendChild(frame);
     const caption=document.createElement("small");
     caption.className="portalGalleryCaption";
     caption.textContent=label;
-    tile.appendChild(caption);
+    function mountFrame() { tile.replaceChildren(frame,caption); }
+    if (!keepPreview) mountFrame();
     tile.draggable=false;
     let full=false;
     const buzz=buzzArchivedImages(row)[0], asset=collectEvmImageAssets(row)[0];
@@ -5204,8 +5271,10 @@
     }
     function reveal(isFull) {
       if (galleryTileState.get(tile)!==entry) return;
+      if (keepPreview) mountFrame();
       tile.dataset.full=String(isFull);
       tile.hidden=false;
+      portalGalleryController?.queueViewport(true);
     }
     function watchImage(image,isFull,allowFallback) {
       // Hidden lazy images never start loading. Keep the tile invisible, not
@@ -5223,7 +5292,7 @@
         if (allowFallback && thumb && thumb!==before) {
           image.onerror=null;image.src=thumb;
           watchImage(image,false,false);
-        } else tile.hidden=true;
+        } else if (!keepPreview) tile.hidden=true;
       };
       if (image.complete && image.naturalWidth>0) reveal(isFull);
     }
@@ -5233,27 +5302,27 @@
     return tile;
   }
 
-  let galleryMvcImagesScheduled=false;
-  const galleryMvcAttempted=new WeakSet();
-  function scheduleGalleryMvcImages(rows) {
-    if (galleryMvcImagesScheduled) return;
-    const candidates=rows.filter(row=>canonicalCoinForRow(row)==="mvc" && !row.raw &&
-      !row.summary?.imageAssetPath && safeArray(row.summary?.files).some(galleryRasterFile) &&
-      rowCanHydrate(row) && !galleryMvcAttempted.has(row));
+  let galleryQualityScheduled=false;
+  const galleryQualityAttempted=new WeakSet();
+  function scheduleGalleryQuality(rows,list) {
+    if (galleryQualityScheduled) return;
+    const tiles=new Map(Array.from(list.children,tile=>[tile.dataset.key,tile]));
+    const candidates=rows.filter(row=>rowCanHydrate(row) &&
+      tiles.get(row.key)?.dataset.full!=="true" && !galleryQualityAttempted.has(row));
     if (!candidates.length) return;
-    galleryMvcImagesScheduled=true;
+    galleryQualityScheduled=true;
     const generation=state.portalLoadGeneration;
     (async()=>{
       for (let offset=0;offset<candidates.length;offset+=2) {
-        if (!portalGalleryActive() || generation!==state.portalLoadGeneration) return;
+        if (!portalGalleryActive() || recordView?.active() || generation!==state.portalLoadGeneration) return;
         await Promise.allSettled(candidates.slice(offset,offset+2).map(row=>{
           if (!isVisiblePortalRow(row)) return;
-          galleryMvcAttempted.add(row);
+          galleryQualityAttempted.add(row);
           return hydratePortalRow(row.key,{quiet:true,silent:true});
         }));
         await yieldPortalThread();
       }
-    })().finally(()=>{galleryMvcImagesScheduled=false;requestPortalRender();});
+    })().finally(()=>{galleryQualityScheduled=false;requestPortalRender();});
   }
 
   function applyPortalFilterConfig() {
@@ -5438,6 +5507,7 @@
 
   function getPortalPageRows(filteredRows) {
     const rows = Array.isArray(filteredRows) ? filteredRows : getPresentedPortalRows();
+    if (portalGalleryActive()) return galleryWindowRows(rows);
     const size = getPortalPageSize();
     const page = clampPortalPage(rows);
     return rows.slice((page - 1) * size, page * size);
@@ -5621,17 +5691,9 @@
     if (!target) return;
     const filteredRows = Array.isArray(rows) ? rows : getPresentedPortalRows();
     if (portalGalleryActive()) {
-      const count=filteredRows.length?getPortalPageCount(filteredRows):0;
-      const page=clampPortalPage(filteredRows);
-      const size=getPortalPageSize();
-      const label=count?"Page "+page+" of "+count+" · "+size+"/page":"No pages";
+      const label=filteredRows.length?galleryRows.length+" of "+filteredRows.length+" image records · scroll":"No images";
       for (const id of ["#portalGalleryPage","#portalGalleryPageBottom"]) setText(id,label);
-      for (const id of ["#portalGalleryPrevious","#portalGalleryPreviousBottom"]) {
-        const button=$(id);if (button) button.disabled=page<=1;
-      }
-      for (const id of ["#portalGalleryNext","#portalGalleryNextBottom"]) {
-        const button=$(id);if (button) button.disabled=page>=count;
-      }
+      const list=$("#portalTransactionList");if (list) updateGalleryNavigation(list);
       return;
     }
     if (!state.portalRows.length || !filteredRows.length) {
@@ -5743,7 +5805,7 @@
 
   function prioritizePortalRows(rows) {
     if (state.portalSortPending) sortPortalRows();
-    const visible = new Set(getPortalPageRows().map(rowKey));
+    const visible = new Set(portalGalleryActive()?Object.keys(state.visiblePortalRowKeys):getPortalPageRows().map(rowKey));
     function priority(row) {
       const key = row.key || rowKey(row);
       return state.expandedRowKeys[key] ? 2 : (visible.has(key) ? 1 : 0);
@@ -8979,6 +9041,7 @@
       list.classList.add("muted");
       list.textContent = portalGalleryActive() ? "" : "◷ Loading ThunderWords…";
       setText("#portalExplorerCount", "◷ Loading ThunderWords…");
+      if (portalGalleryActive()) galleryWindowRows([]);
       renderPortalPageControls([]);
       schedulePortalDiscovery();
       return;
@@ -8994,6 +9057,7 @@
       list.classList.add("muted");
       list.textContent = gallery ? "" : portalContentOnly ? "No matching content in loaded records. Select All transactions in the Currencies filter to include payments and unclassified records." : "◷ Looking for matching ThunderWords…";
       setText("#portalExplorerCount", gallery ? "No image previews yet · "+filteredRows.length.toLocaleString()+" matching records" : "◷ 0 shown · " + state.portalRows.length + " loaded");
+      if (gallery) galleryWindowRows([]);
       renderPortalPageControls(displayRows);
       schedulePortalDiscovery();
       return;
@@ -9001,26 +9065,30 @@
 
     const pageRows = getPortalPageRows(displayRows);
     const size = getPortalPageSize();
-    const page = clampPortalPage(displayRows);
+    const page = gallery ? 1 : clampPortalPage(displayRows);
     const start = ((page - 1) * size) + 1;
     const end = Math.min(displayRows.length, page * size);
     const countLabel=gallery?displayRows.length.toLocaleString()+" records with image evidence · "+filteredRows.length.toLocaleString()+" matching transactions":portalTransactionCountLabel(filteredRows);
-    setText("#portalExplorerCount", countLabel + " · Page " + page + " of " + getPortalPageCount(displayRows) + (displayRows.length > size ? " · showing " + start + "–" + end : ""));
+    setText("#portalExplorerCount", gallery ? countLabel : countLabel + " · Page " + page + " of " + getPortalPageCount(displayRows) + (displayRows.length > size ? " · showing " + start + "–" + end : ""));
     renderPortalPageControls(displayRows);
 
-    pageRows.forEach(function (row) {
-      state.visiblePortalRowKeys[row.key] = true;
-    });
     streamList.render(list, pageRows);
-    scheduleVisibleHydrationHints(pageRows);
-    loadingQueue.reprioritize(portalReadPriority);
-    scheduleVisiblePortalDates(pageRows);
-    scheduleVisiblePortalFinance(pageRows);
-    scheduleVisiblePortalEvm(pageRows);
-    scheduleVisibleBsvThumbnails(pageRows);
-    if (gallery) scheduleGalleryMvcImages(pageRows);
-    scheduleVisiblePortalAnnotations(pageRows);
-    scheduleVisibleYoutubeMetadata(pageRows);
+    if (gallery) {
+      refreshGalleryViewport();
+      // If decoded images do not fill one viewport, supply another batch.
+      if (list.clientHeight>0 && list.scrollHeight<=list.clientHeight &&
+          Array.from(list.children).some(tile=>!tile.hidden)) appendGalleryRows();
+    } else {
+      pageRows.forEach(function (row) { state.visiblePortalRowKeys[row.key] = true; });
+      scheduleVisibleHydrationHints(pageRows);
+      loadingQueue.reprioritize(portalReadPriority);
+      scheduleVisiblePortalDates(pageRows);
+      scheduleVisiblePortalFinance(pageRows);
+      scheduleVisiblePortalEvm(pageRows);
+      scheduleVisibleBsvThumbnails(pageRows);
+      scheduleVisiblePortalAnnotations(pageRows);
+      scheduleVisibleYoutubeMetadata(pageRows);
+    }
     window.CHISEL_DIAGNOSTICS?.metric?.("portal.render", {
       page, pages:getPortalPageCount(filteredRows), size, loaded:state.portalRows.length,
       filtered:filteredRows.length, shown:pageRows.length,
@@ -12365,15 +12433,15 @@ function getPortalFirstCharacter() {
 
     const streamList = $("#portalTransactionList");
     bindPortalPageSwipe();
-    const galleryController=window.CHISEL_PORTAL_GALLERY?.bind({
+    const galleryController=portalGalleryController=window.CHISEL_PORTAL_GALLERY?.bind({
       list:streamList, toggle:$("#portalGalleryToggle"), heading:$("#portalStreamHeading"),
       smaller:$("#portalGallerySmaller"), larger:$("#portalGalleryLarger"),
       controls:[$("#portalGalleryControls"),$("#portalGalleryBottomControls")],
       previous:[$("#portalGalleryPrevious"),$("#portalGalleryPreviousBottom")],
       next:[$("#portalGalleryNext"),$("#portalGalleryNextBottom")],
       active:()=>document.body.dataset.mode==="portal" && !(recordView && recordView.active()),
-      page:delta=>setPortalPage(state.portalPage+delta), onChange:switchPortalGallery,
-      onLayout:setGalleryPageSize
+      onChange:switchPortalGallery, onLayout:setGalleryPageSize,
+      onViewport:refreshGalleryViewport, onMore:appendGalleryRows
     });
     dataCache?.ready?.then(()=>{if(portalGalleryActive()) requestPortalRender();});
     if (streamList) streamList.onkeydown = function (event) {

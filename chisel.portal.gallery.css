@@ -24,9 +24,10 @@
   max-width:100%;
   box-sizing:border-box;
   min-height:0;
-  max-height:none;
-  overflow:hidden;
-  touch-action:pinch-zoom;
+  max-height: max(160px, calc(76vh - 96px));
+  overflow-x:hidden;
+  overflow-y:auto;
+  touch-action:pan-y pinch-zoom;
 }
 #portalTransactionList[data-presentation="gallery"].muted { display:block; }
 #portalTransactionList[data-presentation="gallery"] > .portalGalleryTile[hidden] { display:none !important; }
