@@ -392,9 +392,38 @@
       } catch (error) { client.state.error = error.message || String(error); paint(); }
       finally { running = false; }
     }
+    function setupViewingNow() {
+      const title = doc.getElementById("portalViewingNowHeading");
+      if (!title || typeof root.matchMedia !== "function") return;
+      const desktop = root.matchMedia("(min-width:601px)");
+      let drag = null;
+      function resetPosition() { panel.style.inset = ""; }
+      title.addEventListener("pointerdown", function (event) {
+        if (!desktop.matches || !event.isPrimary || event.button !== 0) return;
+        const box = panel.getBoundingClientRect();
+        drag = {id:event.pointerId, x:event.clientX-box.left, y:event.clientY-box.top};
+        title.setPointerCapture(event.pointerId);
+      });
+      title.addEventListener("pointermove", function (event) {
+        if (!desktop.matches || !drag || drag.id !== event.pointerId) return;
+        const box = panel.getBoundingClientRect();
+        const x = Math.max(8, Math.min(root.innerWidth-box.width-8, event.clientX-drag.x));
+        const y = Math.max(8, Math.min(root.innerHeight-box.height-8, event.clientY-drag.y));
+        panel.style.inset = y + "px auto auto " + x + "px";
+      });
+      title.addEventListener("lostpointercapture", function () { drag = null; });
+      panel.addEventListener("toggle", function (event) {
+        if (event.newState === "closed") { drag = null; resetPosition(); }
+      });
+      root.addEventListener("resize", resetPosition);
+      root.addEventListener("chisel:mode", function () {
+        if (doc.body.dataset.mode !== "portal" && panel.matches(":popover-open")) panel.hidePopover();
+      });
+    }
     function start() {
       if (started) return; started = true;
       panel.hidden = false;
+      setupViewingNow();
       client.subscribe(paint); paint();
       const enabled = doc.getElementById("portalInteractionEnabled");
       enabled.checked = client.state.enabled;

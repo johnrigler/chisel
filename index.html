@@ -3944,37 +3944,7 @@
   <script src="js/chisel.portal.explore.js?rev=20261214-record-first-v21029"></script>
   <script src="js/chisel.portal.record.js?rev=20261219-cache-read-v21069"></script>
   <script src="js/chisel.interactions.js?rev=20261213-stabilization-v2101"></script>
-  <script>
-    (function () {
-      const panel = document.getElementById("portalViewingNow");
-      const title = document.getElementById("portalViewingNowHeading");
-      const desktop = window.matchMedia("(min-width:601px)");
-      let drag = null;
-      function resetPosition() { panel.style.inset = ""; }
-      title.addEventListener("pointerdown", function (event) {
-        if (!desktop.matches || !event.isPrimary || event.button !== 0) return;
-        const box = panel.getBoundingClientRect();
-        drag = {id:event.pointerId, x:event.clientX-box.left, y:event.clientY-box.top};
-        title.setPointerCapture(event.pointerId);
-      });
-      title.addEventListener("pointermove", function (event) {
-        if (!desktop.matches || !drag || drag.id !== event.pointerId) return;
-        const box = panel.getBoundingClientRect();
-        const x = Math.max(8, Math.min(window.innerWidth-box.width-8, event.clientX-drag.x));
-        const y = Math.max(8, Math.min(window.innerHeight-box.height-8, event.clientY-drag.y));
-        panel.style.inset = y + "px auto auto " + x + "px";
-      });
-      title.addEventListener("lostpointercapture", function () { drag = null; });
-      panel.addEventListener("toggle", function (event) {
-        if (event.newState === "closed") { drag = null; resetPosition(); }
-      });
-      window.addEventListener("resize", resetPosition);
-      window.addEventListener("chisel:mode", function () {
-        if (document.body.dataset.mode !== "portal" && panel.matches(":popover-open")) panel.hidePopover();
-      });
-    })();
-  </script>
-  <script src="js/chisel.interactions.ui.js?rev=20261126-compact-comments-v28106"></script>
+  <script src="js/chisel.interactions.ui.js?rev=20261219-viewing-now-popover"></script>
   <script src="js/chisel.portal.json.js?rev=20261127-json-formats-v2930"></script>
   <script src="js/chisel.metaid.js?rev=20261219-cache-read-v21069"></script>
   <script src="js/chisel.portal.js?rev=20261219-cache-read-v21069"></script>

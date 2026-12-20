@@ -156,7 +156,11 @@ test("No selected record displays a neutral non-clickable state", () => {
 });
 
 test("Compact Portal links and release cache keys are current", () => {
-  assert.match(html, /\.portalViewingNow\s*\{[^}]*justify-self:end/);
+  assert.match(html, /\.portalViewingNow\s*\{[^}]*position:fixed/);
+  assert.match(html, /\.portalViewingNow:not\(:popover-open\)[^{]*\{[^}]*display:none/);
+  assert.match(html, /@media\(max-width:600px\)\s*\{\s*\.portalViewingNow\s*\{[^}]*max-height:56dvh/);
+  assert.match(html, /id="portalViewingNow"[^>]*popover="auto"/);
+  assert.match(html, /popovertargetaction="hide"/);
   assert.match(html, /id="portalInteractionLatest" type="button"|id="portalInteractionLatest" type="button"/);
   assert.match(html, /chisel\.interactions\.ui\.js\?rev=[^"]+/);
   assert.match(portalSource, /interactionView\.rememberSelection\(record\)/);
