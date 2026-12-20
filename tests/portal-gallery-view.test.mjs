@@ -114,6 +114,22 @@ test('full-resolution images and thumbnails use the same gallery tile grid',asyn
   for (const id of ['portalGalleryPrevious','portalGalleryNext','portalGallerySmaller','portalGalleryLarger','portalGalleryPreviousBottom','portalGalleryNextBottom'])
     assert.match(html,new RegExp('id="'+id+'"'));
 });
+test('continuous gallery reserves unshrinkable row tracks at every density',async()=>{
+  const css=await source('chisel.portal.gallery.css');
+  const grid=css.match(/#portalTransactionList\[data-presentation="gallery"\] \{([\s\S]*?)\}/)[1];
+  const tile=css.match(/> \.portalGalleryTile \{([\s\S]*?)\}/)[1];
+  // Hundreds of auto-sized tracks in a max-height scrolling viewport used
+  // to collapse to nearly zero, drawing each image over the following row.
+  // The implicit tracks and the tiles must share the fixed row-height token.
+  assert.match(grid,/--gallery-row-height:calc\(var\(--gallery-height,112px\) \+ 22px\)/);
+  assert.match(grid,/grid-auto-rows:var\(--gallery-row-height\)/);
+  assert.match(tile,/grid-template-rows:var\(--gallery-height,112px\) 18px/);
+  assert.match(tile,/gap:4px/);
+  assert.match(tile,/(?:^|\n)\s*height:var\(--gallery-row-height\)/);
+  assert.match(tile,/min-height:var\(--gallery-row-height\)/);
+  assert.match(grid,/overflow-y:auto/);
+  assert.match(grid,/touch-action:pan-y pinch-zoom/);
+});
 test('Portal mounts the gallery on its only stream list, with its own year/currency controls and media hydration',async()=>{
   const html=await source('index.html'), portal=await source('js/chisel.portal.js'), gallery=await source('js/chisel.portal.gallery.js'), shell=await source('service-worker.js');
   assert.equal((html.match(/id="portalTransactionList"/g)||[]).length,1);

@@ -15,6 +15,12 @@
 #portalTransactionList[data-presentation="gallery"] {
   display:grid;
   grid-template-columns:repeat(var(--gallery-columns,2),minmax(0,1fr));
+  /* Continuous scrolling has a capped viewport, not a capped content height.
+     Auto-sized implicit tracks collapse when hundreds of overflow:hidden
+     tiles must fit that viewport. Reserve one complete image + caption per
+     row regardless of how many batches have arrived. */
+  --gallery-row-height:calc(var(--gallery-height,112px) + 22px);
+  grid-auto-rows:var(--gallery-row-height);
   align-content:start;
   align-items:start;
   gap:12px;
@@ -34,6 +40,9 @@
 #portalTransactionList[data-presentation="gallery"] > .portalGalleryTile {
   display:grid;
   grid-template-rows:var(--gallery-height,112px) 18px;
+  box-sizing:border-box;
+  height:var(--gallery-row-height);
+  min-height:var(--gallery-row-height);
   gap:4px;
   min-width:0;
   max-width:100%;
