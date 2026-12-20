@@ -4228,7 +4228,11 @@
     const requestedCoin = normalizeCoinName(coin || "");
     const lookupCoin = requestedCoin && requestedCoin !== "unknown" ? requestedCoin : "";
     let json;
-    try { json = await fileProxyJson("/tx", { txid: txid, coin: lookupCoin, native: "1" }, options?.timeoutMs || 12000); }
+    try {
+      const params = { txid: txid, coin: lookupCoin, native: "1" };
+      if (options?.chainId != null) params.chainId = options.chainId;
+      json = await fileProxyJson("/tx", params, options?.timeoutMs || 12000);
+    }
     catch (error) {
       if (options?.proxyOnly) throw error;
       try {
@@ -4236,8 +4240,10 @@
         return {txid: txid, coin: lookupCoin, path: "", raw: loaded.json, source: "static", url: loaded.url};
       } catch (_) { throw error; }
     }
+    const original = json.json || tryParseJsonText(json.text);
+    if (options?.requireIdentity && json.format !== "native" && extractTxid(original) !== cleanTxid(txid)) throw new Error("FileProxy did not return an identified transaction.");
     const tx = json.format === "native" ? await decodeAnnualNativeCapture(json, txid, lookupCoin) :
-      (json.json || tryParseJsonText(json.text) || { text: json.text, txid: txid });
+      (original || { text: json.text, txid: txid });
     const actualId = extractTxid(tx);
     if ((actualId && actualId !== cleanTxid(txid)) ||
         (json.coin && lookupCoin && normalizeCoinName(json.coin) !== lookupCoin)) {
@@ -7005,7 +7011,7 @@
 
   function portalDisplayStamp(row) {
     return JSON.stringify([bsvThumbnailForRow(row), row.raw, row.summary, row.publication, row.index, row.localPath,
-      row.rawSourceUrl, row.rawReadSource, row.fileProxySaveState, row.rawCacheSavedAt, row.blockTime, row.confirmed, row.ledgerObserved, row.loadError, row.dateLookupError,
+      row.rawSourceUrl, row.rawReadSource, row.fileProxySaveState, row.fileProxyInterestState, row.rawCacheSavedAt, row.blockTime, row.confirmed, row.ledgerObserved, row.loadError, row.dateLookupError,
       getPortalAnnotation(row), row.notepadStatus, state.personalAccount, !!state.pendingHydration[row.key],
       !!state.pendingDateLookup[row.key], !!state.attemptedFinanceLookup[row.key],
       rowExplorerUrl(row), portalRecordUrl(row), buzzArchivedImages(row).map(({row,asset})=>[asset.path,row.staticBaseUrl,row.staticRemoteBaseUrls]),
@@ -7791,39 +7797,114 @@
     }, 200);
   }
 
-  // Public archive indexing hint, not a client-provided interpretation.
+  // Public ledger identity interest, not a client-provided interpretation.
   const hydrationHints = new Map();
-  function contributeHydrationHint(row) {
-    if (!row || !row.raw || !configBool("contributePublicHydration", false)) return;
+  let visibleHydrationQueue = [], visibleHydrationWorkers = 0;
+  const browseCacheAttempts = new WeakMap();
+  function contributeHydrationHint(row, interest = "hydrated") {
+    if (!row || row.draftRecord || !configBool("contributePublicHydration", true)) return;
+    if (interest === "hydrated" && (!row.raw || (!row.staticRawPath && !row.staticRawUrl && !row.archiveRoot))) return;
     const coin = String(canonicalCoinForRow(row) || "").toLowerCase();
     const txid = String(row.txid || "").toLowerCase().replace(/^0x/,"");
     if (!["bitcoin","litecoin","digibyte","ravencoin","dogecoin","ecash","bsv","mvc","evm","litecointestnet","bsvtestnet"].includes(coin) || !TXID_RE.test(txid)) return;
-    if (!row.staticRawPath && !row.staticRawUrl && !row.archiveRoot) return;
-    const chainId = coin === "evm" ? Number(row.raw.chainId || row.raw.tx?.chainId || row.index?.chainId) : 0;
+    const chainId = coin === "evm" ? Number(row.raw?.chainId || row.raw?.tx?.chainId || row.index?.chainId || row.summary?.chainId) : 0;
     if (coin === "evm" && (!Number.isSafeInteger(chainId) || chainId <= 0)) return;
-    const base = getFileProxyUrl(), key = base + ":" + coin + ":" + chainId + ":" + txid;
+    const base = getFileProxyUrl(), key = base + ":" + coin + ":" + chainId + ":" + txid + (interest === "open" ? ":open" : "");
     if (!base) return;
     const previous = hydrationHints.get(key);
-    if (previous ? previous.pending || previous.accepted || previous.attempts >= 3 || previous.retryAfter > Date.now() :
-      hydrationHints.size >= 200) return;
+    if (previous && (previous.pending || previous.accepted || previous.attempts >= 3 || previous.retryAfter > Date.now())) {
+      if (interest === "open" && previous.status) row.fileProxyInterestState = previous.status;
+      return previous.promise;
+    }
+    // Retain recent identities without imposing a lifetime limit on browsing.
+    if (hydrationHints.size >= 4096) {
+      for (const [id,entry] of hydrationHints) if (!entry.pending) { hydrationHints.delete(id); break; }
+    }
     const hint = {pending:true,accepted:false,attempts:(previous?.attempts || 0)+1,retryAfter:0};
     hydrationHints.set(key,hint);
-    const failed = () => {hint.pending=false;hint.retryAfter=Date.now()+60000;};
+    const update = status => {
+      hint.status = status;
+      if (interest === "open") {
+        row.fileProxyInterestState = status;
+        if (state.portalRowKeys[row.key] === row || recordView?.currentRow() === row) requestPortalRender();
+      }
+    };
+    const failed = () => {hint.pending=false;hint.retryAfter=Date.now()+60000;update("not confirmed");};
+    update("pending");
     let timer;
     // Never block a reader, attach credentials, or change proxy health.
     try {
       const controller = new AbortController();
       timer = window.setTimeout(() => controller.abort(), 5000);
       const body = coin === "evm" ? {coin,txid,chainId} : {coin,txid};
-      fetch(base + "/v1/hydration-candidate", {
+      const send = data => fetch(base + "/v1/hydration-candidate", {
         method:"POST", headers:{"Content-Type":"application/json"},
-        body:JSON.stringify(body), credentials:"omit", referrerPolicy:"no-referrer",
+        body:JSON.stringify(data), credentials:"omit", referrerPolicy:"no-referrer",
         signal:controller.signal, cache:"no-store"
-      }).then(response => {
+      });
+      hint.promise = (async function () {
+        let response = await send(interest === "open" ? Object.assign({},body,{interest:"open"}) : body);
+        // Older FileProxy accepts the same identity but not the priority field.
+        if (interest === "open" && response?.status === 400) response = await send(body);
         if (!response?.ok) {failed();return;}
+        const result = typeof response.json === "function" ? await response.json().catch(()=>null) : null;
         hint.pending=false;hint.accepted=true;
-      }).catch(failed).finally(() => window.clearTimeout(timer));
+        update(result?.status === "processed" ? "enriched" : result?.status === "missing" ? "record unavailable" : "accepted");
+      })().catch(failed).finally(() => window.clearTimeout(timer));
+      return hint.promise;
     } catch (_) {if(timer != null)window.clearTimeout(timer);failed();}
+  }
+
+  // A page of public records is an interest signal, not 50 new provider requests.
+  // Bound concurrency and replace the waiting page on navigation.
+  function scheduleVisibleHydrationHints(rows) {
+    if (!configBool("contributePublicHydration", true) || document.hidden || document.visibilityState === "hidden" || document.body.dataset.mode !== "portal") { visibleHydrationQueue = []; return; }
+    visibleHydrationQueue = rows.slice();
+    while (visibleHydrationWorkers < 2 && visibleHydrationQueue.length) {
+      visibleHydrationWorkers++;
+      (async function () {
+        while (visibleHydrationQueue.length && !document.hidden && document.body.dataset.mode === "portal" && !recordView?.active()) {
+          const row = visibleHydrationQueue.shift();
+          await contributeHydrationHint(row, "visible");
+          if (row.raw && (state.portalRowKeys[row.key] === row) && shouldCacheLiveRawPortalRow(row) &&
+              (!browseCacheAttempts.has(row) || Date.now()-browseCacheAttempts.get(row) >= 60000)) {
+            browseCacheAttempts.set(row,Date.now());
+            await cacheLiveRawPortalRowMaybe(row, {refreshIndex:false});
+          }
+        }
+      })().catch(()=>{}).finally(()=>{visibleHydrationWorkers--;});
+    }
+  }
+
+  // Confirm actual server availability separately from an accepted work hint.
+  function checkOpenedRecordPersistence(row) {
+    if (!configBool("contributePublicHydration", true) || !row?.raw || row.draftRecord || row.rawReadSource === "fileproxy" ||
+        (row.fileProxySaveState === "verified" && row.persistenceCheckedBase === getFileProxyUrl()) || row.rawCachePromise || row.persistenceCheck) return;
+    const coin = canonicalCoinForRow(row), txid = String(row.txid || "").toLowerCase().replace(/^0x/,"");
+    if (!TXID_RE.test(txid)) return;
+    const chainId = coin === "evm" ? Number(row.raw?.chainId || row.raw?.tx?.chainId || row.index?.chainId || row.summary?.chainId) : null;
+    if (coin === "evm" && (!Number.isSafeInteger(chainId) || chainId <= 0)) return;
+    const base = getFileProxyUrl();
+    if (row.persistenceCheckedAt && row.persistenceCheckedBase === base && Date.now()-row.persistenceCheckedAt < 60000) return;
+    row.persistenceCheckedBase = base;
+    row.persistenceCheckedAt = Date.now();
+    row.persistenceCheck = (async function () {
+      try {
+        const local = await loadLocalTransaction(txid,coin,{proxyOnly:true,chainId,requireIdentity:true,timeoutMs:3000});
+        if (base !== getFileProxyUrl()) return;
+        if (local?.fileProxyHit && extractTxid(local.raw) === txid) row.fileProxySaveState = "verified";
+        else if (!row.fileProxySaveState) row.fileProxySaveState = "readback-unconfirmed";
+      } catch (_) {
+        if (base === getFileProxyUrl() && (!row.fileProxySaveState || row.fileProxySaveState === "verified")) row.fileProxySaveState = "readback-unconfirmed";
+        // Native custody and EVM writers retain their existing verified paths.
+        if (base === getFileProxyUrl() && shouldCacheLiveRawPortalRow(row)) {
+          await cacheLiveRawPortalRowMaybe(row,{refreshIndex:false});
+        }
+      }
+    })().finally(function () {
+      delete row.persistenceCheck;
+      if (state.portalRowKeys[row.key] === row || recordView?.currentRow() === row) requestPortalRender();
+    });
   }
 
   function hydratePortalRow(key, opts) {
@@ -7919,6 +8000,7 @@
 
     state.expandedRowKeys[key] = true;
     recordPortalInteraction("select", row, {action: "expand"});
+    contributeHydrationHint(row, "open");
     loadPortalAnnotation(row).catch(function () {});
     state.selectedRowKey = key;
     state.selectedTxid = row.txid;
@@ -7931,6 +8013,7 @@
           (canonicalCoinForRow(row) === "mvc" && !row.explicitMvcLookup)))
         await hydratePortalRow(key, {explicit:true});
     }
+    checkOpenedRecordPersistence(row);
     return row;
   }
 
@@ -8627,6 +8710,7 @@
     const diagStarted = performance.now();
     cancelScheduledPortalRender();
     if (recordView && recordView.active()) {
+      visibleHydrationQueue = [];
       state.portalListDirty = true;
       loadingQueue.reprioritize(portalReadPriority);
       recordView.refresh();
@@ -8639,6 +8723,7 @@
     state.visiblePortalRowKeys = Object.create(null);
 
     if (!state.portalRows.length) {
+      visibleHydrationQueue = [];
       // The HTML shell can already show real cached/bundled summaries.
       // Keep it in place until the full feed has actual rows.
       if (list.querySelector("[data-portal-boot-preview]")) return;
@@ -8653,6 +8738,7 @@
 
     const filteredRows = getFilteredPortalRows();
     if (!filteredRows.length) {
+      visibleHydrationQueue = [];
       streamList.clear();
       list.classList.add("muted");
       list.textContent = portalContentOnly ? "No matching content in loaded records. Select All transactions in the Currencies filter to include payments and unclassified records." : "◷ Looking for matching ThunderWords…";
@@ -8674,6 +8760,7 @@
       state.visiblePortalRowKeys[row.key] = true;
     });
     streamList.render(list, pageRows);
+    scheduleVisibleHydrationHints(pageRows);
     loadingQueue.reprioritize(portalReadPriority);
     scheduleVisiblePortalDates(pageRows);
     scheduleVisiblePortalFinance(pageRows);
@@ -9115,7 +9202,7 @@
     });
     recordView = window.CHISEL_PORTAL_RECORD.createController({document: document, state: state,
       onRoute: cancelMvcPinSession,
-      onOpen: function (row) { recordPortalInteraction("select", row, {action: "open_record"}); },
+      onOpen: function (row) { recordPortalInteraction("select", row, {action: "open_record"}); contributeHydrationHint(row, "open"); },
       onRefresh: function (row) { if (recordExplore) recordExplore.setRow(row); },
       find: findPortalRecord, lookup: lookupPortalRecords, sourceUrl: recordDataUrl,
       render: function (content, row) {
@@ -9144,7 +9231,7 @@
         if (route.blockHeight != null && window.CHISEL_PORTAL_RECORD.blockHeight(row) == null) row.blockHeight = route.blockHeight;
         if (route.archiveYear) row.archiveYear = route.archiveYear;
         if (route.dataUrl && !row.staticRawUrl) row.staticRawUrl = route.dataUrl;
-        if (row.raw) { contributeHydrationHint(row); contributeMvcCapture(row); return row; }
+        if (row.raw) { contributeHydrationHint(row, "open"); checkOpenedRecordPersistence(row); contributeMvcCapture(row); return row; }
         if (route.blockHeight != null || route.archiveYear) {
           // Boot binds the record reader before static config is assigned.
           // Yield once; then use the same configured registry as normal reads.
@@ -9159,6 +9246,8 @@
             (route.coin === "mvc" && !loaded.explicitMvcLookup)))
           loaded = await hydratePortalRow(row.key, settings);
         if (!loaded || !loaded.raw) throw new Error(loaded && loaded.loadError || "Transaction data is unavailable from the saved files and ledger services.");
+        contributeHydrationHint(loaded, "open");
+        checkOpenedRecordPersistence(loaded);
         contributeMvcCapture(loaded);
         return loaded;
       },

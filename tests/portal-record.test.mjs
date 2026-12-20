@@ -83,7 +83,7 @@ function fixture(href = "https://chisel.example/ipfs/bafyApp/?mode=portal&addres
   context.window = context;
   installPortalBrowserDependencies(context);
   for (const [file, source] of sources) vm.runInContext(source, context, {filename: file});
-  Object.assign(context.CHISEL_PORTAL.state.config, {backgroundHydrateTransactions: false, autoLoadTransactionNotes: false, persistMainThunderwords: false});
+  Object.assign(context.CHISEL_PORTAL.state.config, {backgroundHydrateTransactions: false, autoLoadTransactionNotes: false, persistMainThunderwords: false, contributePublicHydration: false});
   return {context, portal: context.CHISEL_PORTAL, record: context.CHISEL_PORTAL_RECORD, nodes, events, timers, calls, clipboard, blobs, entries, storage};
 }
 
@@ -944,4 +944,27 @@ test("direct root MVC URL and FileProxy custody coordinates resolve without a le
   assert.equal(f.record.archivePageUrl({...row,blockHeight:203804},raw),"");
   assert.equal(f.record.archivePageUrl({...row,txid:"b".repeat(64)},raw),"");
   assert.equal(f.record.archiveLocation(raw.replace("raw.githubusercontent.com","other.invalid")),null);
+});
+
+test("opening an already loaded record sends interest and confirms the stored record without changing its original read source", async () => {
+  const calls=[];
+  const f=fixture(undefined,(url,options)=>{
+    const path=new URL(url).pathname;
+    if(path.endsWith("/v1/hydration-candidate")){
+      calls.push(JSON.parse(options.body));return json({ok:true,status:"queued"},202);
+    }
+    if(path.endsWith("/tx")) return json({ok:true,coin:"litecoin",json:raw,source:"annual-sqlite"});
+    throw Error("Unexpected request: "+url);
+  });
+  f.portal.state.config.contributePublicHydration=true;
+  const row=addRow(f);
+  row.rawReadSource="static";
+  await f.portal.openRecord(row.key);
+  await flush();
+  assert.equal(calls.length,1);
+  assert.deepEqual(calls[0],{coin:"litecoin",txid,interest:"open"});
+  assert.equal(row.rawReadSource,"static");
+  assert.equal(row.fileProxyInterestState,"accepted");
+  assert.equal(row.fileProxySaveState,"verified");
+  assert.match(f.record.storageStatus(row,true),/stored \(readback confirmed\).*enrichment accepted/);
 });

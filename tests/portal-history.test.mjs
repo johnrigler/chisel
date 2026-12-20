@@ -43,7 +43,7 @@ function fixture(responder, storage = new Map()) {
   const entry = {...api.getIndex("litecoinGeneral"), address};
   portal.state.currentIndex = entry;
   portal.state.personalAccount = {coin: "litecoin", address, label: "Saved account"};
-  Object.assign(portal.state.config, {persistMainThunderwords: false, autoLoadTransactionNotes: false, backgroundHydrateTransactions: false});
+  Object.assign(portal.state.config, {persistMainThunderwords: false, autoLoadTransactionNotes: false, backgroundHydrateTransactions: false, contributePublicHydration: false});
   portal.state.fileProxyAvailable = false;
   return {context, api, portal, entry, calls, storage, nodes, timers, intervals, events, document};
 }

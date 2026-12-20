@@ -41,3 +41,36 @@ test('failed hydration hints can retry on a later browse, with cooldown and an a
   for(let i=0;i<4;i++){now+=60000;ctx.contributeHydrationHint(failed);await flush();}
   assert.equal(calls,6,"failed identity cannot exceed three total attempts");
 });
+
+test('visible summaries are queued and explicit opens upgrade the same identity, without uploading record data',async()=>{
+  const calls=[], rows = [{coin:'mvc',txid:'a'.repeat(64),secret:'private'},
+    {coin:'evm',txid:'b'.repeat(64),summary:{chainId:137}},
+    {coin:'bsv',txid:'c'.repeat(64),draftRecord:{},raw:{secret:'draft'}}];
+  const ctx=vm.createContext({canonicalCoinForRow:r=>r.coin,configBool:()=>true,TXID_RE:/^[0-9a-f]{64}$/,
+    getFileProxyUrl:()=> 'https://example.invalid',AbortController,
+    state:{portalRowKeys:{}},recordView:null,requestPortalRender(){},
+    document:{body:{dataset:{mode:'portal'}}},window:{setTimeout:()=>1,clearTimeout:()=>{}},
+    fetch:async(url,options)=>{calls.push(JSON.parse(options.body));return {ok:true,json:async()=>({status:'queued'})};}});
+  vm.runInContext(source.slice(source.indexOf('  const hydrationHints ='),source.indexOf('  function hydratePortalRow(key, opts)')),ctx);
+  ctx.scheduleVisibleHydrationHints(rows);
+  await new Promise(resolve=>setImmediate(resolve));
+  assert.deepEqual(calls,[{coin:'mvc',txid:rows[0].txid},{coin:'evm',txid:rows[1].txid,chainId:137}]);
+  await ctx.contributeHydrationHint(rows[0],'open');
+  await ctx.contributeHydrationHint(rows[0],'open');
+  assert.deepEqual(calls[2],{coin:'mvc',txid:rows[0].txid,interest:'open'});
+  assert.equal(calls.length,3);
+  assert.equal(rows[0].fileProxyInterestState,'accepted');
+  assert.equal(rows[0].fileProxySaveState,undefined,'queue receipt is not a cache save');
+});
+
+test('explicit interest falls back to the legacy FileProxy identity API when necessary',async()=>{
+  const calls=[], row={coin:'bsv',txid:'c'.repeat(64)};
+  const ctx=vm.createContext({canonicalCoinForRow:r=>r.coin,configBool:()=>true,TXID_RE:/^[0-9a-f]{64}$/,
+    getFileProxyUrl:()=> 'https://example.invalid',AbortController,state:{portalRowKeys:{}},
+    recordView:null,requestPortalRender(){},window:{setTimeout:()=>1,clearTimeout:()=>{}},
+    fetch:async(url,options)=>{const data=JSON.parse(options.body);calls.push(data);return data.interest?{ok:false,status:400}:{ok:true,json:async()=>({status:'known'})};}});
+  vm.runInContext(source.slice(source.indexOf('  const hydrationHints ='),source.indexOf('  function hydratePortalRow(key, opts)')),ctx);
+  await ctx.contributeHydrationHint(row,'open');
+  assert.deepEqual(calls,[{coin:'bsv',txid:row.txid,interest:'open'},{coin:'bsv',txid:row.txid}]);
+  assert.equal(row.fileProxyInterestState,'accepted');
+});

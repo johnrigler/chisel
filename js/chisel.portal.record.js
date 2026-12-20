@@ -383,14 +383,18 @@
       "static":"public file","archive":"public archive"};
     const read = labels[source] || "loaded record";
     let save;
-    if (source === "fileproxy") return "Read: FileProxy hit";
+    if (source === "fileproxy") return "Read: FileProxy hit" +
+      (row.fileProxyInterestState ? " · enrichment " + row.fileProxyInterestState : "");
     if (row.fileProxySaveState === "pending") save = "save pending";
     else if (row.fileProxySaveState === "failed") save = "save failed";
     else if (row.fileProxySaveState === "unconfirmed") save = "save not confirmed";
+    else if (row.fileProxySaveState === "readback-unconfirmed") save = "readback not confirmed";
+    else if (row.fileProxySaveState === "verified") save = "stored (readback confirmed)";
     else if (row.fileProxySaveState === "acknowledged" || row.rawCacheSavedAt) save = "save acknowledged (readback not checked)";
     else if (fileProxyAvailable === false) save = "offline; persistence not checked";
     else save = "persistence not checked";
-    return "Read: " + read + " · FileProxy: " + save;
+    return "Read: " + read + " · FileProxy: " + save +
+      (row.fileProxyInterestState ? " · enrichment " + row.fileProxyInterestState : "");
   }
 
   function createController(options) {
@@ -433,7 +437,7 @@
       if (page) page.classList.toggle("isAwaitingLedger", root.CHISEL_PORTAL_STORE.ledgerDisplayState(row) === "awaiting-ledger");
       const url = recordUrl(row, root.location.href, source);
       const signature = [row, row.raw, row.summary, row.loadError, row.publication && row.publication.ledgerState,
-        row.ledgerObserved, row.annotationRevision, row.archiveVerifiedUrl, row.fileProxySaveState, row.localPath, state.fileProxyAvailable];
+        row.ledgerObserved, row.annotationRevision, row.archiveVerifiedUrl, row.fileProxySaveState, row.fileProxyInterestState, row.localPath, state.fileProxyAvailable];
       if (content && (force || !lastRender || signature.some(function (value, i) { return value !== lastRender[i]; }))) {
         try { deps.render(content, row); }
         catch (error) {
