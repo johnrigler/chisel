@@ -64,3 +64,24 @@ test("published XEC link observations remain separate from the ledger and are in
     assert.throws(() => N.parseDocument({coin: "ecash", txid: ids.find(id => id !== txid)}, document));
   }
 });
+
+test("MVC calligraphy transcription and English translation share one indexed image note", async () => {
+  const txid = "40e42d80f5f3e475e713cefeb52b8c0c18c0a967e0887c212e3814e863157f64";
+  const row = {coin:"mvc",txid};
+  const path = N.path(row);
+  const manifest = JSON.parse(await readFile(new URL("../data-bundled/manifest.json", import.meta.url), "utf8"));
+  assert.ok(manifest.annotationPaths.includes(path));
+  const note = N.parseDocument(row, JSON.parse(await readFile(new URL("../data-bundled/"+path, import.meta.url), "utf8")));
+  assert.equal(note.metadata.kind,"translation");
+  assert.equal(note.metadata.sourceLanguage,"zh-Hant");
+  assert.equal(note.metadata.targetLanguage,"en");
+  assert.equal(note.metadata.sourceOutput,1);
+  assert.equal(note.metadata.sourceImageSha256,"5cf86d08033b8ebd5b6a3c3e2b8eb52430255d0350cc30a3967f13cea2deca46");
+  assert.equal(note.metadata.transcriptionColumns.join(""),"雖至極重動經億劫了不得出");
+  assert.ok(note.note.includes(note.metadata.transcription));
+  assert.ok(note.note.includes(note.metadata.englishTranslation));
+  assert.ok(note.metadata.title.startsWith(note.metadata.transcription));
+  assert.ok(note.metadata.title.length <= 96, "both languages fit the feed title");
+  assert.equal(note.metadata.sourceChapter,"稱佛名號品第九");
+  assert.equal(note.metadata.blockHeight,202062);
+});

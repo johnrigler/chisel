@@ -1,0 +1,39 @@
+{
+  "schema": "chisel-transaction-notes-v1",
+  "coin": "mvc",
+  "txid": "40e42d80f5f3e475e713cefeb52b8c0c18c0a967e0887c212e3814e863157f64",
+  "note": "Chinese transcription (traditional characters; the three columns are read from right to left, top to bottom):\n雖至極重，動經億劫，了不得出。\n\nSimplified Chinese:\n虽至极重，动经亿劫，了不得出。\n\nEnglish translation:\nThough the offenses are exceedingly grave, one may endure countless aeons without ever escaping.\n\nSource/context: 地藏菩薩本願經 (Kṣitigarbha Bodhisattva's Fundamental Vows Sutra), Chapter 9, 稱佛名號品第九 (Reciting the Names of the Buddhas), Taishō T0412. The photographed excerpt describes the extreme gravity of the five grave karmic offenses and their prolonged consequences. In context, the following passage teaches that recitation of a Buddha's name at the dying person's bedside can gradually dissolve even these offenses. The photograph contains only the twelve characters above; punctuation is editorial. This is a transcription and independent English translation, not a replacement for the ledger image. 億劫 literally denotes vast numbers of kalpas (aeons).",
+  "metadata": {
+    "kind": "translation",
+    "title": "雖至極重，動經億劫，了不得出。 — Gravest offenses: countless aeons without escape.",
+    "sourceLanguage": "zh-Hant",
+    "transcribedLanguage": "zh-Hant",
+    "targetLanguage": "en",
+    "transcription": "雖至極重，動經億劫，了不得出。",
+    "transcriptionColumns": [
+      "雖至極重",
+      "動經億劫",
+      "了不得出"
+    ],
+    "simplifiedChinese": "虽至极重，动经亿劫，了不得出。",
+    "englishTranslation": "Though the offenses are exceedingly grave, one may endure countless aeons without ever escaping.",
+    "sourceProtocol": "MetaID /file",
+    "sourceOutput": 1,
+    "sourcePush": 6,
+    "sourceMime": "image/jpeg",
+    "sourceBytes": 853875,
+    "sourceImageSha256": "5cf86d08033b8ebd5b6a3c3e2b8eb52430255d0350cc30a3967f13cea2deca46",
+    "wireSha256": "982686adca511cf16839118765c50eb399ded39e01f5fe9b29ce864d532aaa5e",
+    "blockHeight": 202062,
+    "archiveYear": 2026,
+    "sourceWork": "地藏菩薩本願經",
+    "sourceChapter": "稱佛名號品第九",
+    "sourceTextId": "Taishō T0412",
+    "provenance": "Visually transcribed from the original JPEG extracted from verified archived MVC transaction bytes; character sequence corroborated against the canonical Chinese sutra. English translation generated separately from the transcription. The native ledger has not been changed.",
+    "sources": [
+      "https://raw.githubusercontent.com/johnrigler/chisel_2026/main/mvc/202/202062/40e42d80f5f3e475e713cefeb52b8c0c18c0a967e0887c212e3814e863157f64.tx",
+      "https://cbdata.dila.edu.tw/stable/download/pdf/T/T0412.pdf#page=20"
+    ]
+  },
+  "updatedAt": 1797743200732
+}
