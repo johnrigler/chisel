@@ -85,6 +85,15 @@ printf '{"schema":"chisel-dispatch-heartbeat-v1","observedAt":"%s","status":"%s"
     "$(date -u +%Y-%m-%dT%H:%M:%SZ)" "$status" "$local_rev" "$remote_rev" "$sync_enabled" "$sync_status" > "$tmp"
 mv -f -- "$tmp" "$state/heartbeat.json"
 
+# Run the operator-authorized, receipt-gated FileProxy rollout as an idle job.
+if [[ "$status" == current && "$sync_enabled" == true && "$sync_status" == not-needed ]] &&
+   ! git -C "$core" cat-file -e "$local_rev:debug/fileproxy-release-1-0-28-v1.ts" 2>/dev/null; then
+    if ! bash "$core/debug/dispatch-fileproxy-release-1-0-28.sh" "$core" "$state" "$local_rev"; then
+        printf 'FileProxy 1.0.28 rollout receipt needs verification.\n' >&2
+    fi
+    exit 0
+fi
+
 # A locally enabled, synchronized tick may run the one approved smoke test.
 # Never run newly downloaded code until the next invocation.
 if [[ "$status" == current && "$sync_enabled" == true && "$sync_status" == not-needed ]]; then
