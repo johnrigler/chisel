@@ -8753,7 +8753,7 @@
     coin.className = "portalStreamCoin";
     coin.textContent = coinLabelForRow(row).toUpperCase();
     if (ecosystemHome) {
-      coin.href = ecosystemHome;
+      setSafeHref(coin, ecosystemHome);
       coin.title = "Open " + window.CHISEL_ECOSYSTEM.forRow(row).name + " home";
       coin.onclick = event => event.stopPropagation();
     }
