@@ -221,9 +221,11 @@ Read the [single authoritative archive path note](https://github.com/johnrigler/
 ## Image gallery presentation (2026-12-19)
 
 The image gallery is a layout of the same Portal stream at
-`index.html?mode=portal&view=gallery`. It shares the exact filtered rows,
-source selections, year, page, record links, thumbnail rendering, refresh,
-and FileProxy/cache hydration. The old standalone gallery reader and
+`index.html?mode=portal&view=gallery`. It uses the same filtered transaction source,
+source selections, year, record links, refresh and FileProxy/cache hydration.
+The gallery shows only actual images: available full images take precedence
+over thumbnails; records without loaded pixels are hidden. Gallery and stream
+remember their own page positions within the same filter context. The old standalone gallery reader and
 page are removed. No archive transaction data needed to be moved; both
 readers used the annual archive manifests. BSV PNG inventories are shared
 derived preview caches and remain in use by the Portal. No raw custody

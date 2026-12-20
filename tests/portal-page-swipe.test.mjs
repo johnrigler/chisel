@@ -32,6 +32,7 @@ function fixture({mobile = false, page = 1, count = 65} = {}) {
     window: {innerHeight: 800, getComputedStyle: node => ({overflowY: node.overflowY})},
     recordView: {active: () => recordActive},
     getFilteredPortalRows: () => Array.from({length: count}),
+    getPresentedPortalRows: () => Array.from({length: count}),
     getPortalPageCount: () => Math.max(1, Math.ceil(count / state.portalPageSize)),
     clampPortalPage() { state.portalPage = Math.max(1, Math.min(Math.ceil(count / state.portalPageSize), state.portalPage)); return state.portalPage; },
     renderPortalRows() { renders++; },

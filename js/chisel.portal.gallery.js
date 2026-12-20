@@ -9,7 +9,7 @@
     if (y>=48 && y>=1.35*x) return dy<0?"previous":"next";
     return "";
   }
-  function bind({list,toggle,heading,smaller,larger,active=()=>true,page=()=>{}}) {
+  function bind({list,toggle,heading,smaller,larger,active=()=>true,page=()=>{},onChange=()=>{}}) {
     if (!list || !toggle || !heading || !smaller || !larger) return null;
     let density=2, gesture=null, suppressClickUntil=0;
     const isGallery=()=>list.dataset.presentation==="gallery";
@@ -21,6 +21,7 @@
       smaller.disabled=density===0; larger.disabled=density===sizes.length-1;
     }
     function setView(gallery,writeUrl=true) {
+      const changed=gallery!==isGallery();
       list.dataset.presentation=gallery?"gallery":"stream";
       toggle.textContent=gallery?"TRANSACTION STREAM":"IMAGE GALLERY";
       toggle.setAttribute("aria-pressed",String(gallery));
@@ -32,6 +33,7 @@
         if (gallery) url.searchParams.set("view","gallery"); else url.searchParams.delete("view");
         if (url.href!==root.location.href) root.history.replaceState(root.history.state,"",url.href);
       }
+      if (changed) onChange(gallery);
     }
     toggle.onclick=()=>setView(!isGallery());
     smaller.onclick=()=>resize(-1); larger.onclick=()=>resize(1);

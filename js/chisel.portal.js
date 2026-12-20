@@ -229,9 +229,12 @@
   if (!viewApi) throw new Error("Load js/chisel.portal.view.js before chisel.portal.js.");
   const streamViews = new WeakMap(), detailViews = new WeakMap(), annotationViews = new WeakMap();
   const streamList = viewApi.createList({key: rowKey,
-    create: function (row) { return renderPortalStreamItem(document.createElement("div"), row); },
-    update: function (node, row) { renderPortalStreamItem(null, row, {item: node}); },
-    dispose: function (node) { noteFunction.disposeWithin(node); }
+    create: function (row) { return portalGalleryActive() ? renderPortalGalleryItem(row) : renderPortalStreamItem(document.createElement("div"), row); },
+    update: function (node, row) {
+      if (portalGalleryActive()) renderPortalGalleryItem(row,node);
+      else renderPortalStreamItem(null, row, {item: node});
+    },
+    dispose: function (node) { disposePortalGalleryItem(node); noteFunction.disposeWithin(node); }
   });
   let recordView = null, recordExplore = null, recordCatalogConfig = null;
   let coverageController = null;
@@ -2634,16 +2637,17 @@
         const res = await window.fetch(url,{signal:AbortSignal.timeout(2500),credentials:"omit"});
         if (!res.ok) return new Set();
         const doc = await res.json();
-        return doc.schema === "chisel-bsv-thumbnails-v1" && doc.year === id.year &&
+        return doc.schema === "chisel-bsv-thumbnails-v1" && String(doc.year) === id.year &&
           Array.isArray(doc.txids) ? new Set(doc.txids.filter(x => /^[0-9a-f]{64}$/.test(x))) : new Set();
       } catch (_) { return new Set(); }
     }
     const staticUrl = manifest ? new URL("thumbnails/bsv/index.json",new URL(manifest,window.location.href)).href : "";
     const liveUrl = base + "/v1/bsv-thumbnails?year=" + id.year;
-    const promise = Promise.all([staticUrl ? read(staticUrl) : new Set(),read(liveUrl)])
-      .then(([published,live])=>({published,live,staticUrl,base}));
-    sharedBsvInventories.set(key,{at:Date.now(),promise});
-    return promise;
+    const entry={at:Date.now(),promise:null,value:null};
+    entry.promise=Promise.all([staticUrl ? read(staticUrl) : new Set(),base ? read(liveUrl) : new Set()])
+      .then(([published,live])=>(entry.value={published,live,staticUrl,base}));
+    sharedBsvInventories.set(key,entry);
+    return entry.promise;
   }
 
   async function readSharedBsvThumbnail(row) {
@@ -2752,7 +2756,7 @@
     if (!window.CHISEL_BSV_MEDIA || visibleBsvThumbnailsScheduled) return;
     const candidates = safeArray(pageRows).filter(function (row) {
       if (!/^(?:bsv|bsvTestnet)$/.test(canonicalCoinForRow(row))) return false;
-      if (row.archiveCatalogOnly && !row.raw && !row.staticRawPath && !row.staticRawUrl) return false;
+      if (row.archiveCatalogOnly && !row.raw && !row.staticRawPath && !row.staticRawUrl && !portalGalleryActive()) return false;
       const previous = bsvRowThumbnails.get(row);
       if (previous && (previous.url || previous.raw === row.raw && previous.summary === row.summary)) return false;
       return !!row.raw || rowCanHydrate(row) || !!(dataCache && bsvThumbnailCacheKey(row));
@@ -5026,6 +5030,216 @@
     return rows;
   }
 
+  // The gallery is a filtered presentation of the same canonical rows.
+  // Inventories only identify derived previews, never another transaction source.
+  function portalGalleryActive() {
+    return $("#portalTransactionList")?.dataset?.presentation === "gallery";
+  }
+
+  const galleryInventoryObserved = new WeakSet();
+  const galleryPageMemory = Object.create(null);
+  function galleryFilterContext() {
+    return JSON.stringify([portalArchiveYear,portalContentOnly,portalMinBytes,getPortalSearchText(),
+      PORTAL_FILTER_IDS.filter(getPortalFilterValue),getPortalPageSize(),state.portalLoadGeneration]);
+  }
+
+  function switchPortalGallery(gallery) {
+    const context=galleryFilterContext(), previous=gallery?"stream":"gallery", next=gallery?"gallery":"stream";
+    galleryPageMemory[previous]={context,page:state.portalPage};
+    const saved=galleryPageMemory[next];
+    state.portalPage=saved?.context===context?saved.page:1;
+    streamList.clear();
+    const list=$("#portalTransactionList");
+    if (list) list.scrollTop=0;
+    requestPortalRender();
+  }
+
+  function galleryInventoryForYear(year) {
+    const manifest=(configValue("archiveManifests",{})||{})[year];
+    return sharedBsvInventories.get(year+"|"+manifest+"|"+getFileProxyUrl())?.value;
+  }
+
+  function scheduleGalleryInventories(rows) {
+    const years=new Set();
+    for (const row of rows) {
+      const id=sharedBsvIdentity(row);
+      if (id) years.add(id.year);
+    }
+    for (const year of years) {
+      const promise=sharedBsvInventory({year});
+      // Observe the cached promise once, rather than re-rendering on every
+      // encounter with a previously resolved inventory.
+      const manifest=(configValue("archiveManifests",{})||{})[year];
+      const entry=sharedBsvInventories.get(year+"|"+manifest+"|"+getFileProxyUrl());
+      if (!entry || galleryInventoryObserved.has(entry.promise)) continue;
+      galleryInventoryObserved.add(entry.promise);
+      promise.then(()=>{ if (portalGalleryActive()) requestPortalRender(); }).catch(()=>{});
+    }
+  }
+
+  const galleryRasterMime=/^image\/(?:jpeg|png|gif|webp|avif|bmp|x-icon)$/i;
+  function galleryRasterFile(file) {
+    return !!(file && !file.encrypted && galleryRasterMime.test(file.mime||"") &&
+      Number(file.bytes)>0 && Number(file.bytes)<=32*1024*1024);
+  }
+  function galleryNativeImage(row) {
+    const coin=canonicalCoinForRow(row);
+    if (!row.raw || !/^(?:bsv|bsvTestnet|mvc)$/.test(coin)) return null;
+    try {
+      const file=window.CHISEL_TRANSFORM?.thumbnailFile(row.raw,coin);
+      return galleryRasterFile(file) && file.complete && file.data?.length===file.bytes ? file : null;
+    } catch (_) { return null; }
+  }
+  function portalGalleryHasImage(row,cacheKeys) {
+    if (bsvThumbnailForRow(row)) return true;
+    const key=bsvThumbnailCacheKey(row);
+    if (key && cacheKeys.has(key)) return true;
+    const id=sharedBsvIdentity(row);
+    if (id) {
+      const inv=galleryInventoryForYear(id.year);
+      if (inv && (inv.published.has(id.txid)||inv.live.has(id.txid))) return true;
+    }
+    if (buzzArchivedImages(row).length) return true;
+    const cache=portalRowCacheFor(row);
+    if (cache && Object.prototype.hasOwnProperty.call(cache,"galleryMedia")) return cache.galleryMedia;
+    const summary=row.summary||{};
+    const evidence=!!(collectEvmImageAssets(row).length ||
+      safeArray(summary.files).some(galleryRasterFile) ||
+      bsvInlineImageForRow(row) || galleryNativeImage(row) ||
+      imageChordLinesFromRow(row).length || firstMediaThumbnailCard(row));
+    if (cache) cache.galleryMedia=evidence;
+    return evidence;
+  }
+  function getPresentedPortalRows(filteredRows) {
+    const rows=Array.isArray(filteredRows)?filteredRows:getFilteredPortalRows();
+    if (!portalGalleryActive()) return rows;
+    const keys=new Set(dataCache?.keys?.("thumbnail")||[]);
+    return rows.filter(row=>portalGalleryHasImage(row,keys));
+  }
+
+  const galleryTileState=new WeakMap();
+  function disposePortalGalleryItem(tile) {
+    const old=galleryTileState.get(tile);
+    if (old?.objectUrl) URL.revokeObjectURL(old.objectUrl);
+    galleryTileState.delete(tile);
+  }
+
+  // Full bytes or archive assets before reduced previews, using the same
+  // media interpretation and asset URL resolver as the stream.
+  function renderPortalGalleryItem(row,existing) {
+    const tile=existing||document.createElement("a"), stamp=portalDisplayStamp(row);
+    const previous=galleryTileState.get(tile);
+    if (previous?.stamp===stamp) return tile;
+    disposePortalGalleryItem(tile);
+    const entry={stamp,objectUrl:""};
+    galleryTileState.set(tile,entry);
+    tile.className="portalGalleryTile";
+    tile.dataset.key=row.key;
+    tile.hidden=true;
+    tile.removeAttribute("data-full");
+    const label=coinLabelForRow(row)+" · "+formatRowTime(row)+" · "+row.txid;
+    tile.title=label; tile.setAttribute("aria-label","Open "+label);
+    const href=portalRecordUrl(row);
+    if (href) setSafeHref(tile,href); else tile.removeAttribute("href");
+    tile.onclick=event=>{
+      if (!href || event.ctrlKey||event.metaKey||event.shiftKey||event.altKey||event.button>0) return;
+      event.preventDefault();openPortalRecord(row);
+    };
+    tile.replaceChildren();
+    const frame=document.createElement("span");
+    frame.className="portalGalleryMedia";
+    tile.appendChild(frame);
+    let full=false;
+    const buzz=buzzArchivedImages(row)[0], asset=collectEvmImageAssets(row)[0];
+    const makeImg=()=>{
+      const img=document.createElement("img");
+      img.alt=label;img.loading="eager";img.referrerPolicy="no-referrer";
+      frame.appendChild(img);return img;
+    };
+    let img;
+    if (buzz || asset) {
+      img=makeImg();
+      const source=buzz?.asset||asset;
+      if (source.inline) img.src=source.path;
+      else setPortalAssetImage(img,source.path,buzz?.row||row);
+      full=true;
+      if (!img.getAttribute("src") && bsvThumbnailForRow(row)) {
+        img.src=bsvThumbnailForRow(row);full=false;
+      }
+    } else {
+      const embedded=bsvInlineImageForRow(row), native=embedded?null:galleryNativeImage(row);
+      if (embedded || native) {
+        img=makeImg();
+        if (embedded) img.src=embedded.src;
+        else {
+          entry.objectUrl=URL.createObjectURL(new Blob([native.data],{type:native.mime}));
+          img.src=entry.objectUrl;
+        }
+        full=true;
+      } else if (imageChordLinesFromRow(row).length) {
+        const canvas=document.createElement("canvas");
+        const scale=Math.max(1,Number(configValue("inlineImageExpandedScale",12))||12);
+        paintChordCanvas(canvas,imageChordLinesFromRow(row),{scale,skipPrefix:DEFAULT_SKIP_PREFIX,skipSuffix:DEFAULT_SKIP_SUFFIX});
+        frame.appendChild(canvas);full=true;
+      } else {
+        appendRowThumbnail(frame,row);
+        img=frame.querySelector("img");
+      }
+    }
+    function reveal(isFull) {
+      if (galleryTileState.get(tile)!==entry) return;
+      tile.dataset.full=String(isFull);
+      tile.hidden=false;
+    }
+    function watchImage(image,isFull,allowFallback) {
+      // Hidden lazy images never start loading. Keep the tile invisible, not
+      // the request; reveal only after the browser has decoded real pixels.
+      image.loading="eager";
+      const onError=image.onerror;
+      image.onload=()=>{ if (image.naturalWidth>0) reveal(isFull); };
+      image.onerror=function(event) {
+        if (galleryTileState.get(tile)!==entry) return;
+        const before=image.src;
+        if (onError) onError.call(image,event);
+        // The shared archive resolver may still have another mirror.
+        if (image.src!==before) return;
+        const thumb=bsvThumbnailForRow(row);
+        if (allowFallback && thumb && thumb!==before) {
+          image.onerror=null;image.src=thumb;
+          watchImage(image,false,false);
+        } else tile.hidden=true;
+      };
+      if (image.complete && image.naturalWidth>0) reveal(isFull);
+    }
+    if (img) watchImage(img,full,true);
+    else if (frame.querySelector("canvas")) reveal(true);
+    // No source (e.g. an inventory hit still being hydrated): no tile.
+    return tile;
+  }
+
+  let galleryMvcImagesScheduled=false;
+  const galleryMvcAttempted=new WeakSet();
+  function scheduleGalleryMvcImages(rows) {
+    if (galleryMvcImagesScheduled) return;
+    const candidates=rows.filter(row=>canonicalCoinForRow(row)==="mvc" && !row.raw &&
+      !row.summary?.imageAssetPath && safeArray(row.summary?.files).some(galleryRasterFile) &&
+      rowCanHydrate(row) && !galleryMvcAttempted.has(row));
+    if (!candidates.length) return;
+    galleryMvcImagesScheduled=true;
+    const generation=state.portalLoadGeneration;
+    (async()=>{
+      for (let offset=0;offset<candidates.length;offset+=2) {
+        if (!portalGalleryActive() || generation!==state.portalLoadGeneration) return;
+        await Promise.allSettled(candidates.slice(offset,offset+2).map(row=>{
+          if (!isVisiblePortalRow(row)) return;
+          galleryMvcAttempted.add(row);
+          return hydratePortalRow(row.key,{quiet:true,silent:true});
+        }));
+        await yieldPortalThread();
+      }
+    })().finally(()=>{galleryMvcImagesScheduled=false;requestPortalRender();});
+  }
+
   function applyPortalFilterConfig() {
     PORTAL_FILTER_IDS.forEach(function (id) {
       setPortalFilterValue(id, configBool(portalFilterConfigKey(id), true));
@@ -5171,7 +5385,7 @@
   function setPortalPageSize(value) {
     const size = Number(value);
     if (!portalPageSizes.includes(size)) return;
-    const rows = getFilteredPortalRows();
+    const rows = getPresentedPortalRows();
     const offset = (clampPortalPage(rows) - 1) * getPortalPageSize();
     state.portalPageSize = size;
     try { window.localStorage.setItem(portalPageSizeStorageKey, String(size)); } catch (_) {}
@@ -5186,7 +5400,7 @@
   }
 
   function getPortalPageCount(filteredRows) {
-    const rows = Array.isArray(filteredRows) ? filteredRows : getFilteredPortalRows();
+    const rows = Array.isArray(filteredRows) ? filteredRows : getPresentedPortalRows();
     return Math.max(1, Math.ceil(rows.length / getPortalPageSize()));
   }
 
@@ -5203,7 +5417,7 @@
   }
 
   function getPortalPageRows(filteredRows) {
-    const rows = Array.isArray(filteredRows) ? filteredRows : getFilteredPortalRows();
+    const rows = Array.isArray(filteredRows) ? filteredRows : getPresentedPortalRows();
     const size = getPortalPageSize();
     const page = clampPortalPage(rows);
     return rows.slice((page - 1) * size, page * size);
@@ -5262,7 +5476,7 @@
   }
 
   function setPortalPage(page) {
-    const filteredRows = getFilteredPortalRows();
+    const filteredRows = getPresentedPortalRows();
     const previousPage = clampPortalPage(filteredRows);
     state.portalPage = Math.max(1, Math.trunc(Number(page)) || 1);
     const nextPage = clampPortalPage(filteredRows);
@@ -5385,7 +5599,7 @@
   function renderPortalPageControls(rows) {
     const target = $("#portalPageControls");
     if (!target) return;
-    const filteredRows = Array.isArray(rows) ? rows : getFilteredPortalRows();
+    const filteredRows = Array.isArray(rows) ? rows : getPresentedPortalRows();
     if (!state.portalRows.length || !filteredRows.length) {
       target.replaceChildren();
       return;
@@ -5495,7 +5709,7 @@
 
   function prioritizePortalRows(rows) {
     if (state.portalSortPending) sortPortalRows();
-    const visible = new Set(getPortalPageRows(getFilteredPortalRows()).map(rowKey));
+    const visible = new Set(getPortalPageRows().map(rowKey));
     function priority(row) {
       const key = row.key || rowKey(row);
       return state.expandedRowKeys[key] ? 2 : (visible.has(key) ? 1 : 0);
@@ -8726,10 +8940,10 @@
       visibleHydrationQueue = [];
       // The HTML shell can already show real cached/bundled summaries.
       // Keep it in place until the full feed has actual rows.
-      if (list.querySelector("[data-portal-boot-preview]")) return;
+      if (!portalGalleryActive() && list.querySelector("[data-portal-boot-preview]")) return;
       streamList.clear();
       list.classList.add("muted");
-      list.textContent = "◷ Loading ThunderWords…";
+      list.textContent = portalGalleryActive() ? "" : "◷ Loading ThunderWords…";
       setText("#portalExplorerCount", "◷ Loading ThunderWords…");
       renderPortalPageControls([]);
       schedulePortalDiscovery();
@@ -8737,24 +8951,28 @@
     }
 
     const filteredRows = getFilteredPortalRows();
-    if (!filteredRows.length) {
+    const gallery=portalGalleryActive();
+    if (gallery) scheduleGalleryInventories(filteredRows);
+    const displayRows=getPresentedPortalRows(filteredRows);
+    if (!displayRows.length) {
       visibleHydrationQueue = [];
       streamList.clear();
       list.classList.add("muted");
-      list.textContent = portalContentOnly ? "No matching content in loaded records. Select All transactions in the Currencies filter to include payments and unclassified records." : "◷ Looking for matching ThunderWords…";
-      setText("#portalExplorerCount", "◷ 0 shown · " + state.portalRows.length + " loaded");
-      renderPortalPageControls(filteredRows);
+      list.textContent = gallery ? "" : portalContentOnly ? "No matching content in loaded records. Select All transactions in the Currencies filter to include payments and unclassified records." : "◷ Looking for matching ThunderWords…";
+      setText("#portalExplorerCount", gallery ? "No image previews yet · "+filteredRows.length.toLocaleString()+" matching records" : "◷ 0 shown · " + state.portalRows.length + " loaded");
+      renderPortalPageControls(displayRows);
       schedulePortalDiscovery();
       return;
     }
 
-    const pageRows = getPortalPageRows(filteredRows);
+    const pageRows = getPortalPageRows(displayRows);
     const size = getPortalPageSize();
-    const page = clampPortalPage(filteredRows);
+    const page = clampPortalPage(displayRows);
     const start = ((page - 1) * size) + 1;
-    const end = Math.min(filteredRows.length, page * size);
-    setText("#portalExplorerCount", portalTransactionCountLabel(filteredRows) + " · Page " + page + " of " + getPortalPageCount(filteredRows) + (filteredRows.length > size ? " · showing " + start + "–" + end : ""));
-    renderPortalPageControls(filteredRows);
+    const end = Math.min(displayRows.length, page * size);
+    const countLabel=gallery?displayRows.length.toLocaleString()+" records with image evidence · "+filteredRows.length.toLocaleString()+" matching transactions":portalTransactionCountLabel(filteredRows);
+    setText("#portalExplorerCount", countLabel + " · Page " + page + " of " + getPortalPageCount(displayRows) + (displayRows.length > size ? " · showing " + start + "–" + end : ""));
+    renderPortalPageControls(displayRows);
 
     pageRows.forEach(function (row) {
       state.visiblePortalRowKeys[row.key] = true;
@@ -8766,6 +8984,7 @@
     scheduleVisiblePortalFinance(pageRows);
     scheduleVisiblePortalEvm(pageRows);
     scheduleVisibleBsvThumbnails(pageRows);
+    if (gallery) scheduleGalleryMvcImages(pageRows);
     scheduleVisiblePortalAnnotations(pageRows);
     scheduleVisibleYoutubeMetadata(pageRows);
     window.CHISEL_DIAGNOSTICS?.metric?.("portal.render", {
@@ -9401,7 +9620,7 @@
   }
 
   function selectRelativePortalRow(delta) {
-    const rows = getFilteredPortalRows();
+    const rows = getPresentedPortalRows();
     if (!rows.length) return;
     let index = rows.findIndex(function (row) { return row.key === state.selectedRowKey; });
     if (index < 0) index = (clampPortalPage(rows) - 1) * getPortalPageSize();
@@ -12116,8 +12335,9 @@ function getPortalFirstCharacter() {
       list:streamList, toggle:$("#portalGalleryToggle"), heading:$("#portalStreamHeading"),
       smaller:$("#portalGallerySmaller"), larger:$("#portalGalleryLarger"),
       active:()=>document.body.dataset.mode==="portal" && !(recordView && recordView.active()),
-      page:delta=>setPortalPage(state.portalPage+delta)
+      page:delta=>setPortalPage(state.portalPage+delta), onChange:switchPortalGallery
     });
+    dataCache?.ready?.then(()=>{if(portalGalleryActive()) requestPortalRender();});
     if (streamList) streamList.onkeydown = function (event) {
       if (event.key === "ArrowDown") { event.preventDefault(); selectRelativePortalRow(1); }
       if (event.key === "ArrowUp") { event.preventDefault(); selectRelativePortalRow(-1); }

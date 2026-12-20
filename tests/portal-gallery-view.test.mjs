@@ -15,7 +15,7 @@ async function fixture(href) {
   const controller=api.bind({list,toggle,heading,smaller,larger,page:d=>steps.push(d)});
   return {api,controller,location,history,list,toggle,heading,smaller,larger,steps,events};
 }
-test('gallery toggles the same rendered records, keeping exact year, multi-currency and all filter values',async()=>{
+test('gallery toggles shared selection, keeping exact year, multi-currency and all filter values',async()=>{
   const f=await fixture('https://host/chisel/?mode=portal&year=2019&sources=bsv,mvc,ecash&q=hello&minBytes=100&content=all&pageSize=50');
   const original=f.list.children, before=new URL(f.location.href);
   f.toggle.onclick();
@@ -84,4 +84,52 @@ test('Portal mounts the gallery on its only stream list, with its own year/curre
     assert.ok(!shell.includes(path),path+' must not be cached by the shell');
   }
   assert.doesNotMatch(shell,/20261215-gallery-v21037/);
+});
+
+test('gallery filters text-only records from the shared rows',async()=>{
+  const portal=await source('js/chisel.portal.js');
+  const start=portal.indexOf('  function getPresentedPortalRows(');
+  const end=portal.indexOf('  const galleryTileState',start);
+  let gallery=true;
+  const rows=[{key:'text'},{key:'thumb',image:true},{key:'full',image:true}];
+  const ctx=vm.createContext({rows,portalGalleryActive:()=>gallery,dataCache:null,
+    portalGalleryHasImage:row=>!!row.image,getFilteredPortalRows:()=>rows});
+  vm.runInContext(portal.slice(start,end),ctx);
+  assert.deepEqual(Array.from(ctx.getPresentedPortalRows(),row=>row.key),['thumb','full']);
+  gallery=false;
+  assert.equal(ctx.getPresentedPortalRows(),rows);
+});
+test('gallery renders only loaded pixels, prefers full source and falls back to thumbnail',async()=>{
+  const portal=await source('js/chisel.portal.js');
+  const start=portal.indexOf('  const galleryTileState=');
+  const end=portal.indexOf('  let galleryMvcImagesScheduled',start);
+  function node(tag) {
+    return {tag,children:[],dataset:{},attrs:{},src:'',naturalWidth:0,complete:false,
+      setAttribute(k,v){this.attrs[k]=v;},getAttribute(k){return k==='src'?this.src:this.attrs[k];},
+      removeAttribute(k){delete this.attrs[k];if(k==='data-full')delete this.dataset.full;},
+      appendChild(el){this.children.push(el);},replaceChildren(){this.children=[];},
+      querySelector(t){for(const child of this.children){if(child.tag===t)return child;const found=child.querySelector(t);if(found)return found;}return null;}};
+  }
+  const ctx=vm.createContext({document:{createElement:node},portalDisplayStamp:r=>JSON.stringify(r),
+    coinLabelForRow:()=> 'BSV',formatRowTime:()=> '2019',portalRecordUrl:()=> '/record',
+    setSafeHref:(el,href)=>el.href=href,openPortalRecord(){},buzzArchivedImages:()=>[],
+    collectEvmImageAssets:r=>r.asset?[{inline:true,path:r.asset}]:[],bsvInlineImageForRow:()=>null,
+    galleryNativeImage:()=>null,imageChordLinesFromRow:()=>[],bsvThumbnailForRow:r=>r.thumb||'',
+    setPortalAssetImage:(el,path)=>el.src=path,appendRowThumbnail:(frame,row)=>{if(row.thumb){const img=node('img');img.src=row.thumb;frame.appendChild(img);}},
+    URL,Blob});
+  vm.runInContext(portal.slice(start,end),ctx);
+  const missing=ctx.renderPortalGalleryItem({key:'text'});
+  assert.equal(missing.hidden,true);assert.equal(missing.querySelector('img'),null);
+  const thumb=ctx.renderPortalGalleryItem({key:'thumb',thumb:'thumb.png'});
+  assert.equal(thumb.hidden,true);
+  const preview=thumb.querySelector('img');preview.naturalWidth=208;preview.onload();
+  assert.equal(thumb.hidden,false);assert.equal(thumb.dataset.full,'false');
+  const full=ctx.renderPortalGalleryItem({key:'full',asset:'original.png',thumb:'thumb.png'});
+  const image=full.querySelector('img');assert.equal(image.src,'original.png');assert.equal(full.hidden,true);
+  image.naturalWidth=1200;image.onload();assert.equal(full.hidden,false);assert.equal(full.dataset.full,'true');
+  const fallback=ctx.renderPortalGalleryItem({key:'fallback',asset:'broken.png',thumb:'thumb.png'});
+  const broken=fallback.querySelector('img');broken.onerror({});assert.equal(broken.src,'thumb.png');assert.equal(fallback.hidden,true);
+  broken.naturalWidth=208;broken.onload();assert.equal(fallback.hidden,false);assert.equal(fallback.dataset.full,'false');
+  const failed=ctx.renderPortalGalleryItem({key:'failed',asset:'broken.png'});
+  failed.querySelector('img').onerror({});assert.equal(failed.hidden,true);
 });

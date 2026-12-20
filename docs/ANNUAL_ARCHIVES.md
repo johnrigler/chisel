@@ -33,7 +33,10 @@ The portal checks the browser cache, published thumbnail inventories
 and optional FileProxy previews before decoding a full transaction.
 The image gallery is a presentation of the Portal's existing filtered
 transaction rows (`index.html?mode=portal&view=gallery`). Switching views
-keeps the same currency, year, page, live updates and thumbnail renderer.
+keeps the same currency, year, live updates and preview hydration. The gallery
+shows only image evidence from the matching rows, with independent page
+positions. Full images use the available width; otherwise thumbnails are
+shown. Records without decoded image pixels remain invisible.
 There is no standalone gallery index or second catalog loader. The
 published BSV PNG inventory remains a shared derived preview cache, not a
 transaction catalog. Static reads do not require SQLite or FileProxy.

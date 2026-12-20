@@ -163,6 +163,10 @@
     return {
       ready: ready, get: get, put: put, clear: clear,
       generation: function () { return epoch; },
+      // The existing cache metadata is the thumbnail availability inventory.
+      keys: function (group) {
+        return Array.from(metadata.values()).filter(item=>!group||item.group===group).map(item=>item.key);
+      },
       hit: function (offline) { counters.hits += 1; if (offline) counters.offlineHits += 1; notify(); },
       downloaded: function (text) { counters.downloads += 1; counters.receivedBytes += bytes(text); notify(); },
       stats: function () {

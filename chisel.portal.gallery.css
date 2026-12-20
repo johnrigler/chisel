@@ -1,64 +1,60 @@
-/* Gallery is a layout of the same Portal records, not a second catalog. */
+/* Image-only presentation of the canonical Portal stream. */
 #portalGallerySmaller[hidden], #portalGalleryLarger[hidden] { display:none !important; }
 #portalTransactionList[data-presentation="gallery"] {
+  display:grid;
   grid-template-columns:repeat(auto-fill,minmax(min(100%,var(--gallery-width,176px)),1fr));
   align-content:start;
   align-items:start;
   gap:8px;
   padding:8px;
-  min-height:0;
-  max-height:76vh;
-  overflow:auto;
-}
-#portalTransactionList[data-presentation="gallery"].muted { display:block; }
-#portalTransactionList[data-presentation="gallery"] > .portalStreamItem {
   min-width:0;
-  border:1px solid #c9ced4;
-  border-radius:8px;
-  overflow:hidden;
-}
-#portalTransactionList[data-presentation="gallery"] > .portalStreamItem.isExpanded { grid-column:1/-1; }
-#portalTransactionList[data-presentation="gallery"] .portalStreamItem > .portalStreamRow {
-  grid-template-columns:26px minmax(0,1fr) auto;
-  grid-template-areas:"thumb thumb thumb" "toggle time coin" "title title title" "finance finance finance";
-  min-height:0;
-  gap:4px;
-  padding:6px;
-  align-items:center;
-  width:100%;
-  box-sizing:border-box;
-}
-#portalTransactionList[data-presentation="gallery"] .portalStreamItem > .portalStreamRow:has(.portalStreamThumb.isEmpty) {
-  grid-template-areas:"toggle time coin" "title title title" "finance finance finance";
-}
-#portalTransactionList[data-presentation="gallery"] .portalStreamRow > .portalStreamThumb {
-  grid-area:thumb;
-  display:flex;
-  visibility:visible;
   width:100%;
   max-width:100%;
-  height:var(--gallery-height,140px);
+  box-sizing:border-box;
   min-height:0;
-  max-height:none;
-  margin:0;
+  max-height:76vh;
+  overflow-x:hidden;
+  overflow-y:auto;
 }
-#portalTransactionList[data-presentation="gallery"] .portalStreamRow > .portalStreamThumb.isEmpty { display:none; }
-#portalTransactionList[data-presentation="gallery"] .portalStreamThumb :is(img,canvas) {
+#portalTransactionList[data-presentation="gallery"].muted { display:block; }
+#portalTransactionList[data-presentation="gallery"] > .portalGalleryTile[hidden] { display:none !important; }
+#portalTransactionList[data-presentation="gallery"] > .portalGalleryTile {
+  display:flex;
+  min-width:0;
+  max-width:100%;
+  border:0;
+  border-radius:6px;
+  overflow:hidden;
+  color:inherit;
+  text-decoration:none;
+  justify-content:center;
+  background:#080c10;
+}
+#portalTransactionList[data-presentation="gallery"] > .portalGalleryTile[data-full="true"] { grid-column:1/-1; }
+#portalTransactionList[data-presentation="gallery"] .portalGalleryMedia {
+  display:flex;
+  justify-content:center;
+  align-items:center;
+  min-width:0;
+  max-width:100%;
+  width:100%;
+  height:var(--gallery-height,140px);
+  overflow:hidden;
+}
+#portalTransactionList[data-presentation="gallery"] .portalGalleryMedia :is(img,canvas) {
+  display:block;
+  min-width:0;
+  width:auto;
+  height:auto;
   max-width:100%;
   max-height:100%;
   object-fit:contain;
 }
-#portalTransactionList[data-presentation="gallery"] .portalStreamThumb img { width:100%; height:100%; image-rendering:auto; }
-#portalTransactionList[data-presentation="gallery"] .portalStreamRow > .portalExpandButton { grid-area:toggle; width:24px; height:24px; }
-#portalTransactionList[data-presentation="gallery"] .portalStreamRow > .portalStreamTime { grid-area:time; display:block; font-size:11px; }
-#portalTransactionList[data-presentation="gallery"] .portalStreamRow > .portalStreamCoin { grid-area:coin; display:block; min-width:0; font-size:10px; justify-self:end; }
-#portalTransactionList[data-presentation="gallery"] .portalStreamRow > :is(.portalStreamTitle,.portalStreamYaml) {
-  grid-area:title;
-  min-width:0;
+#portalTransactionList[data-presentation="gallery"] .portalGalleryTile[data-full="true"] .portalGalleryMedia { height:auto; }
+#portalTransactionList[data-presentation="gallery"] .portalGalleryTile[data-full="true"] .portalGalleryMedia :is(img,canvas) {
+  width:100%;
+  height:auto;
+  max-height:72vh;
   max-width:100%;
-  overflow-wrap:anywhere;
-  white-space:normal;
-  font-size:12px;
+  object-fit:contain;
 }
-#portalTransactionList[data-presentation="gallery"] .portalStreamRow > .portalStreamFinance { grid-area:finance; min-width:0; overflow-wrap:anywhere; }
-#portalTransactionList[data-presentation="gallery"] .portalStreamRow > .portalStreamFinance:empty { display:none; }
