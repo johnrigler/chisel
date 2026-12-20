@@ -3387,7 +3387,7 @@
     }
     const staticUrl = $("#portalStaticDataUrl");
     if (staticUrl && !staticUrl.dataset.edited) staticUrl.value = normalizePathList(state.config.staticDataSources, [])[0] || "";
-    applyPortalFilterConfig();
+    if (!portalFiltersReady) applyPortalFilterConfig();
     restoreUrlPortalFilters();
   }
 
@@ -5282,7 +5282,7 @@
     let swipe = null;
     const edgeTolerance = 3;
     function active() {
-      return document.body.dataset.mode === "portal" && !host.hidden && !(recordView && recordView.active());
+      return document.body.dataset.mode === "portal" && !host.hidden && list.dataset?.presentation !== "gallery" && !(recordView && recordView.active());
     }
     function atEdge(node, direction) {
       return node && node.clientHeight > 0 && (direction < 0 ? node.scrollTop <= edgeTolerance :
@@ -12112,6 +12112,12 @@ function getPortalFirstCharacter() {
 
     const streamList = $("#portalTransactionList");
     bindPortalPageSwipe();
+    window.CHISEL_PORTAL_GALLERY?.bind({
+      list:streamList, toggle:$("#portalGalleryToggle"), heading:$("#portalStreamHeading"),
+      smaller:$("#portalGallerySmaller"), larger:$("#portalGalleryLarger"),
+      active:()=>document.body.dataset.mode==="portal" && !(recordView && recordView.active()),
+      page:delta=>setPortalPage(state.portalPage+delta)
+    });
     if (streamList) streamList.onkeydown = function (event) {
       if (event.key === "ArrowDown") { event.preventDefault(); selectRelativePortalRow(1); }
       if (event.key === "ArrowUp") { event.preventDefault(); selectRelativePortalRow(-1); }
@@ -12151,7 +12157,7 @@ function getPortalFirstCharacter() {
     function startPortalBackground() {
       if (recordBootPending || portalBackgroundStarted || document.body.dataset.mode !== "portal") return;
       portalBackgroundStarted = true;
-      applyPortalFilterConfig();
+      if (!portalFiltersReady) applyPortalFilterConfig();
       restoreRecentFeed();
       // Small bundled first page only on a cold start; full archive follows.
       if (!state.portalRows.length) {

@@ -4,32 +4,10 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1">
 <title data-chisel-release-title="Image gallery">Chisel Image gallery</title>
-<script src="js/chisel.version.js?rev=20261219-browse-interest-v21071"></script>
-<style>
-:root{color-scheme:light dark;font-family:system-ui,sans-serif}
-body{margin:1rem auto;max-width:1100px;padding:0 1rem}
-header,nav{display:flex;gap:.6rem;align-items:center;flex-wrap:wrap}
-h1{font-size:1.3rem;margin:.25rem 0}
-#status{margin:.5rem 0}
-#page{white-space:nowrap;font-variant-numeric:tabular-nums}
-@media(max-width:600px){#page{flex-basis:100%;order:1}}
-#gallery{display:grid;grid-template-columns:repeat(var(--gallery-columns,2),minmax(0,1fr));gap:12px;margin:.75rem 0;touch-action:pinch-zoom}
-#gallery a{display:grid;grid-template-rows:var(--gallery-image-height,112px) 18px;gap:4px;text-decoration:none;color:inherit;overflow:hidden;user-select:none;-webkit-user-select:none}
-#gallery img{width:100%;height:var(--gallery-image-height,112px);object-fit:contain;background:#8882;border-radius:4px}
-small{font-family:monospace;line-height:18px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
-button,select{font:inherit;padding:.35rem}
-</style>
+<script src="js/chisel.version.js?rev=20261219-shared-gallery-v21072"></script>
 </head>
 <body>
-<header><h1>Ledger image gallery</h1><a href="index.html">Transaction stream</a></header>
-<nav><label>Ledger <select id="coin"><option value="all">All</option><option value="mvc">MVC / SPACE</option><option value="bsv">BSV</option></select></label><label>Year <select id="year"></select></label><button id="refresh">Refresh</button></nav>
-<p id="status" role="status">Loading annual image catalog…</p>
-<nav><button id="prev">Previous</button><span id="page" aria-live="polite"></span><button id="next">Next</button><button id="smaller" aria-label="Smaller thumbnails" title="Smaller thumbnails">−</button><button id="larger" aria-label="Larger thumbnails" title="Larger thumbnails">+</button></nav>
-<div id="gallery"></div>
-<script src="js/chisel.utxo.wire.js?rev=20261215-gallery-v21037"></script>
-<script src="js/chisel.bsv.media.js?rev=20261215-gallery-v21037"></script>
-<script src="js/chisel.portal.payload.js?rev=20261218-xec-chat-backfill-publish-v21057"></script>
-<script src="js/chisel.transform.js?rev=20261215-gallery-v21037"></script>
-<script src="js/chisel.gallery.js?rev=20261218-gallery-wait-v21064"></script>
+<p id="portalGalleryRedirect">Opening the Portal image gallery… <a href="index.html?mode=portal&amp;view=gallery">Open gallery</a></p>
+<script src="js/chisel.portal.gallery.js?rev=20261219-shared-gallery-v21072"></script>
 </body>
 </html>
