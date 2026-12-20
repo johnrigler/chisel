@@ -34,3 +34,16 @@ A Chisel-signed application message can travel over WebRTC, local transport, ema
 6. Disconnect GitHub Pages, public RPC, original service, IPFS gateways and FileProxy independently; record what still resolves, reads and verifies.
 
 Related: docs/BSV-SUPPORT-DIRECTION.md; docs/CROSS_CHAIN_THUNDER_ATTESTATIONS.md; Mogwai docs/BROWSER-AND-BLUESKY-SUGGESTIONS.md.
+
+## Folklore vocabulary: attached and detached trails (2026-12-19)
+
+John's proposed vocabulary for Chisel and Mogwai:
+
+- **Kubi** (首, head/neck): shorthand for the independently identifiable head or artifact.
+- **Nukekubi** (抜け首, detached head): a detached, independently discoverable record or artifact; in Mogwai, potentially an autonomous worker that can operate separately and return results. "Detached" means the specific trail connection is absent or not established, not that a ledger transaction has no ancestry.
+- **Rokurokubi** (轆轤首, long-necked creature): the attached trail itself. The head can extend outward while a connection persists back to the body, analogous to navigating successive native UTXO spend relationships, including a transaction output referenced by a later input (txid + vout). Follow those edges backward and forward as a rabbit trail, rather than assuming that all transactions sharing an address belong to one verified lineage. The UTXO graph may branch and merge; an output that has no observed spender is a frontier, not automatically a detached artifact.
+- **Mogwai** (魔鬼, Cantonese mo1 gwai2, demon/spirit): the surrounding orchestration system that may discover, preserve and traverse these relationships.
+
+The Japanese creatures are related folkloric variants; the specific architectural meanings here are Chisel/Mogwai metaphors, not claims about traditional folklore. Retain the distinction between a provable native spend relationship, an explicit reference or attestation, and a heuristic association. No new protocol, runtime change, ledger write, or required classification is implied.
+
+Folklore background: [Rokurokubi: Long Necks and Flying Heads](https://www.nippon.com/en/articles/-/14020); [魔鬼 — Jyut Dictionary](https://jyutdictionary.com/dictionary/entry/%E9%AD%94%E9%AC%BC).
