@@ -7,13 +7,13 @@ async function fixture(href) {
   const location={href}, history={state:{foo:'bar'},replaceState(state,_,url){assert.equal(state,this.state);location.href=url;}};
   const events=new Map();
   const list={dataset:{},children:[{key:'bsv:one'},{key:'mvc:two'},{key:'evm:three'}],style:{setProperty(k,v){this[k]=v;}},
-    addEventListener(name,callback){events.set(name,callback);},scrollTop:0,clientHeight:500,scrollHeight:500};
-  const toggle={setAttribute(k,v){this[k]=v;}},heading={},smaller={},larger={},steps=[];
-  const ctx=vm.createContext({URL,location,history,document:{getElementById:()=>null,scrollingElement:{scrollHeight:500,clientHeight:500,scrollTop:0}},Date});
+    addEventListener(name,callback){events.set(name,callback);},scrollTop:0,clientHeight:500,scrollHeight:500,clientWidth:376};
+  const toggle={setAttribute(k,v){this[k]=v;}},heading={},smaller={},larger={},steps=[],layouts=[],controls=[{},{}],previous=[{},{}],next=[{},{}];
+  const ctx=vm.createContext({URL,location,history,innerHeight:800,document:{getElementById:()=>null,scrollingElement:{scrollHeight:500,clientHeight:500,scrollTop:0}},Date});
   vm.runInContext(await source('js/chisel.portal.gallery.js'),ctx);
   const api=ctx.CHISEL_PORTAL_GALLERY;
-  const controller=api.bind({list,toggle,heading,smaller,larger,page:d=>steps.push(d)});
-  return {api,controller,location,history,list,toggle,heading,smaller,larger,steps,events};
+  const controller=api.bind({list,toggle,heading,smaller,larger,controls,previous,next,page:d=>steps.push(d),onLayout:n=>layouts.push(n)});
+  return {api,controller,location,history,list,toggle,heading,smaller,larger,steps,layouts,controls,previous,next,events};
 }
 test('gallery toggles shared selection, keeping exact year, multi-currency and all filter values',async()=>{
   const f=await fixture('https://host/chisel/?mode=portal&year=2019&sources=bsv,mvc,ecash&q=hello&minBytes=100&content=all&pageSize=50');
@@ -21,6 +21,7 @@ test('gallery toggles shared selection, keeping exact year, multi-currency and a
   f.toggle.onclick();
   assert.equal(f.list.dataset.presentation,'gallery');
   assert.equal(f.heading.textContent,'Image gallery');
+  assert.ok(f.controls.every(c=>!c.hidden));
   assert.equal(f.toggle.textContent,'TRANSACTION STREAM');
   assert.equal(f.list.children,original);
   const after=new URL(f.location.href);
@@ -30,6 +31,7 @@ test('gallery toggles shared selection, keeping exact year, multi-currency and a
   after.searchParams.set('year','2025');after.searchParams.set('sources','ecash');f.location.href=after.href;
   f.toggle.onclick();
   assert.equal(f.list.dataset.presentation,'stream');
+  assert.ok(f.controls.every(c=>c.hidden));
   assert.equal(f.list.children,original);
   assert.equal(new URL(f.location.href).searchParams.get('year'),'2025');
   assert.equal(new URL(f.location.href).searchParams.get('sources'),'ecash');
@@ -53,9 +55,13 @@ test('gallery gestures ignore short or diagonal movement',async()=>{
 test('gallery sizing and finger gestures keep the same rows and use shared pagination',async()=>{
   const f=await fixture('https://host/chisel/?view=gallery');
   const original=f.list.children;
-  const start=parseInt(f.list.style['--gallery-width']);
-  f.smaller.onclick();assert.ok(parseInt(f.list.style['--gallery-width'])<start);
-  f.larger.onclick();assert.equal(parseInt(f.list.style['--gallery-width']),start);
+  const height=()=>parseInt(f.list.style['--gallery-height']);
+  const start=height(), pageSize=f.layouts.at(-1);
+  assert.equal(parseInt(f.list.style['--gallery-columns']),2);
+  f.smaller.onclick();assert.ok(height()<start);
+  assert.ok(f.layouts.at(-1)>pageSize);
+  f.larger.onclick();assert.equal(height(),start);
+  assert.equal(f.layouts.at(-1),pageSize);
   function swipe(dx,dy) {
     let prevented=false;
     const touch=(x,y)=>({identifier:1,clientX:x,clientY:y});
@@ -64,10 +70,43 @@ test('gallery sizing and finger gestures keep the same rows and use shared pagin
     f.events.get('touchend')({touches:[],changedTouches:[touch(100+dx,100+dy)]});
     assert.equal(prevented,true);
   }
-  swipe(-80,0);assert.ok(parseInt(f.list.style['--gallery-width'])>start);
-  swipe(80,0);assert.equal(parseInt(f.list.style['--gallery-width']),start);
+  swipe(-80,0);assert.ok(height()>start);assert.ok(f.layouts.at(-1)<pageSize);
+  swipe(80,0);assert.equal(height(),start);
   swipe(0,-80);swipe(0,80);assert.deepEqual(f.steps,[-1,1]);
   assert.equal(f.list.children,original);
+  f.previous[0].onclick();f.next[1].onclick();
+  assert.deepEqual(f.steps,[-1,1,-1,1]);
+  assert.equal(f.controller.key({target:f.list,key:'ArrowLeft',preventDefault(){}}),true);
+  assert.ok(height()>start);
+});
+test('gallery density uses viewport capacity and never changes stream page size',async()=>{
+  const {api}=await fixture('https://host/chisel/?view=gallery');
+  const phone=api.galleryLayout(360,512,2);
+  assert.equal(phone.columns,2);
+  assert.equal(phone.pageSize,6);
+  assert.ok(api.galleryLayout(360,512,1).pageSize>phone.pageSize);
+  assert.ok(api.galleryLayout(360,512,3).pageSize<phone.pageSize);
+  assert.ok(api.galleryLayout(800,512,2).columns>phone.columns);
+  const portal=await source('js/chisel.portal.js');
+  const start=portal.indexOf('  function setGalleryPageSize(');
+  const end=portal.indexOf('  function galleryInventoryForYear(',start);
+  const state={portalPage:4,portalPageSize:50};
+  const ctx=vm.createContext({state,galleryPageSize:6,requestPortalRender(){}});
+  vm.runInContext(portal.slice(start,end),ctx);
+  ctx.setGalleryPageSize(2);
+  assert.equal(state.portalPage,10);
+  assert.equal(state.portalPageSize,50);
+  ctx.setGalleryPageSize(9);
+  assert.equal(state.portalPage,3);
+});
+test('full-resolution images and thumbnails use the same gallery tile grid',async()=>{
+  const css=await source('chisel.portal.gallery.css');
+  assert.doesNotMatch(css,/grid-column\s*:\s*1\/-1/);
+  assert.match(css,/grid-template-columns:repeat\(var\(--gallery-columns,2\),minmax\(0,1fr\)\)/);
+  assert.match(css,/object-fit:contain/);
+  const html=await source('index.html');
+  for (const id of ['portalGalleryPrevious','portalGalleryNext','portalGallerySmaller','portalGalleryLarger','portalGalleryPreviousBottom','portalGalleryNextBottom'])
+    assert.match(html,new RegExp('id="'+id+'"'));
 });
 test('Portal mounts the gallery on its only stream list, with its own year/currency controls and media hydration',async()=>{
   const html=await source('index.html'), portal=await source('js/chisel.portal.js'), gallery=await source('js/chisel.portal.gallery.js'), shell=await source('service-worker.js');
@@ -75,6 +114,7 @@ test('Portal mounts the gallery on its only stream list, with its own year/curre
   assert.match(html,/id="portalGalleryToggle"[^>]*aria-controls="portalTransactionList"/);
   assert.match(portal,/CHISEL_PORTAL_GALLERY\?\.bind\(\{\s*list:streamList/);
   assert.match(portal,/page:delta=>setPortalPage\(state.portalPage\+delta\)/);
+  assert.match(portal,/set\("pageSize", getStreamPortalPageSize\(\)\)/);
   assert.match(portal,/streamList\.render\(list, pageRows\);[\s\S]*?scheduleVisibleBsvThumbnails\(pageRows\)/);
   assert.match(portal,/if \(!portalFiltersReady\) applyPortalFilterConfig\(\);\s*restoreUrlPortalFilters\(\);/);
   assert.doesNotMatch(gallery,/\bfetch\s*\(/);

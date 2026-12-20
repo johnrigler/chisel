@@ -35,7 +35,9 @@ The image gallery is a presentation of the Portal's existing filtered
 transaction rows (`index.html?mode=portal&view=gallery`). Switching views
 keeps the same currency, year, live updates and preview hydration. The gallery
 shows only image evidence from the matching rows, with independent page
-positions. Full images use the available width; otherwise thumbnails are
+positions. The original responsive density and four-direction controls
+size and paginate the gallery independently of the stream's page size.
+Full images fill their selected tile without cropping; otherwise thumbnails are
 shown. Records without decoded image pixels remain invisible.
 There is no standalone gallery index or second catalog loader. The
 published BSV PNG inventory remains a shared derived preview cache, not a

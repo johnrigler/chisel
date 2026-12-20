@@ -225,7 +225,11 @@ The image gallery is a layout of the same Portal stream at
 source selections, year, record links, refresh and FileProxy/cache hydration.
 The gallery shows only actual images: available full images take precedence
 over thumbnails; records without loaded pixels are hidden. Gallery and stream
-remember their own page positions within the same filter context. The old standalone gallery reader and
+remember their own page positions within the same filter context. Release
+2.10.75 restores viewport-based image pagination, four-direction sizing and
+page gestures, and matching navigation above and below the grid. Original
+images use the chosen tile dimensions rather than spanning every column.
+The old standalone gallery reader and
 page are removed. No archive transaction data needed to be moved; both
 readers used the annual archive manifests. BSV PNG inventories are shared
 derived preview caches and remain in use by the Portal. No raw custody

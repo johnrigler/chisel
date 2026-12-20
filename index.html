@@ -2442,7 +2442,7 @@
 </style>
   <link rel="stylesheet" href="styles/chisel.marketplace.css?rev=20261217-xec-chat-portal-v21054" />
   <link rel="stylesheet" href="chisel.portal.mobile.css?rev=20261218-bbcode-v21060" />
-  <link rel="stylesheet" href="chisel.portal.gallery.css?rev=20261219-image-only-gallery-v21074" />
+  <link rel="stylesheet" href="chisel.portal.gallery.css?rev=20261219-gallery-controls-v21075" />
   <link rel="stylesheet" href="chisel.portal.json.css?rev=20261127-json-formats-v2930">
   <link rel="stylesheet" href="chisel.portal.record.css?rev=20261214-record-first-v21029" />
   <link rel="stylesheet" href="chisel.portal.coverage.css?rev=20261127-skulker-finds-v2932" />
@@ -2562,7 +2562,7 @@
       setInterval(tick, 1000);
     })();
   </script>
-  <script src="js/chisel.version.js?rev=20261219-image-only-gallery-v21074"></script>
+  <script src="js/chisel.version.js?rev=20261219-gallery-controls-v21075"></script>
   <main inert>
     <section class="panel">
       <div class="modeNav" aria-label="Chisel modes">
@@ -3211,8 +3211,6 @@
             </div>
             <div class="actions">
               <button id="portalGalleryToggle" class="secondaryButton" type="button" aria-pressed="false" aria-controls="portalTransactionList">IMAGE GALLERY</button>
-              <button id="portalGallerySmaller" class="secondaryButton" type="button" aria-label="Smaller gallery tiles" title="Smaller gallery tiles" hidden>−</button>
-              <button id="portalGalleryLarger" class="secondaryButton" type="button" aria-label="Larger gallery tiles" title="Larger gallery tiles" hidden>+</button>
               <button id="portalViewingNowOpen" class="secondaryButton" type="button" popovertarget="portalViewingNow">VIEWING NOW</button>
               <button id="portalLoadStaticDatasetButton" class="secondaryButton" type="button">REFRESH</button>
               <button id="portalValidateDatasetButton" class="secondaryButton" type="button">CHECK DATA</button>
@@ -3314,8 +3312,24 @@
               <form method="dialog"><button type="submit" class="secondaryButton">Close</button></form>
             </div>
           </dialog>
+          <nav id="portalGalleryControls" class="portalGalleryControls" aria-label="Image gallery controls" hidden>
+            <div>
+              <button id="portalGalleryPrevious" class="secondaryButton portalPageButton" type="button" aria-label="Previous image page" title="Previous image page" disabled>↑ Previous</button>
+              <button id="portalGalleryNext" class="secondaryButton portalPageButton" type="button" aria-label="Next image page" title="Next image page" disabled>↓ Next</button>
+            </div>
+            <span id="portalGalleryPage" class="portalGalleryPage" aria-live="polite">No pages</span>
+            <div>
+              <button id="portalGalleryLarger" class="secondaryButton portalPageButton" type="button" aria-label="Larger gallery tiles" title="Larger gallery tiles">← +</button>
+              <button id="portalGallerySmaller" class="secondaryButton portalPageButton" type="button" aria-label="Smaller gallery tiles" title="Smaller gallery tiles">− →</button>
+            </div>
+          </nav>
           <div id="portalTransactionList" class="portalTransactionList portalStreamTable muted" tabindex="0">◷ Loading ThunderWords…</div>
           <script src="js/chisel.bundle.js?rev=20261218-bbcode-v21060"></script>
+          <nav id="portalGalleryBottomControls" class="portalGalleryControls" aria-label="Image gallery page navigation" hidden>
+            <button id="portalGalleryPreviousBottom" class="secondaryButton portalPageButton" type="button" aria-label="Previous image page" disabled>↑ Previous</button>
+            <span id="portalGalleryPageBottom" class="portalGalleryPage">No pages</span>
+            <button id="portalGalleryNextBottom" class="secondaryButton portalPageButton" type="button" aria-label="Next image page" disabled>↓ Next</button>
+          </nav>
           <div id="portalPageControls" class="portalPageControls muted"></div>
           <details id="portalCustodianPanel" class="portalDrawer">
             <summary>BSV Custodian</summary>
@@ -3950,8 +3964,8 @@
   <script src="js/chisel.interactions.ui.js?rev=20261219-viewing-now-popover"></script>
   <script src="js/chisel.portal.json.js?rev=20261127-json-formats-v2930"></script>
   <script src="js/chisel.metaid.js?rev=20261219-cache-read-v21069"></script>
-  <script src="js/chisel.portal.gallery.js?rev=20261219-image-only-gallery-v21074"></script>
-  <script src="js/chisel.portal.js?rev=20261219-image-only-gallery-v21074"></script>
+  <script src="js/chisel.portal.gallery.js?rev=20261219-gallery-controls-v21075"></script>
+  <script src="js/chisel.portal.js?rev=20261219-gallery-controls-v21075"></script>
   <script src="js/chisel.record-preview.js?rev=20261031-publication-v2813"></script>
   <script src="js/chisel.portal.publication.js?rev=20261118-send-confirm-v2851"></script>
   <script src="fixtures/etch/etch-fixtures.js?rev=20261212-chain-context-v29111"></script>

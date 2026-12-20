@@ -4609,7 +4609,7 @@
     set("minBytes", portalMinBytes);
     set("q", $("#portalEvmWordSearch")?.value.trim());
     set("sources", PORTAL_FILTER_IDS.filter(getPortalFilterValue).join(",") || "none");
-    set("pageSize", getPortalPageSize());
+    set("pageSize", getStreamPortalPageSize());
     if (url.href !== window.location.href) window.history.replaceState(window.history.state, "", url.href);
   }
   function restoreUrlPortalFilters() {
@@ -5038,9 +5038,10 @@
 
   const galleryInventoryObserved = new WeakSet();
   const galleryPageMemory = Object.create(null);
+  let galleryPageSize = 6;
   function galleryFilterContext() {
     return JSON.stringify([portalArchiveYear,portalContentOnly,portalMinBytes,getPortalSearchText(),
-      PORTAL_FILTER_IDS.filter(getPortalFilterValue),getPortalPageSize(),state.portalLoadGeneration]);
+      PORTAL_FILTER_IDS.filter(getPortalFilterValue),getStreamPortalPageSize(),state.portalLoadGeneration]);
   }
 
   function switchPortalGallery(gallery) {
@@ -5051,6 +5052,16 @@
     streamList.clear();
     const list=$("#portalTransactionList");
     if (list) list.scrollTop=0;
+    requestPortalRender();
+  }
+
+  function setGalleryPageSize(size) {
+    if (size===galleryPageSize) return;
+    // Keep the first old image within the new page on density/orientation
+    // changes. Do not alter the stream's user-selected records per page.
+    const offset=(Math.max(1,state.portalPage)-1)*galleryPageSize;
+    galleryPageSize=size;
+    state.portalPage=Math.floor(offset/size)+1;
     requestPortalRender();
   }
 
@@ -5149,11 +5160,16 @@
     const frame=document.createElement("span");
     frame.className="portalGalleryMedia";
     tile.appendChild(frame);
+    const caption=document.createElement("small");
+    caption.className="portalGalleryCaption";
+    caption.textContent=label;
+    tile.appendChild(caption);
+    tile.draggable=false;
     let full=false;
     const buzz=buzzArchivedImages(row)[0], asset=collectEvmImageAssets(row)[0];
     const makeImg=()=>{
       const img=document.createElement("img");
-      img.alt=label;img.loading="eager";img.referrerPolicy="no-referrer";
+      img.alt=label;img.loading="eager";img.draggable=false;img.referrerPolicy="no-referrer";
       frame.appendChild(img);return img;
     };
     let img;
@@ -5373,6 +5389,10 @@
   const portalPageSizeStorageKey = "chisel.portal.pageSize.v1";
 
   function getPortalPageSize() {
+    return portalGalleryActive() ? galleryPageSize : getStreamPortalPageSize();
+  }
+
+  function getStreamPortalPageSize() {
     if (portalPageSizes.includes(state.portalPageSize)) return state.portalPageSize;
     try {
       const saved = Number(window.localStorage.getItem(portalPageSizeStorageKey));
@@ -5600,6 +5620,20 @@
     const target = $("#portalPageControls");
     if (!target) return;
     const filteredRows = Array.isArray(rows) ? rows : getPresentedPortalRows();
+    if (portalGalleryActive()) {
+      const count=filteredRows.length?getPortalPageCount(filteredRows):0;
+      const page=clampPortalPage(filteredRows);
+      const size=getPortalPageSize();
+      const label=count?"Page "+page+" of "+count+" · "+size+"/page":"No pages";
+      for (const id of ["#portalGalleryPage","#portalGalleryPageBottom"]) setText(id,label);
+      for (const id of ["#portalGalleryPrevious","#portalGalleryPreviousBottom"]) {
+        const button=$(id);if (button) button.disabled=page<=1;
+      }
+      for (const id of ["#portalGalleryNext","#portalGalleryNextBottom"]) {
+        const button=$(id);if (button) button.disabled=page>=count;
+      }
+      return;
+    }
     if (!state.portalRows.length || !filteredRows.length) {
       target.replaceChildren();
       return;
@@ -12331,14 +12365,19 @@ function getPortalFirstCharacter() {
 
     const streamList = $("#portalTransactionList");
     bindPortalPageSwipe();
-    window.CHISEL_PORTAL_GALLERY?.bind({
+    const galleryController=window.CHISEL_PORTAL_GALLERY?.bind({
       list:streamList, toggle:$("#portalGalleryToggle"), heading:$("#portalStreamHeading"),
       smaller:$("#portalGallerySmaller"), larger:$("#portalGalleryLarger"),
+      controls:[$("#portalGalleryControls"),$("#portalGalleryBottomControls")],
+      previous:[$("#portalGalleryPrevious"),$("#portalGalleryPreviousBottom")],
+      next:[$("#portalGalleryNext"),$("#portalGalleryNextBottom")],
       active:()=>document.body.dataset.mode==="portal" && !(recordView && recordView.active()),
-      page:delta=>setPortalPage(state.portalPage+delta), onChange:switchPortalGallery
+      page:delta=>setPortalPage(state.portalPage+delta), onChange:switchPortalGallery,
+      onLayout:setGalleryPageSize
     });
     dataCache?.ready?.then(()=>{if(portalGalleryActive()) requestPortalRender();});
     if (streamList) streamList.onkeydown = function (event) {
+      if (portalGalleryActive()) { galleryController?.key(event); return; }
       if (event.key === "ArrowDown") { event.preventDefault(); selectRelativePortalRow(1); }
       if (event.key === "ArrowUp") { event.preventDefault(); selectRelativePortalRow(-1); }
     };
