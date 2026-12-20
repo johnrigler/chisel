@@ -399,7 +399,6 @@
       const enabled = doc.getElementById("portalInteractionEnabled");
       enabled.checked = client.state.enabled;
       enabled.onchange = function () { client.setEnabled(enabled.checked); };
-      doc.getElementById("portalInteractionRefresh").onclick = function () { tick(true); };
       doc.getElementById("portalInteractionExport").onclick = function () { download(client.exportData(), "chisel-interaction-history.json"); };
       doc.getElementById("portalInteractionClear").onclick = function () {
         verifications.clear(); lastSelected = null; localCleared = true;

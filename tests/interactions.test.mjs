@@ -201,7 +201,7 @@ function uiFixture(options = {}) {
   const f = fixture(options), nodes = new Map(), intervals = new Map(), opens = [];
   const doc = {hidden: false, downloads: [], createElement: tag => new Node(tag, doc), getElementById: name => nodes.get(name) || null, addEventListener() {}};
   doc.body = doc.createElement("body"); doc.body.dataset.mode = "portal";
-  for (const name of ["portalViewingNow", "portalInteractionLatest", "portalInteractionHistory", "portalInteractionStatus", "portalInteractionEnabled", "portalInteractionRefresh", "portalInteractionExport", "portalInteractionClear"]) {
+  for (const name of ["portalViewingNow", "portalInteractionLatest", "portalInteractionHistory", "portalInteractionStatus", "portalInteractionEnabled", "portalInteractionExport", "portalInteractionClear"]) {
     const node = doc.createElement(name.includes("Enabled") ? "input" : "div"); node.id = name; nodes.set(name, node); doc.body.appendChild(node);
   }
   context.setInterval = callback => { const id = intervals.size + 1; intervals.set(id, callback); return id; };
@@ -218,7 +218,8 @@ test("Viewing now starts closed in a dismissible popover and still follows activ
   assert.match(html, /<section id="portalViewingNow"[^>]*popover="auto"[^>]*role="dialog"[^>]*hidden>/);
   assert.match(html, /id="portalViewingNowOpen"[^>]*popovertarget="portalViewingNow"/);
   assert.match(html, /id="portalViewingNowClose"[^>]*popovertarget="portalViewingNow"[^>]*popovertargetaction="hide"/);
-  assert.doesNotMatch(html, /id="portalInteractionDisclosure"/);
+  assert.doesNotMatch(html, /id="portalInteraction(?:Disclosure|Refresh)"/);
+  assert.match(html, /id="portalLoadStaticDatasetButton"/);
   const f = uiFixture(), latest = f.nodes.get("portalInteractionLatest");
   await flush();
   assert.equal(latest.textContent, "No transaction selected");
