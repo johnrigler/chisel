@@ -122,7 +122,8 @@ test("eCash ecosystem is default and Messages provides wallet-review draft route
   const html=readFileSync(new URL('../index.html',import.meta.url),'utf8');
   assert.match(source,/const state=\{view:"ecosystem"/);
   assert.match(source,/button\("Compose message",\(\)=>showView\("compose"\)\)/);
-  assert.match(html,/data-open-marketplace>eCash<\/button>/);
+  assert.match(html,/id="portalEcosystemEcashTools"[^>]*>/);
+  assert.match(html,/data-open-marketplace data-market-view="messages">Messages<\/button>/);
   assert.match(source,/Review in Cashtab/);
   assert.doesNotMatch(source,/broadcastTx\(/);
 });

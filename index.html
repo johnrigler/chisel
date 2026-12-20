@@ -1129,6 +1129,14 @@
       background: #05080b;
     }
 
+    #portalEcosystemHome[hidden], #portalEcosystemHome [hidden], #portalRecordEcosystem[hidden], #portalSourceFilterDialog [hidden] { display:none !important; }
+    .portalEcosystemHead { justify-content:space-between; }
+    .portalEcosystemHead h2 { margin:0; }
+    #portalEcosystemSelect { max-width:100%; }
+    a.portalStreamCoin { text-decoration:underline; text-underline-offset:2px; }
+    body[data-ecosystem]:not([data-ecosystem="mvc"]) #portalMvcDiscovery,
+    body[data-ecosystem]:not([data-ecosystem="bsv"]) #portalBsvScanPanel { display:none; }
+
     .portalStreamCoin {
       display: inline-block;
       min-width: 42px;
@@ -2497,7 +2505,7 @@
           <summary aria-label="Open application menu" title="Menu">☰</summary>
           <div class="appMenuContents">
             <strong>Navigation</strong>
-            <button class="modeButton" type="button" data-open-marketplace>eCash</button>
+            <a class="modeButton" href="?ecosystem=ecash">eCash home</a>
             <button class="modeButton" type="button" data-mode-target="examples">Examples</button>
             <button class="modeButton" type="button" data-mode-target="tools">Tools</button>
             <button class="modeButton" type="button" data-mode-target="polygon">Polygon</button>
@@ -2562,12 +2570,14 @@
       setInterval(tick, 1000);
     })();
   </script>
-  <script src="js/chisel.version.js?rev=20261220-cache-readback-v21084"></script>
+  <script src="js/chisel.version.js?rev=20261220-ecosystem-v21085"></script>
   <main inert>
     <section class="panel">
       <div class="modeNav" aria-label="Chisel modes">
         <button class="modeButton active" type="button" data-mode-target="portal">Portal</button>
-        <button class="modeButton" type="button" data-open-marketplace>eCash</button>
+        <label class="inlineOption compactOption" for="portalEcosystemSelect">
+          <select id="portalEcosystemSelect" aria-label="Currency ecosystem"><option value="">All ecosystems</option></select>
+        </label>
         <button class="modeButton" type="button" data-mode-target="send">Send</button>
         <button class="modeButton" type="button" data-mode-target="review">Review</button>
         <a class="modeButton" href="archives.html" style="display:inline-flex;align-items:center;text-decoration:none">Archives</a>
@@ -3085,6 +3095,7 @@
       <section id="portalRecordPage" class="panel portalRecordPage" hidden>
         <div class="portalRecordToolbar actions">
           <button id="portalRecordBack" class="secondaryButton" type="button">← BACK TO LIST</button>
+          <a id="portalRecordEcosystem" class="secondaryButton" href="#" hidden></a>
           <button id="portalRecordSaveView" class="portalRecordSaveView" type="button" aria-label="Save this page view" aria-pressed="false" title="Save this page view to this browser">
             <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6 3.75h12a1.25 1.25 0 0 1 1.25 1.25v15l-7.25-4.5-7.25 4.5V5A1.25 1.25 0 0 1 6 3.75Z"/></svg>
           </button>
@@ -3111,6 +3122,26 @@
         </details>
       </section>
       <div id="portalListView">
+        <section id="portalEcosystemHome" class="panel" aria-labelledby="portalEcosystemTitle" hidden>
+          <div class="actions portalEcosystemHead">
+            <h2 id="portalEcosystemTitle"></h2>
+            <a id="portalAllEcosystems" class="secondaryButton" href="?">All ecosystems</a>
+          </div>
+          <p class="muted">This view shows records from this network in Chisel's loaded catalogs.</p>
+          <div class="actions" id="portalEcosystemEcashTools" hidden aria-label="eCash viewers">
+            <button class="secondaryButton" type="button" data-open-marketplace data-market-view="ecosystem">Apps</button>
+            <button class="secondaryButton" type="button" data-open-marketplace data-market-view="messages">Messages</button>
+            <button class="secondaryButton" type="button" data-open-marketplace data-market-view="gallery">Tokens</button>
+            <button class="secondaryButton" type="button" data-open-marketplace data-market-view="distributions">Distributions</button>
+            <button class="secondaryButton" type="button" data-open-marketplace data-market-view="interactions">Interactions</button>
+          </div>
+          <button id="portalEcosystemPolygonTools" class="secondaryButton" type="button" data-mode-target="polygon" hidden>Polygon workbench</button>
+          <nav class="actions" id="portalEcosystemLinks" aria-label="Ecosystem resources"></nav>
+          <details>
+            <summary>About this ecosystem</summary>
+            <p id="portalEcosystemAbout"></p>
+          </details>
+        </section>
       <section class="portalExplorerShell">
         <section class="panel portalDetailGrid portalLegacyViewport" aria-hidden="true">
           <div class="portalSelectedHeader">
@@ -3324,7 +3355,7 @@
             </div>
           </nav>
           <div id="portalTransactionList" class="portalTransactionList portalStreamTable muted" tabindex="0">◷ Loading ThunderWords…</div>
-          <script src="js/chisel.bundle.js?rev=20261218-bbcode-v21060"></script>
+          <script src="js/chisel.bundle.js?rev=20261220-ecosystem-v21085"></script>
           <nav id="portalGalleryBottomControls" class="portalGalleryControls" aria-label="Image gallery navigation" hidden>
             <button id="portalGalleryPreviousBottom" class="secondaryButton portalPageButton" type="button" aria-label="Scroll to previous images" disabled>↑ Previous</button>
             <span id="portalGalleryPageBottom" class="portalGalleryPage">No images</span>
@@ -3967,7 +3998,8 @@
   <script src="js/chisel.metaid.js?rev=20261219-cache-read-v21069"></script>
   <script src="js/chisel.portal.gallery.js?rev=20261219-gallery-scroll-v21076"></script>
   <script src="js/chisel.portal.html.js?rev=20261219-ledger-html-v21079"></script>
-  <script src="js/chisel.portal.js?rev=20261220-cache-readback-v21084"></script>
+  <script src="js/chisel.ecosystem.js?rev=20261220-ecosystem-v21085"></script>
+  <script src="js/chisel.portal.js?rev=20261220-ecosystem-v21085"></script>
   <script src="js/chisel.record-preview.js?rev=20261031-publication-v2813"></script>
   <script src="js/chisel.portal.publication.js?rev=20261118-send-confirm-v2851"></script>
   <script src="fixtures/etch/etch-fixtures.js?rev=20261212-chain-context-v29111"></script>
@@ -4016,6 +4048,6 @@
       <footer class="market-muted"><a href="https://johnrigler.github.io/chisel_2026/ledger-registry/#ecash-mainnet/home" target="_blank" rel="noopener noreferrer">eCash ledger register</a></footer>
     </div>
   </dialog>
-  <script src="js/chisel.marketplace.js?rev=20261217-xec-ecosystem-v21052"></script>
+  <script src="js/chisel.marketplace.js?rev=20261220-ecosystem-v21085"></script>
 </body>
 </html>

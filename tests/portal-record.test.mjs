@@ -5,7 +5,7 @@ import test from "node:test";
 import vm from "node:vm";
 
 const files = ["js/chisel.js", "js/chisel.thunderwords.js", "js/chisel.portal.static-data.js", "js/chisel.portal.payload.js", "js/chisel.portal.json.js",
-  "js/chisel.portal.queue.js", "js/chisel.portal.view.js", "js/chisel.portal.store.js", "js/chisel.portal.notes.js", "js/chisel.portal.note-function.js", "js/chisel.portal.record.js", "js/chisel.portal.js"];
+  "js/chisel.portal.queue.js", "js/chisel.portal.view.js", "js/chisel.portal.store.js", "js/chisel.portal.notes.js", "js/chisel.portal.note-function.js", "js/chisel.portal.record.js", "js/chisel.ecosystem.js", "js/chisel.portal.js"];
 const sources = await Promise.all(files.map(async file => [file, await readFile(new URL("../" + file, import.meta.url), "utf8")]));
 const txid = "ab".repeat(32), dataUrl = "https://records.example/chisel-data/transactions/litecoin/" + txid + ".json";
 const raw = {txid, vin: [], vout: [{value: 0, scriptpubkey: "6a0754657374696e67"}]};
@@ -55,11 +55,11 @@ function fixture(href = "https://chisel.example/ipfs/bafyApp/?mode=portal&addres
   const nodes = new Map(), events = new Map(), timers = new Map(), calls = [], clipboard = [], blobs = [], storage = new Map();
   let serial = 0;
   const document = {readyState: "loading", hidden: false, clicks: [],
-    addEventListener() {}, querySelector: selector => nodes.get(selector.slice(1)) || null, querySelectorAll: () => [],
+    addEventListener() {}, getElementById: id => nodes.get(id) || null, querySelector: selector => nodes.get(selector.slice(1)) || null, querySelectorAll: () => [],
     createElement: tag => new Element(tag, document), createTextNode(text) { const node = new Element("#text", document); node.ownText = String(text); return node; }};
   document.body = new Element("body", document); document.body.dataset.mode = "portal";
   for (const id of ["portalListView", "portalTransactionList", "portalRecordPage", "portalRecordContent", "portalRecordHeading",
-    "portalRecordUrl", "portalRecordStatus", "portalRecordSource", "portalRecordCopyLink", "portalRecordBack", "portalRecordDownload", "portalStatus", "portalEvmWordSearch"]) nodes.set(id, new Element("div", document));
+    "portalRecordUrl", "portalRecordStatus", "portalRecordSource", "portalRecordCopyLink", "portalRecordBack", "portalRecordEcosystem", "portalRecordDownload", "portalStatus", "portalEvmWordSearch"]) nodes.set(id, new Element("div", document));
   nodes.get("portalRecordPage").hidden = true;
   class BrowserURL extends URL {
     static createObjectURL(blob) { blobs.push(blob); return "blob:record-download"; }
@@ -967,4 +967,29 @@ test("opening an already loaded record sends interest and confirms the stored re
   assert.equal(row.fileProxyInterestState,"accepted");
   assert.equal(row.fileProxySaveState,"verified");
   assert.match(f.record.storageStatus(row,true),/available \(exact lookup confirmed\).*enrichment accepted/);
+});
+
+test("MVC home renders only MVC rows, network badge links to that home, and Back preserves scope", async () => {
+  const f = fixture("https://chisel.example/?ecosystem=mvc&content=all");
+  const mvcId="aa".repeat(32), bsvId="bb".repeat(32);
+  f.context.CHISEL_PORTAL_STARTER_DATA={transactions:[
+    {coin:"mvc",txid:mvcId,raw:{...raw,txid:mvcId},summary:{title:"MVC note",opReturnText:"Testing"}},
+    {coin:"bsv",txid:bsvId,raw:{...raw,txid:bsvId},summary:{title:"BSV note",opReturnText:"Testing"}}
+  ]};
+  f.portal.loadEmbeddedStaticDataset();paint(f);
+  const list=f.nodes.get("portalTransactionList");
+  const chips=descendants(list).filter(node=>node.className==="portalStreamCoin");
+  assert.equal(chips.length,1);
+  assert.equal(chips[0].tagName,"a");
+  assert.equal(chips[0].textContent,"SPACE");
+  assert.equal(chips[0].href,"https://chisel.example/?ecosystem=mvc");
+  let stopped=false;chips[0].onclick({stopPropagation(){stopped=true}});assert.ok(stopped);
+  const row=f.portal.state.portalRows.find(r=>r.txid===mvcId);
+  await f.portal.openRecord(row);
+  const home=f.nodes.get("portalRecordEcosystem");
+  assert.equal(home.hidden,false);assert.equal(home.href,chips[0].href);
+  assert.equal(home.textContent,"MVC home");
+  f.nodes.get("portalRecordBack").onclick();
+  assert.equal(f.nodes.get("portalListView").hidden,false);
+  assert.equal(new URL(f.context.location.href).searchParams.get("ecosystem"),"mvc");
 });

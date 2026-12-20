@@ -4420,7 +4420,7 @@
   }
 
   function coinLabelForRow(row) {
-    return tickerForCoin(canonicalCoinForRow(row)) || coinLabel(row && (row.index || row.coin));
+    return window.CHISEL_ECOSYSTEM?.forRow(row)?.ticker || tickerForCoin(canonicalCoinForRow(row)) || coinLabel(row && (row.index || row.coin));
   }
 
   function rowTime(row) {
@@ -4582,7 +4582,8 @@
     const button = $("#portalSourceFilterButton");
     if (!button) return;
     const count = PORTAL_FILTER_IDS.filter(getPortalFilterValue).length;
-    button.textContent = "Currencies: " + (count === PORTAL_FILTER_IDS.length ? "All" : count + " / " + PORTAL_FILTER_IDS.length) + (portalContentOnly ? " · Content" : " · All tx");
+    const scope = window.CHISEL_ECOSYSTEM?.active();
+    button.textContent = (scope ? scope.ticker + " sources" : "Currencies: " + (count === PORTAL_FILTER_IDS.length ? "All" : count + " / " + PORTAL_FILTER_IDS.length)) + (portalContentOnly ? " · Content" : " · All tx");
     const content = $("#portalContentOnly"), all = $("#portalContentAll");
     if (content) content.checked = portalContentOnly;
     if (all) all.checked = !portalContentOnly;
@@ -5009,7 +5010,9 @@
       if (trail) addresses.add(canonicalMainThunderwordAddress(trail));
       if (search && isPublicMainThunderwordAddress(search)) addresses.add(canonicalMainThunderwordAddress(search));
     }
+    const ecosystem = window.CHISEL_ECOSYSTEM?.active();
     return {query, words:query.split(/\s+/).filter(Boolean), contentOnly:portalContentOnly,
+      ecosystemAllows: ecosystem ? row => window.CHISEL_ECOSYSTEM.matches(row, ecosystem) : () => true,
       exactId:portalContentOnly && query ? exactPortalSearchId(query) : "",
       addresses, year:portalArchiveYear, minBytes:portalMinBytes,
       sourceEnabled(id) {
@@ -5031,6 +5034,7 @@
   }
 
   function portalRowIsVisible(row, filter) {
+    if (filter.ecosystemAllows && !filter.ecosystemAllows(row)) return false;
     const bytes = Number(row.summary?.transactionBytes || row.raw?.size || row.raw?.tx?.size || 0);
     if (filter.minBytes && bytes < filter.minBytes) return false;
     if (filter.year) {
@@ -5587,7 +5591,8 @@
 
   function portalTransactionCountLabel(rows) {
     const coin = rows.length && canonicalCoinForRow(rows[0]);
-    const ticker = coin && rows.every(function (row) { return canonicalCoinForRow(row) === coin; }) ? tickerForCoin(coin) : "";
+    const scope = window.CHISEL_ECOSYSTEM?.active();
+    const ticker = scope?.ticker || (coin && rows.every(function (row) { return canonicalCoinForRow(row) === coin; }) ? tickerForCoin(coin) : "");
     return rows.length + (ticker ? " " + ticker : "") + " transaction" + (rows.length === 1 ? "" : "s");
   }
 
@@ -8743,9 +8748,15 @@
       };
     }
 
-    const coin = document.createElement("span");
+    const ecosystemHome = window.CHISEL_ECOSYSTEM?.homeForRow(row, window.location.href);
+    const coin = document.createElement(ecosystemHome ? "a" : "span");
     coin.className = "portalStreamCoin";
     coin.textContent = coinLabelForRow(row).toUpperCase();
+    if (ecosystemHome) {
+      coin.href = ecosystemHome;
+      coin.title = "Open " + window.CHISEL_ECOSYSTEM.forRow(row).name + " home";
+      coin.onclick = event => event.stopPropagation();
+    }
 
     const payload = portalPayloadForRow(row);
     const yamlText = payload.preformatted ? payload.text : "";
@@ -9184,7 +9195,7 @@
       visibleHydrationQueue = [];
       // The HTML shell can already show real cached/bundled summaries.
       // Keep it in place until the full feed has actual rows.
-      if (!portalGalleryActive() && list.querySelector("[data-portal-boot-preview]")) return;
+      if (!window.CHISEL_ECOSYSTEM?.active() && !portalGalleryActive() && list.querySelector("[data-portal-boot-preview]")) return;
       streamList.clear();
       list.classList.add("muted");
       list.textContent = portalGalleryActive() ? "" : "◷ Loading ThunderWords…";
@@ -9539,11 +9550,17 @@
       if (token !== exactSearchSequence || exactPortalSearchId(box.value) !== id) return;
       // Normalize a pasted Twetch URL so the regular TXID filter also matches.
       box.value = id;
-      const matches = state.portalRows.filter(row => !row.draftRecord && row.txid === id);
+      const ecosystem = window.CHISEL_ECOSYSTEM?.active();
+      const matches = state.portalRows.filter(row => !row.draftRecord && row.txid === id &&
+        (!ecosystem || window.CHISEL_ECOSYSTEM.matches(row, ecosystem)));
       if (matches.length) {
         matches.forEach(row => setPortalFilterValue(sourceIdForRow(row),true));
         state.portalPage = 1; requestPortalRender();
         setStatus("Found " + matches.length + " matching catalog record(s).",false);
+        return;
+      }
+      if (ecosystem && ecosystem.id !== "bsv") {
+        setStatus("No matching loaded " + ecosystem.name + " record. Other networks were not queried.",false);
         return;
       }
       setStatus("Searching saved BSV files and FileProxy, then WhatsOnChain…",false);
@@ -9670,9 +9687,12 @@
       }
     });
     recordView = window.CHISEL_PORTAL_RECORD.createController({document: document, state: state,
-      onRoute: cancelMvcPinSession,
+      onRoute: function () { cancelMvcPinSession(); window.CHISEL_ECOSYSTEM?.updateRecordLink(null); },
       onOpen: function (row) { recordPortalInteraction("select", row, {action: "open_record"}); contributeHydrationHint(row, "open"); },
-      onRefresh: function (row) { if (recordExplore) recordExplore.setRow(row); },
+      onRefresh: function (row) {
+        window.CHISEL_ECOSYSTEM?.updateRecordLink(row);
+        if (recordExplore) recordExplore.setRow(row);
+      },
       find: findPortalRecord, lookup: lookupPortalRecords, sourceUrl: recordDataUrl,
       render: function (content, row) {
         appendPortalInlineDetails(content, row, {recordPage: true});
@@ -11054,7 +11074,7 @@
 
   function renderEmptyTransactionList(message) {
     if (!state.portalRows.length) {
-      if ($("#portalTransactionList [data-portal-boot-preview]")) return;
+      if (!window.CHISEL_ECOSYSTEM?.active() && $("#portalTransactionList [data-portal-boot-preview]")) return;
       const text = message || "◷ Loading ThunderWords…";
       const list = $("#portalTransactionList");
       if (list) {
@@ -12558,7 +12578,7 @@ function getPortalFirstCharacter() {
           ...(payload.yaml ? {yaml: payload.text} : {title: String(summary.title || summary.cleanText || "Transaction").slice(0, 120)})
         };
       });
-      if (!bundled.length) bundled.push(...($("#portalTransactionList [data-portal-boot-preview]")?.bundleRows || []));
+      if (!bundled.length && !window.CHISEL_ECOSYSTEM?.active()) bundled.push(...($("#portalTransactionList [data-portal-boot-preview]")?.bundleRows || []));
       if (!bundled.length) { window.alert("No transaction records are displayed yet."); return; }
       let text;
       try { text = api.serialize(bundled); }
@@ -12655,7 +12675,7 @@ function getPortalFirstCharacter() {
       initializePortalInteractions();
       // A saved public identity is the homepage. The generic indexes remain
       // available through explicit navigation, never as an automatic takeover.
-      if (state.personalAccount && !state.urlMainThunderwordRequest && !(recordView && recordView.active())) {
+      if (!window.CHISEL_ECOSYSTEM?.active() && state.personalAccount && !state.urlMainThunderwordRequest && !(recordView && recordView.active())) {
         loadPersonalAccountStream(state.personalAccount, {
           filterResults:false, noReloadIfCurrent:false,
           captureReturnView:false, source:"remembered", updateUrl:false
@@ -12696,7 +12716,7 @@ function getPortalFirstCharacter() {
       startEvmContractPolling();
       startIndexedChiselPolling();
       if (configBool("autoSearchLedgersAfterStatic", true)) maybeAutoLoadConversationStreams();
-      if (state.personalAccount && !state.urlMainThunderwordRequest && !(recordView && recordView.active())) {
+      if (!window.CHISEL_ECOSYSTEM?.active() && state.personalAccount && !state.urlMainThunderwordRequest && !(recordView && recordView.active())) {
         loadPersonalAccountStream(state.personalAccount, {filterResults:false, noReloadIfCurrent:false, captureReturnView:false, updateUrl:false}).catch(function () {});
       }
       startLiveLedgerPolling();

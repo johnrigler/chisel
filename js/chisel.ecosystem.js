@@ -1,0 +1,113 @@
+(function (root) {
+  "use strict";
+
+  // Navigation and chain identity, not a second record store.
+  const profiles = [
+    {id:"ecash", name:"eCash", ticker:"XEC", coin:"ecash", about:"Browse eCash public messages, token activity and native transaction records. The eCash applications viewer adds the existing token, distribution and communications catalog.", links:[
+      ["Explorer","https://explorer.e.cash/"], ["Cashtab","https://cashtab.com/"], ["eCash Chat","https://ecashchat.com/"]]},
+    {id:"mvc", name:"MVC", ticker:"SPACE", coin:"mvc", about:"Browse native MVC transactions and MetaID records, including Buzz, comments, likes, images and application PINs. Use the MetaID discovery panel to inspect protocol inventory and resolve PIN references.", links:[
+      ["MVCScan","https://www.mvcscan.com/"], ["MetaID / MAN","https://man.metaid.io/"], ["Agent Browser","https://openagentinternet.org/browser/"]]},
+    {id:"bsv", name:"Bitcoin SV", ticker:"BSV", coin:"bsv", about:"Browse archived BSV content and applications such as Twetch and Treechat. Native OP_RETURN, images, files and application records use the same Chisel record reader.", links:[
+      ["WhatsOnChain","https://whatsonchain.com/"], ["Twetch","https://twetch.com/"]]},
+    {id:"polygon", name:"Polygon", ticker:"POL", coin:"evm", chain:137, about:"Explore Polygon mainnet calldata, contracts, Gomez, Jethro, Chisel and Thunderwords. The Polygon workbench remains available for contract inspection and wallet-reviewed writes.", links:[
+      ["PolygonScan","https://polygonscan.com/"]]},
+    {id:"ethereum", name:"Ethereum", ticker:"ETH", coin:"evm", chain:1, about:"Explore loaded Ethereum mainnet records. Only records identified as chain ID 1 appear here; Chisel's current Polygon catalogs are not Ethereum indexes. Coverage may be empty.", links:[
+      ["Etherscan","https://etherscan.io/"]]},
+    {id:"bitcoin", name:"Bitcoin", ticker:"BTC", coin:"bitcoin", about:"Browse Bitcoin mainnet content, OP_RETURN records and Thunderwords.", links:[["Explorer","https://mempool.space/"]]},
+    {id:"litecoin", name:"Litecoin", ticker:"LTC", coin:"litecoin", about:"Browse Litecoin public content and Thunderwords.", links:[["Explorer","https://blockchair.com/litecoin"]]},
+    {id:"digibyte", name:"DigiByte", ticker:"DGB", coin:"digibyte", about:"Browse DigiByte public records and Chisel's address-based Thunderwords.", links:[]},
+    {id:"ravencoin", name:"Ravencoin", ticker:"RVN", coin:"ravencoin", about:"Browse Ravencoin public records and Chisel's address-based Thunderwords.", links:[]},
+    {id:"dogecoin", name:"Dogecoin", ticker:"DOGE", coin:"dogecoin", about:"Browse Dogecoin public content and Thunderwords.", links:[]}
+  ];
+  const byId = new Map(profiles.map(p => [p.id, p]));
+  const profile = id => byId.get(id) || null;
+  function fromUrl(value) {
+    try { return profile(new URL(value).searchParams.get("ecosystem")); }
+    catch (_) { return null; }
+  }
+  function active() { return fromUrl(root.location?.href); }
+  function evmChain(row) {
+    // Do not mistake a missing chain or conflicting metadata for Polygon.
+    const values = [row.chainId, row.raw?.chainId, row.raw?.tx?.chainId, row.index?.chainId, row.summary?.chainId]
+      .filter(v => v !== undefined && v !== null && String(v).trim() !== "").map(v => Number(v));
+    return values.length && values.every(n => Number.isSafeInteger(n) && n > 0 && n === values[0]) ? values[0] : null;
+  }
+  function forRow(row) {
+    if (!row || !root.CHISEL_PORTAL_STORE) return null;
+    const coin = root.CHISEL_PORTAL_STORE.canonicalCoinForRow(row);
+    const chain = coin === "evm" ? evmChain(row) : null;
+    return profiles.find(p => p.coin === coin && (coin !== "evm" || p.chain === chain)) || null;
+  }
+  function matches(row, scope) {
+    return !scope || forRow(row)?.id === scope.id;
+  }
+  function homeUrl(id, base) {
+    const url = new URL(base);
+    // A home link is not a transaction link or a shared signing request.
+    url.search = ""; url.hash = "";
+    if (profile(id)) url.searchParams.set("ecosystem", id);
+    return url.href;
+  }
+  function homeForRow(row, base) {
+    const p = forRow(row);
+    return p ? homeUrl(p.id, base) : "";
+  }
+  function updateRecordLink(row) {
+    const link = root.document?.getElementById("portalRecordEcosystem");
+    if (!link) return;
+    const p = forRow(row);
+    link.hidden = !p;
+    if (p) {
+      link.href = homeUrl(p.id, root.location.href);
+      link.textContent = p.name + " home";
+    } else link.removeAttribute("href");
+  }
+  const api = {profiles, profile, fromUrl, active, forRow, matches, homeUrl, homeForRow, updateRecordLink};
+  root.CHISEL_ECOSYSTEM = Object.freeze(api);
+
+  function bind() {
+    const doc = root.document, scope = active(), select = doc.getElementById("portalEcosystemSelect");
+    if (select) {
+      for (const p of profiles) {
+        const opt = doc.createElement("option");
+        opt.value = p.id; opt.textContent = p.name + " (" + p.ticker + ")";
+        select.append(opt);
+      }
+      select.value = scope?.id || "";
+      select.addEventListener("change", () => root.location.assign(homeUrl(select.value, root.location.href)));
+    }
+    const panel = doc.getElementById("portalEcosystemHome");
+    if (!panel || !scope) return;
+    doc.body.dataset.ecosystem = scope.id;
+    panel.hidden = false;
+    doc.getElementById("portalEcosystemTitle").textContent = scope.name + " (" + scope.ticker + ")";
+    doc.getElementById("portalEcosystemAbout").textContent = scope.about;
+    doc.getElementById("portalAllEcosystems").href = homeUrl("", root.location.href);
+    const links = doc.getElementById("portalEcosystemLinks");
+    for (const [label, url] of scope.links) {
+      const a = doc.createElement("a");
+      a.textContent = label + " ↗"; a.href = url; a.target = "_blank"; a.rel = "noopener noreferrer";
+      links.append(a);
+    }
+    doc.getElementById("portalEcosystemEcashTools").hidden = scope.id !== "ecash";
+    doc.getElementById("portalEcosystemPolygonTools").hidden = scope.id !== "polygon";
+    const filterTitle = doc.getElementById("portalSourceFilterTitle");
+    if (filterTitle) filterTitle.textContent = scope.name + " sources";
+    const sources = scope.coin === "evm" ? ["evmGomez", "evmJethro", "evmChisel", "evmPolygonThunderword", "other"] : [scope.coin, "other"];
+    for (const input of doc.querySelectorAll(".portalSourceFilterGrid input")) {
+      const id = input.id.slice("portalFilter".length);
+      input.closest("label").hidden = !sources.includes(id.charAt(0).toLowerCase() + id.slice(1));
+    }
+    const quick = {portalFocusBsvButton:"bsv", portalFocusMvcButton:"mvc", portalFocusGomezButton:"polygon", portalFocusJethroButton:"polygon"};
+    for (const [id, network] of Object.entries(quick)) {
+      const button = doc.getElementById(id);
+      if (button) button.hidden = network !== scope.id;
+    }
+    const discovery = doc.getElementById("portalMvcDiscovery");
+    if (scope.id === "mvc" && discovery) discovery.open = true;
+  }
+  if (root.document) {
+    if (root.document.readyState === "loading") root.document.addEventListener("DOMContentLoaded", bind);
+    else bind();
+  }
+})(typeof window !== "undefined" ? window : globalThis);

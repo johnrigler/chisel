@@ -68,3 +68,20 @@ test('new filter passes see hydration, year, byte limits and query changes',()=>
   f.input.value='older'; assert.deepEqual(f.rows(),[]);
   f.input.value='message recovered'; assert.deepEqual(f.rows(),[newer]);
 });
+
+test('ecosystem scope is independent of source toggles, content, and year filters',()=>{
+  const a={coin:'ecash',txid:id(1),text:'message',time:Date.UTC(2025,11,1)/1000};
+  const b={coin:'mvc',txid:id(2),text:'message',time:Date.UTC(2026,11,1)/1000};
+  const f=fixture([a,b]);
+  f.context.window.CHISEL_ECOSYSTEM={active:()=>({id:'ecash'}),matches:(row,scope)=>row.coin===scope.id};
+  assert.deepEqual(f.rows(),[a]);
+  f.context.portalContentOnly=false;
+  assert.deepEqual(f.rows(),[a]);
+  f.enabled.set('mvc',true);
+  assert.deepEqual(f.rows(),[a]);
+  f.context.portalArchiveYear='2026';
+  assert.deepEqual(f.rows(),[]);
+  f.context.portalArchiveYear='';
+  f.context.window.CHISEL_ECOSYSTEM.active=()=>null;
+  assert.deepEqual(f.rows(),[a,b]);
+});

@@ -345,7 +345,7 @@
     const row=safeList(root.CHISEL_PORTAL?.state?.portalRows).find(x=>x.txid===m.txid&&["ecash","xec"].includes(x.coin));
     if(row&&root.CHISEL_PORTAL?.openRecord){close();root.CHISEL_PORTAL.openRecord(row);return;}
     const u=new URL(root.location.href);u.search="";u.hash="";
-    for(const [key,value] of Object.entries({mode:"portal",coin:"ecash",txid:m.txid,block:String(m.block),year:String(m.year)}))u.searchParams.set(key,value);
+    for(const [key,value] of Object.entries({mode:"portal",ecosystem:"ecash",coin:"ecash",txid:m.txid,block:String(m.block),year:String(m.year)}))u.searchParams.set(key,value);
     // rawPath was checked against the exact V2 block/txid contract in indexMessages.
     u.searchParams.set("data",new URL("../"+m.rawPath,safeSnapshotUrl()).href);
     root.location.href=u.href;
@@ -511,7 +511,15 @@
     }
     $("marketClose").addEventListener("click",close);
     dialog.addEventListener("cancel",e=>{e.preventDefault();close();});
-    for(const trigger of doc.querySelectorAll("[data-open-marketplace]"))trigger.addEventListener("click",()=>{const menu=$("appMenu");if(menu)menu.open=false;open();});
+    for(const trigger of doc.querySelectorAll("[data-open-marketplace]"))trigger.addEventListener("click",()=>{
+      const menu=$("appMenu");if(menu)menu.open=false;
+      const view=trigger.dataset.marketView;
+      if(["ecosystem","gallery","distributions","interactions","messages"].includes(view)){
+        state.view=view;state.asset=null;state.messageToken="";
+      }
+      open();
+    });
+    if(new URL(root.location.href).searchParams.get("ecosystem")==="ecash") $("marketClose").textContent="Return to eCash records";
     const query=new URL(root.location.href).searchParams;
     if(query.get("app")==="marketplace"){
       if(["ecosystem","gallery","distributions","interactions","messages","compose"].includes(query.get("marketView")))state.view=query.get("marketView");

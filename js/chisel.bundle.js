@@ -251,6 +251,9 @@ function serializeBundle(rows){
   window.CHISEL_BUNDLE = {currencyForKey, parse:parseBundle, serialize:serializeBundle, safePayloadUrl, setIpfsGateway, transactionTextUrlRanges, appendLinkedTransactionText, parseBBCode, appendBBCode, appendLedgerMarkupText};
 (async function(){
             if(document.body.dataset.mode!=="portal")return;
+            // This quick preview omits network metadata; scoped homes wait for
+            // the shared canonical row filter rather than flashing mixed chains.
+            if(new URLSearchParams(window.location?.search || "").has("ecosystem"))return;
             const list=document.getElementById("portalTransactionList");
             let rows=[];
             try {
