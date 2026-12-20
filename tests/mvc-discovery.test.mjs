@@ -14,14 +14,34 @@ test('MVC is first-class in main portal and discovery',async()=>{
   const html=await read('index.html');
   assert.match(html,/id="portalFilterMvc"/);
   assert.match(html,/id="portalFocusMvcButton"/);
-  const gallery=await read('thumbnails.html');
-  assert.match(gallery,/src="js\/chisel\.gallery\.js\?rev=/);
-  assert.match(gallery,/value="mvc"/);
-  const context={URL};
-  vm.runInNewContext(await read('js/chisel.gallery.js'),context);
-  const g=context.CHISEL_GALLERY, txid='ab'.repeat(32);
-  const row=g.catalogRows([{txid,coin:'mvc',summary:{imageAssetPath:'assets/mvc/ab/image.png'}}],'mvc',config.archiveManifests['2026']).rows[0];
-  assert.equal(row.coin,'mvc');
-  assert.match(row.urls[0],/assets\/mvc\//);
-  assert.equal(new URL(g.recordUrl(row,'https://johnrigler.github.io/chisel/thumbnails.html','2026')).searchParams.get('coin'),'mvc');
+  assert.match(html,/src="js\/chisel\.portal\.gallery\.js\?rev=/);
+  assert.match(html,/id="portalGalleryToggle"[^>]*aria-controls="portalTransactionList"/);
+  // Test the active shared record thumbnail renderer rather than the removed
+  // standalone catalog. MVC summaries carry the same archive asset in both views.
+  const portal=await read('js/chisel.portal.js');
+  const context=vm.createContext({
+    URL, window:{location:{href:'https://johnrigler.github.io/chisel/'}},
+    state:{fileProxyAvailable:false}, getStaticDataSources:()=>[],
+    safeArray:v=>Array.isArray(v)?v:[], decodedEvmValue:()=>({}),
+    CHISEL:{safeWebUrl:value=>value}, staticData:{joinDataPath:(base,path)=>new URL(path,base).href},
+    document:{createElement:tag=>({tag,dataset:{}})}, buzzArchivedImages:()=>[],
+    bsvThumbnailForRow:()=>'', bsvInlineImageForRow:()=>null, coinLabelForRow:()=> 'MVC'
+  });
+  for(const [start,end] of [
+    ['  function imageAssetFromSummary(', '  function mediaUrlFromYoutubeId('],
+    ['  function setPortalAssetImage(', '  function normalizePathList('],
+    ['  function appendRowThumbnail(', '  function decodeMacDougall(']
+  ]) {
+    const a=portal.indexOf(start),b=portal.indexOf(end,a);
+    assert.ok(a>=0&&b>a,start);
+    vm.runInContext(portal.slice(a,b),context);
+  }
+  const row={txid:'ab'.repeat(32),coin:'mvc',staticBaseUrl:new URL('.',config.archiveManifests['2026']).href,
+    summary:{coin:'mvc',imageAssetPath:'assets/mvc/ab/image.png'}};
+  const cell={children:[],appendChild(image){this.children.push(image);}};
+  const imageUrl=context.appendRowThumbnail(cell,row);
+  assert.equal(cell.children.length,1);
+  assert.equal(cell.children[0].tag,'img');
+  assert.equal(cell.children[0].src,new URL('assets/mvc/ab/image.png',row.staticBaseUrl).href);
+  assert.equal(imageUrl,cell.children[0].src);
 });

@@ -3,18 +3,6 @@
   // Presentation only: the Portal owns the row store, filters, pagination,
   // canonical media renderer, hydration and FileProxy interest pipeline.
   const sizes = [[100,80],[136,108],[176,140],[240,190],[340,270],[480,360]];
-  function legacyTarget(href) {
-    const source = new URL(href), target = new URL("index.html", source);
-    target.searchParams.set("mode","portal");
-    target.searchParams.set("view","gallery");
-    for (const key of ["year","sources","content","q","minBytes","pageSize","catalog"]) {
-      if (source.searchParams.has(key)) target.searchParams.set(key, source.searchParams.get(key));
-    }
-    // Old standalone gallery links used one coin instead of Portal sources.
-    const coin = source.searchParams.get("coin");
-    if (!target.searchParams.has("sources") && ["bsv","mvc"].includes(coin)) target.searchParams.set("sources",coin);
-    return target.href;
-  }
   function swipeDirection(dx,dy) {
     const x=Math.abs(dx), y=Math.abs(dy);
     if (x>=48 && x>=1.35*y) return dx<0?"larger":"smaller";
@@ -93,8 +81,5 @@
     },true);
     return Object.freeze({setView,isGallery});
   }
-  root.CHISEL_PORTAL_GALLERY=Object.freeze({legacyTarget,swipeDirection,bind});
-  if (typeof document!=="undefined" && document.getElementById("portalGalleryRedirect")) {
-    root.location.replace(legacyTarget(root.location.href));
-  }
+  root.CHISEL_PORTAL_GALLERY=Object.freeze({swipeDirection,bind});
 })(typeof window!=="undefined"?window:globalThis);

@@ -1,5 +1,5 @@
 import assert from 'node:assert/strict';
-import {readFile} from 'node:fs/promises';
+import {access,readFile} from 'node:fs/promises';
 import test from 'node:test';
 import vm from 'node:vm';
 const source=path=>readFile(new URL('../'+path,import.meta.url),'utf8');
@@ -35,17 +35,20 @@ test('gallery toggles the same rendered records, keeping exact year, multi-curre
   assert.equal(new URL(f.location.href).searchParams.get('sources'),'ecash');
   assert.equal(new URL(f.location.href).searchParams.has('view'),false);
 });
-test('direct gallery and legacy bookmarks preserve Portal selection without loading another index',async()=>{
-  const f=await fixture('https://host/chisel/index.html?mode=portal&view=gallery&year=2019&sources=bsv');
+test('direct Portal gallery URL retains the same year and currency selection',async()=>{
+  const href='https://host/chisel/index.html?mode=portal&view=gallery&year=2019&sources=bsv';
+  const f=await fixture(href);
   assert.equal(f.controller.isGallery(),true);
-  const old=new URL(f.api.legacyTarget('https://host/chisel/thumbnails.html?year=2019&coin=bsv'));
-  assert.equal(old.pathname,'/chisel/index.html');
-  assert.equal(old.searchParams.get('view'),'gallery');
-  assert.equal(old.searchParams.get('year'),'2019');
-  assert.equal(old.searchParams.get('sources'),'bsv');
-  assert.equal(new URL(f.api.legacyTarget('https://host/ipfs/CID/thumbnails.html?coin=all')).pathname,'/ipfs/CID/index.html');
-  const multi=new URL(f.api.legacyTarget('https://host/chisel/thumbnails.html?coin=mvc&sources=bsv,ecash&year=2026'));
-  assert.equal(multi.searchParams.get('sources'),'bsv,ecash');
+  assert.equal(f.location.href,href);
+  f.toggle.onclick();
+  assert.equal(new URL(f.location.href).searchParams.get('year'),'2019');
+  assert.equal(new URL(f.location.href).searchParams.get('sources'),'bsv');
+});
+test('gallery gestures ignore short or diagonal movement',async()=>{
+  const {api}=await fixture('https://host/chisel/?view=gallery');
+  for(const [dx,dy,action] of [[0,-70,'previous'],[0,70,'next'],[-70,0,'larger'],[70,0,'smaller'],
+    [-70,20,'larger'],[20,70,'next'],[30,0,''],[0,47,''],[70,70,''],[-80,-70,'']])
+    assert.equal(api.swipeDirection(dx,dy),action);
 });
 test('gallery sizing and finger gestures keep the same rows and use shared pagination',async()=>{
   const f=await fixture('https://host/chisel/?view=gallery');
@@ -67,7 +70,7 @@ test('gallery sizing and finger gestures keep the same rows and use shared pagin
   assert.equal(f.list.children,original);
 });
 test('Portal mounts the gallery on its only stream list, with its own year/currency controls and media hydration',async()=>{
-  const html=await source('index.html'), portal=await source('js/chisel.portal.js'), legacy=await source('thumbnails.html'), gallery=await source('js/chisel.portal.gallery.js');
+  const html=await source('index.html'), portal=await source('js/chisel.portal.js'), gallery=await source('js/chisel.portal.gallery.js'), shell=await source('service-worker.js');
   assert.equal((html.match(/id="portalTransactionList"/g)||[]).length,1);
   assert.match(html,/id="portalGalleryToggle"[^>]*aria-controls="portalTransactionList"/);
   assert.match(portal,/CHISEL_PORTAL_GALLERY\?\.bind\(\{\s*list:streamList/);
@@ -75,6 +78,10 @@ test('Portal mounts the gallery on its only stream list, with its own year/curre
   assert.match(portal,/streamList\.render\(list, pageRows\);[\s\S]*?scheduleVisibleBsvThumbnails\(pageRows\)/);
   assert.match(portal,/if \(!portalFiltersReady\) applyPortalFilterConfig\(\);\s*restoreUrlPortalFilters\(\);/);
   assert.doesNotMatch(gallery,/\bfetch\s*\(/);
-  assert.doesNotMatch(legacy,/chisel\.gallery\.js|id="gallery"/);
-  assert.match(legacy,/chisel\.portal\.gallery\.js/);
+  for(const path of ['thumbnails.html','js/chisel.gallery.js']) {
+    await assert.rejects(access(new URL('../'+path,import.meta.url)), {code:'ENOENT'});
+    assert.ok(!html.includes(path),path+' must not be a Portal dependency');
+    assert.ok(!shell.includes(path),path+' must not be cached by the shell');
+  }
+  assert.doesNotMatch(shell,/20261215-gallery-v21037/);
 });

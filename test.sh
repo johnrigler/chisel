@@ -47,6 +47,7 @@ case "${1:-all}" in
     node --check js/chisel.activity-monitor.js
     node --check js/chisel.portal.store.js
     node --check js/chisel.portal.view.js
+    node --check js/chisel.portal.gallery.js
     node --check js/chisel.interactions.js
     node --check js/chisel.interactions.ui.js
     node --check js/chisel.portal.queue.js

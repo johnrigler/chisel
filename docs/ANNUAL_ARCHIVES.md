@@ -31,9 +31,12 @@ selected ledger records without the original repository.
 
 The portal checks the browser cache, published thumbnail inventories
 and optional FileProxy previews before decoding a full transaction.
-The gallery at thumbnails.html lists published and live previews by
-year, links to each TXID, and does not require SQLite or FileProxy
-once the thumbnail files and inventory have been pushed to GitHub.
+The image gallery is a presentation of the Portal's existing filtered
+transaction rows (`index.html?mode=portal&view=gallery`). Switching views
+keeps the same currency, year, page, live updates and thumbnail renderer.
+There is no standalone gallery index or second catalog loader. The
+published BSV PNG inventory remains a shared derived preview cache, not a
+transaction catalog. Static reads do not require SQLite or FileProxy.
 
 An authorized contributor can enable uploads for the current page
 using the thumbnail-only token. Browser-generated previews are
