@@ -580,10 +580,23 @@
       ? window.CHISEL_METAID.presentation(row.summary) : null;
   }
 
+  function htmlFilesForRow(row) {
+    const api = window.CHISEL_PORTAL_HTML;
+    if (!api || !row || !row.raw) return [];
+    const cache = portalRowCacheFor(row);
+    if (cache.htmlRaw !== row.raw) {
+      cache.htmlRaw = row.raw;
+      cache.htmlFiles = api.files(row.raw, /^(?:bsv|bsvTestnet)$/.test(canonicalCoinForRow(row)));
+    }
+    return cache.htmlFiles || [];
+  }
+
   function displayTitleForRow(row) {
     prepareEvmRow(row);
     const notedTitle = getPortalAnnotation(row).metadata.title;
     if (typeof notedTitle === "string" && notedTitle.trim()) return truncateText(notedTitle, 96);
+    const html = htmlFilesForRow(row)[0];
+    if (html) return truncateText(html.title || html.format, 96);
     const meta = metaIdPresentation(row);
     if (meta) return meta.title;
     const interpreted=window.CHISEL_PORTAL_EXPLORE && /^(?:bsv|bsvTestnet)$/.test(canonicalCoinForRow(row)) ? window.CHISEL_PORTAL_EXPLORE.facts(row).name : "";
@@ -6203,6 +6216,9 @@
   }
 
   function portalPayloadForRow(row) {
+    const html = htmlFilesForRow(row)[0];
+    if (html) return {text: html.format + " · " + (html.title || "open for isolated preview") +
+      (html.complete ? "" : " · partial archive"), yaml:false, preformatted:false};
     // A MetaID envelope is not free-form OP_RETURN text. Prefer its decoded
     // payload and never replace a recognized file with script hex on hydration.
     const meta = metaIdPresentation(row);
@@ -7397,7 +7413,17 @@
       }
     }, true);
     updatePortalDetailPart(view, "header", stamp + !!(options && options.recordPage), function (target) { appendPortalInlineHeader(target, row, options); }, true);
+    const htmlFiles = htmlFilesForRow(row);
+    updatePortalDetailPart(view, "ledgerHtml", htmlFiles, function (target) {
+      htmlFiles.forEach(function (file) {
+        const coin = canonicalCoinForRow(row), api = window.CHISEL_BSV_MEDIA;
+        const loadFull = !file.complete && api && /^(?:bsv|bsvTestnet)$/.test(coin) && file.protocol !== "OP_RETURN"
+          ? function (partial) { return api.loadFile(coin,row.txid,partial,window.fetch.bind(window),AbortSignal.timeout(30000)); } : null;
+        target.appendChild(window.CHISEL_PORTAL_HTML.render(document,file,{identity:qualifiedTransactionIdForRow(row),loadFull}));
+      });
+    });
     updatePortalDetailPart(view, "readingText", payload.preformatted ? payload.text : stamp + !!(options && options.recordPage), function (target) {
+      if (htmlFiles.length) return;
       if (payload.preformatted || bbCodeForText(payload.text)) appendReadablePortalText(target, payload.text, payload.yaml, true);
       else if (options && options.recordPage) appendPortalReadingText(target, row, payload.text);
     });
@@ -7508,7 +7534,7 @@
     const bsvType=bsv&&window.CHISEL_BSV_MEDIA&&row.raw?window.CHISEL_BSV_MEDIA.classify(row.raw):null;
     const jsonPayloads=opReturnJsonPayloadsForRow(row);
     if(post)title.textContent=options&&options.recordPage?"Transaction details":interpreted.twetchTitle(post);
-    else if(interpreted && !getPortalAnnotation(row).metadata.title)title.textContent=interpreted.facts(row).name||title.textContent;
+    else if(interpreted && !getPortalAnnotation(row).metadata.title && !htmlFilesForRow(row).length)title.textContent=interpreted.facts(row).name||title.textContent;
     if (inlineImage) title.textContent = "Embedded " + inlineImage.mime.slice(6).toUpperCase() + " image";
     const readable = portalPayloadForRow(row);
     if ((readable.preformatted || bbCodeForText(readable.text) && !getPortalAnnotation(row).metadata.title) && !metaIdPresentation(row)) title.textContent = "Transaction details";
@@ -7704,6 +7730,7 @@
   function appendPortalJsonPayloadDetails(container, row, recordPage) {
     const payloads = portalStructuredPayloadsForRow(row);
     payloads.forEach(function (payload) {
+      if (payload.kind === "html" && htmlFilesForRow(row).some(file => file.output === payload.output)) return;
       const isJson = payload.kind === "json";
       const section = document.createElement("section");
       section.className = "portalInterpretedRecord portalJsonPayload";
@@ -7864,7 +7891,8 @@
   function appendBProtocolDetails(container,row) {
     const api=window.CHISEL_BSV_MEDIA;
     if(!api||!row.raw||!/^(?:bsv|bsvTestnet)$/.test(canonicalCoinForRow(row)))return;
-    api.files(row.raw).filter(f=>f.protocol==="B"&&!/^image\//.test(f.mime)).forEach(file=>{
+    api.files(row.raw).filter(f=>f.protocol==="B"&&!/^image\//.test(f.mime) &&
+      !htmlFilesForRow(row).some(html => html.output === f.output && html.part === f.part)).forEach(file=>{
       const section=document.createElement("section");section.className="portalInterpretedRecord";
       const title=document.createElement("div");title.className="stepTitle";title.textContent="Bitcoin B · "+(file.name||file.mime);
       const status=document.createElement("p");status.className="muted";status.setAttribute("role","status");
