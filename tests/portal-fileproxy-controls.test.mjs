@@ -18,6 +18,9 @@ test('record storage status reports observed reads and distinguishes acknowledge
   assert.match(status({...row,rawReadSource:'live',fileProxySaveState:'acknowledged'},true),/save acknowledged \(readback not checked\)$/);
   assert.match(status({...row,rawReadSource:'live',fileProxySaveState:'unconfirmed',rawCacheSavedAt:123},true),/save not confirmed$/);
   assert.match(status({...row,rawReadSource:'live',fileProxySaveState:'failed'},true),/save failed$/);
+  assert.match(status({...row,rawReadSource:'fileproxy',fileProxySaveState:'cache-verified'},true),/cache copy verified \(exact readback\)$/);
+  assert.match(status({...row,rawReadSource:'fileproxy',fileProxySaveState:'incomplete'},true),/incomplete; repair required$/);
+  assert.match(status({...row,rawReadSource:'public file',fileProxySaveState:'verified'},true),/available \(exact lookup confirmed\)$/);
   assert.equal(status({...row,draftRecord:true},true),'');
   assert.equal(status({summary:{title:'only a summary'}},true),'');
 });

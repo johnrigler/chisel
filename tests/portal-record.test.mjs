@@ -966,5 +966,5 @@ test("opening an already loaded record sends interest and confirms the stored re
   assert.equal(row.rawReadSource,"static");
   assert.equal(row.fileProxyInterestState,"accepted");
   assert.equal(row.fileProxySaveState,"verified");
-  assert.match(f.record.storageStatus(row,true),/stored \(readback confirmed\).*enrichment accepted/);
+  assert.match(f.record.storageStatus(row,true),/available \(exact lookup confirmed\).*enrichment accepted/);
 });

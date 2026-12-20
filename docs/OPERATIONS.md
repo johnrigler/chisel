@@ -543,3 +543,26 @@ Every rendered Portal page submits network-qualified public ledger identities th
 FileProxy 1.0.26 upgrades the existing hydration SQLite queue in place: explicit opens outrank page hints, identities remain deduplicated, and the trusted Chisel JS transform's bounded derived summary is retained independently of annual index publication. Old daemons accept the previous identity-only request as a compatibility fallback; open priority and derived SQLite cache require the new daemon and existing bounded hydration drain worker. Missing originals are not silently fetched with private provider quotas or claimed stored. The browser does not automatically publish transactions or run ledger writes.
 
 Verification: 288 Portal/history/version/interaction tests passed; 6 FileProxy hydration and 11 compatibility server tests passed against the exact fetched source. Dot: on the next existing 30-minute operational cycle verify live FileProxy version, update/restart the existing canonical daemon only under the established operator/dispatcher maintenance procedure, check `python3 fp.py address-scan --hydration-status` and the existing bounded `debug/address-scan.sh --resume --push --hydration-drain --limit 40` worker. Confirm the actual PayLike record and an unseen visible-page identity enter the queue, validate an exact readback, and report pending/missing/processed separately. Do not launch a second scheduler, weaken archive writer safeguards or claim GitHub publication/deployed state from a queue receipt.
+
+
+## Explicit FileProxy cache readback (2.10.84, 2026-12-20)
+
+Both deliberate transaction JSON save controls now verify the exact path
+returned by /save-tx through the existing /load API, compare the full
+round-tripped transaction JSON and reported TXID (including the legacy
+writer's top-level TXID insertion), and reject incomplete readbacks.
+A matching /tx lookup may be served by an existing annual archive and is
+labeled availability, not proof that the new cache copy was saved.
+Readback failure or an endpoint switch does not repeat the write.
+The result distinguishes an acknowledgement, an unconfirmed readback,
+and a verified cache copy. Incomplete records retain the existing
+inspection/repair flow. Background browsing does not add a readback for each
+visible record; no new endpoint, provider request, annual archive write,
+scheduler or ledger publication is introduced.
+
+Local scoped regression: 100 unique passing tests covering synthetic cache
+receipt/readback cases, FileProxy controls, hydration hints, cache, exact
+lookup, selection, publication, release and the record view. Two record tests
+could not run to completion because their existing fixtures were not present
+in the selective checkout; repository CI must check the full suite.
+Live daemon and actual browser readback after deployment remain to be verified.

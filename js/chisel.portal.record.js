@@ -383,13 +383,15 @@
       "static":"public file","archive":"public archive"};
     const read = labels[source] || "loaded record";
     let save;
-    if (source === "fileproxy") return "Read: FileProxy hit" +
+    if (source === "fileproxy" && !row.fileProxySaveState && !row.rawCacheSavedAt) return "Read: FileProxy hit" +
       (row.fileProxyInterestState ? " · enrichment " + row.fileProxyInterestState : "");
     if (row.fileProxySaveState === "pending") save = "save pending";
     else if (row.fileProxySaveState === "failed") save = "save failed";
     else if (row.fileProxySaveState === "unconfirmed") save = "save not confirmed";
     else if (row.fileProxySaveState === "readback-unconfirmed") save = "readback not confirmed";
-    else if (row.fileProxySaveState === "verified") save = "stored (readback confirmed)";
+    else if (row.fileProxySaveState === "incomplete") save = "incomplete; repair required";
+    else if (row.fileProxySaveState === "cache-verified") save = "cache copy verified (exact readback)";
+    else if (row.fileProxySaveState === "verified") save = "available (exact lookup confirmed)";
     else if (row.fileProxySaveState === "acknowledged" || row.rawCacheSavedAt) save = "save acknowledged (readback not checked)";
     else if (fileProxyAvailable === false) save = "offline; persistence not checked";
     else save = "persistence not checked";

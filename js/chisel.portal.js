@@ -4097,6 +4097,38 @@
     return String((entry && (entry.coin || entry.ticker || entry.name)) || "unknown").toLowerCase();
   }
 
+  // /tx may serve an existing annual archive record instead of the copy
+  // just saved. Verify the exact acknowledged cache path without fallback.
+  async function verifySavedTransactionReadback(saved, raw, id, base) {
+    if (!saved?.path) return "unconfirmed";
+    if (base !== getFileProxyUrl()) return "readback-unconfirmed";
+    try {
+      await globalThis.CHISEL_CONTENT_GUARD?.requireAvailable(id, saved.path);
+      if (base !== getFileProxyUrl()) return "readback-unconfirmed";
+      const result = await fileProxyJson("/load", {path:saved.path}, 3000);
+      if (base !== getFileProxyUrl() || result?.path !== saved.path || typeof result.text !== "string")
+        return "readback-unconfirmed";
+      const actual = tryParseJsonText(result.text);
+      const expected = JSON.parse(JSON.stringify(raw));
+      // The compatibility writer inserts a top-level TXID when absent.
+      if (expected && typeof expected === "object" && !Array.isArray(expected) &&
+          !/^[0-9a-f]{64}$/i.test(String(expected.txid || ""))) expected.txid = cleanTxid(id);
+      return actual && extractTxid(actual) === cleanTxid(id) &&
+        JSON.stringify(actual) === JSON.stringify(expected) &&
+        window.CHISEL_TRANSFORM?.inspectArchive?.(actual)?.state !== "repair-needed"
+        ? "cache-verified" : "readback-unconfirmed";
+    } catch (_) {
+      // A failed readback is not a failed write or permission to repeat it.
+      return "readback-unconfirmed";
+    }
+  }
+
+  function saveReceiptMessage(saved) {
+    if (!saved?.path) return "FileProxy save not confirmed.";
+    if (saved.readbackStatus === "cache-verified") return "FileProxy cache copy verified: " + saved.path;
+    return "FileProxy save acknowledged; exact cache readback not confirmed.";
+  }
+
   async function saveTransactionToFileProxy(tx, txid, indexEntry, opts) {
     const raw = tx || state.rawJson;
     const id = String(txid || extractTxid(raw) || state.selectedTxid || "").trim();
@@ -4105,7 +4137,10 @@
     if (window.CHISEL_TRANSFORM?.inspectArchive?.(raw)?.state==="repair-needed")
       throw new Error("Incomplete archive: request native repair rather than caching truncated JSON.");
     if (!TXID_RE.test(id)) throw new Error("Cannot save: loaded transaction does not expose a 64-character txid.");
+    const observedId = extractTxid(raw);
+    if (observedId && observedId !== cleanTxid(id)) throw new Error("Cannot cache a conflicting transaction identity.");
     const coin = getCurrentCoinName(indexEntry);
+    const base = options.verifyReadback ? getFileProxyUrl() : "";
     const mainThunderword = options.mainThunderword || mainThunderwordForEntry(indexEntry);
     const refreshIndex = options.refreshIndex === false ? false : !mainThunderword;
     const saved = await fileProxyPostJson("/save-tx", {
@@ -4130,11 +4165,16 @@
       state.mainThunderwordReindexPending = true;
       scheduleMainThunderwordReindex();
     }
+    const receipt = options.verifyReadback
+      ? Object.assign({}, saved, {readbackStatus:await verifySavedTransactionReadback(saved,raw,id,base)})
+      : saved;
     if (!options.quiet) {
-      setText("#portalSaveTxResult", saved.path ? "saved " + saved.path : pretty(saved));
-      setStatus("Saved local jq-format transaction JSON: " + (saved.path || saved.filename || id) + ".", false);
+      const message = options.verifyReadback ? saveReceiptMessage(receipt) :
+        "Saved local jq-format transaction JSON: " + (saved.path || saved.filename || id) + ".";
+      setText("#portalSaveTxResult", options.verifyReadback ? message : (saved.path ? "saved " + saved.path : pretty(saved)));
+      setStatus(message, false);
     }
-    return saved;
+    return receipt;
   }
 
   // Explicit browser export, distinct from the optional FileProxy cache.
@@ -4180,7 +4220,7 @@
   }
 
   async function saveCurrentTransaction() {
-    return saveTransactionToFileProxy(state.rawJson, state.selectedTxid, state.currentIndex);
+    return saveTransactionToFileProxy(state.rawJson, state.selectedTxid, state.currentIndex, {verifyReadback:true});
   }
 
   function shouldAutoSaveFetchedTxs() {
@@ -7710,12 +7750,16 @@
           }
           if (row.fileProxySaveState === "pending") return;
           row.fileProxySaveState = "pending";
+          row.fileProxySaveAttempt = (row.fileProxySaveAttempt || 0) + 1;
+          const cacheBase = getFileProxyUrl();
           cache.disabled = true; feedback.textContent = "Saving to FileProxy…";
-          saveTransactionToFileProxy(row.raw,row.txid,rowIndexEntry(row)).then(function (saved) {
-            row.localPath = saved.path || row.localPath;
-            row.fileProxySaveState = saved.path ? "acknowledged" : "unconfirmed";
-            if (saved.path) row.rawCacheSavedAt = Date.now();
-            feedback.textContent = saved.path ? "FileProxy save acknowledged: " + saved.path : "FileProxy save not confirmed.";
+          saveTransactionToFileProxy(row.raw,row.txid,rowIndexEntry(row),{verifyReadback:true}).then(function (saved) {
+            row.fileProxySaveState = cacheBase === getFileProxyUrl() ? saved.readbackStatus : "readback-unconfirmed";
+            if (cacheBase === getFileProxyUrl() && saved.path) {
+              row.localPath = saved.path;
+              row.rawCacheSavedAt = Date.now();
+            }
+            feedback.textContent = saveReceiptMessage(saved);
           }).catch(function (error) {
             row.fileProxySaveState = "failed";
             feedback.textContent = "FileProxy save failed: " + (error.message || String(error)) + ". Save JSON still works.";
@@ -8288,7 +8332,8 @@
       return;
     }
     if (!configBool("contributePublicHydration", true) || !row?.raw || row.draftRecord || row.rawReadSource === "fileproxy" ||
-        (row.fileProxySaveState === "verified" && row.persistenceCheckedBase === getFileProxyUrl()) || row.rawCachePromise || row.persistenceCheck) return;
+        (["verified","cache-verified"].includes(row.fileProxySaveState) && row.persistenceCheckedBase === getFileProxyUrl()) ||
+        row.fileProxySaveState === "pending" || row.rawCachePromise || row.persistenceCheck) return;
     const coin = canonicalCoinForRow(row), txid = String(row.txid || "").toLowerCase().replace(/^0x/,"");
     if (!TXID_RE.test(txid)) return;
     const chainId = coin === "evm" ? Number(row.raw?.chainId || row.raw?.tx?.chainId || row.index?.chainId || row.summary?.chainId) : null;
@@ -8297,17 +8342,20 @@
     if (row.persistenceCheckedAt && row.persistenceCheckedBase === base && Date.now()-row.persistenceCheckedAt < 60000) return;
     row.persistenceCheckedBase = base;
     row.persistenceCheckedAt = Date.now();
+    const saveAttempt = row.fileProxySaveAttempt || 0;
+    const current = () => base === getFileProxyUrl() && saveAttempt === (row.fileProxySaveAttempt || 0);
     row.persistenceCheck = (async function () {
       try {
         const local = await loadLocalTransaction(txid,coin,{proxyOnly:true,chainId,requireIdentity:true,timeoutMs:3000});
-        if (base !== getFileProxyUrl()) return;
-        if (local?.fileProxyHit && extractTxid(local.raw) === txid) row.fileProxySaveState =
-          window.CHISEL_TRANSFORM?.inspectArchive?.(local.raw)?.state==="repair-needed" ? "incomplete" : "verified";
-        else if (!row.fileProxySaveState) row.fileProxySaveState = "readback-unconfirmed";
+        if (!current()) return;
+        if (local?.fileProxyHit && extractTxid(local.raw) === txid) {
+          if (window.CHISEL_TRANSFORM?.inspectArchive?.(local.raw)?.state==="repair-needed") row.fileProxySaveState = "incomplete";
+          else if (!row.fileProxySaveAttempt && row.fileProxySaveState !== "cache-verified") row.fileProxySaveState = "verified";
+        } else if (!row.fileProxySaveState) row.fileProxySaveState = "readback-unconfirmed";
       } catch (_) {
-        if (base === getFileProxyUrl() && (!row.fileProxySaveState || row.fileProxySaveState === "verified")) row.fileProxySaveState = "readback-unconfirmed";
+        if (current() && (!row.fileProxySaveState || row.fileProxySaveState === "verified")) row.fileProxySaveState = "readback-unconfirmed";
         // Native custody and EVM writers retain their existing verified paths.
-        if (base === getFileProxyUrl() && shouldCacheLiveRawPortalRow(row)) {
+        if (current() && shouldCacheLiveRawPortalRow(row)) {
           await cacheLiveRawPortalRowMaybe(row,{refreshIndex:false});
         }
       }
