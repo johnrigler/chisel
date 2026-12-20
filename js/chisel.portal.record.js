@@ -495,6 +495,11 @@
     }
 
     async function openUnqualified(route) {
+      if (root.CHISEL_CONTENT_GUARD && !await root.CHISEL_CONTENT_GUARD.available(route.txid, route.dataUrl, route.data)) {
+        returnToList();
+        deps.status("Content unavailable.", true);
+        return null;
+      }
       deps.onRoute?.();
       rememberList();
       const token = ++sequence;
@@ -541,6 +546,12 @@
     }
 
     async function open(route, row, push) {
+      const guard = root.CHISEL_CONTENT_GUARD;
+      if (guard && !await guard.available(route.txid, route.dataUrl, route.data, row?.txid, row?.staticRawUrl)) {
+        returnToList();
+        deps.status("Content unavailable.", true);
+        return null;
+      }
       deps.onRoute?.();
       rememberList();
       const token = ++sequence;

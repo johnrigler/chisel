@@ -10,6 +10,7 @@ import re
 import tempfile
 import time
 from urllib.request import Request, urlopen
+from content_guard import require_available
 
 BASE = "https://api.microvisionchain.com/open-api-mvc"
 
@@ -22,6 +23,7 @@ def decode(raw, coin="mvc"):
 class API:
     def __init__(self,delay): self.delay=delay
     def get(self,path):
+        require_available(path)
         for attempt in range(3):
             time.sleep(self.delay)
             try:

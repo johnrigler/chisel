@@ -368,6 +368,7 @@
     }
 
     async function fetchTransactionJson(url, row, settings) {
+      await root.CHISEL_CONTENT_GUARD?.requireAvailable(url, row?.txid);
       const id = String(row && row.txid || "").replace(/^0x/i, "").toLowerCase();
       const path = new URL(url, deps.baseUrl || root.location?.href || "https://localhost/").pathname;
       const binary = /\.tx$/i.test(path);

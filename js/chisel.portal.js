@@ -4062,6 +4062,7 @@
   }
 
   async function loadStaticHttpTransaction(txid, coin, path) {
+    await window.CHISEL_CONTENT_GUARD?.requireAvailable(txid, path);
     const key = rowKey({coin: coin, txid: txid});
     let row = state.portalRowKeys[key] || state.staticRawByTxid[coin + ":" + txid];
     if (row && (row.staticRawPath || row.staticRawUrl)) {
@@ -4276,6 +4277,7 @@
   }
 
   async function loadLocalTransaction(txid, coin, options) {
+    await window.CHISEL_CONTENT_GUARD?.requireAvailable(txid);
     const requestedCoin = normalizeCoinName(coin || "");
     const lookupCoin = requestedCoin && requestedCoin !== "unknown" ? requestedCoin : "";
     let json;
@@ -4309,6 +4311,7 @@
   }
 
   async function loadLocalTransactionPath(path, txid, coin) {
+    await window.CHISEL_CONTENT_GUARD?.requireAvailable(txid, path);
     const localPath = String(path || "").trim();
     if (!localPath) throw new Error("Local transaction path is missing.");
     let tx, cached = false, offline = false;
@@ -9699,6 +9702,7 @@
 
   async function loadTransactionForRow(row, opts) {
     if (!row) throw new Error("No portal row selected for hydration.");
+    await window.CHISEL_CONTENT_GUARD?.requireAvailable(row.txid, row.staticRawUrl, row.staticRawPath, row.localPath);
     if (row.archiveCatalogOnly && !row.archiveReference && !row.staticRawPath && !row.staticRawUrl) {
       try {
         const local = await loadLocalTransaction(row.txid, canonicalCoinForRow(row));
@@ -9765,6 +9769,7 @@
   }
 
   async function loadTransactionLocalFirst(indexEntry, txid, coin, opts) {
+    await window.CHISEL_CONTENT_GUARD?.requireAvailable(txid);
     const id = String(txid || "").trim();
     if (!TXID_RE.test(id)) throw new Error("Transaction id must be 64 hex characters.");
 

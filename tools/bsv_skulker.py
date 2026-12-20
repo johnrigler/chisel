@@ -3,6 +3,7 @@
 import json
 import time
 from urllib.request import Request, urlopen
+from content_guard import require_available
 
 from utxo_scan import decode as decode_wire, hashid, merkle, reasons
 
@@ -16,6 +17,7 @@ class API:
         self.deadline = deadline
 
     def request(self, path, limit=32 * 1024 * 1024):
+        require_available(path)
         remaining = self.deadline - time.monotonic()
         if remaining < self.delay + 1:
             raise TimeoutError("BSV request budget exhausted")
