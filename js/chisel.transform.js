@@ -98,6 +98,23 @@
     return media().summarize(raw);
   }
 
+  // An explicit provider truncation flag is evidence that the archived
+  // representation is incomplete, not evidence that the ledger is corrupt.
+  // Keep the defect independent of the decoded content or renderer.
+  function inspectArchive(raw) {
+    const tx = raw && (raw.tx || raw), outputs = tx && (tx.vout || tx.outputs);
+    const issues = [];
+    if (Array.isArray(outputs)) outputs.forEach((output,index)=>{
+      const script = output && (output.scriptPubKey || output.script);
+      if (!script || script.isTruncated !== true) return;
+      const hex = typeof script.hex === "string" ? script.hex : "";
+      issues.push({output:output.n==null?index:output.n,reason:"truncated-output-script",
+        availableScriptBytes:Math.floor(hex.length/2)});
+    });
+    return {state:issues.length?"repair-needed":"no-truncation-detected",
+      issueCount:issues.length,issues:issues.slice(0,32)};
+  }
+
   function classifyRecord(raw,coin) {
     if (!raw || typeof raw !== "object" || Array.isArray(raw)) throw Error("Expected transaction JSON");
     const tx = raw.tx || raw;
@@ -154,12 +171,12 @@
     return {schema:"chisel-transform-v1",coin,txid,kind,
       mime:candidate?candidate.mime:files[0]?files[0].mime:first?"text/plain":"",
       title,text:first?first.text:"",messages,files:summary.files,
-      metadata:summary.metadata,recordType:summary.recordType,
+      metadata:summary.metadata,recordType:summary.recordType,archiveInspection:inspectArchive(raw),
       parentInputs:summary.parentInputs,thumbnailCandidate:candidate?{
         output:candidate.output,part:candidate.part,mime:candidate.mime,bytes:candidate.bytes,complete:candidate.complete
       }:null};
   }
 
   root.CHISEL_TRANSFORM = Object.freeze({classifyRecord,summarizeBsv,filesForRecord,thumbnailFile,
-    thumbnailSize,isRaster,thumbnailPolicy:THUMBNAIL});
+    thumbnailSize,isRaster,inspectArchive,thumbnailPolicy:THUMBNAIL});
 })(typeof window !== "undefined" ? window : globalThis);

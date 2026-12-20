@@ -597,6 +597,8 @@
     if (typeof notedTitle === "string" && notedTitle.trim()) return truncateText(notedTitle, 96);
     const html = htmlFilesForRow(row)[0];
     if (html) return truncateText(html.title || html.format, 96);
+    const base64Image=base64NativeFileForRow(row);
+    if (base64Image) return "Base64 "+base64Image.mime.slice(6).toUpperCase()+" image";
     const meta = metaIdPresentation(row);
     if (meta) return meta.title;
     const interpreted=window.CHISEL_PORTAL_EXPLORE && /^(?:bsv|bsvTestnet)$/.test(canonicalCoinForRow(row)) ? window.CHISEL_PORTAL_EXPLORE.facts(row).name : "";
@@ -1329,6 +1331,25 @@
     return text.includes("\ufffd") ? "OP_RETURN data · open record to inspect bytes" : portalPayloadPreview(text, portalPayloadFormatsForRow(row)[0] || null);
   }
 
+  function base64NativeFileForRow(row) {
+    if (!row || !/^(?:bsv|bsvTestnet)$/.test(canonicalCoinForRow(row))) return null;
+    if (!row.raw) return safeArray(row.summary?.files).find(f=>f.protocol==="base64-image") || null;
+    const cache=portalRowCacheFor(row);
+    if (cache.base64NativeRaw!==row.raw) {
+      cache.base64NativeRaw=row.raw;
+      cache.base64NativeFile=window.CHISEL_BSV_MEDIA?.files(row.raw).find(f=>f.protocol==="base64-image") || null;
+    }
+    return cache.base64NativeFile;
+  }
+  function archiveInspectionForRow(row) {
+    if (!row?.raw || canonicalCoinForRow(row)==="evm") return row?.summary?.archiveInspection || null;
+    const cache=portalRowCacheFor(row);
+    if (cache.inspectionRaw!==row.raw) {
+      cache.inspectionRaw=row.raw;
+      cache.inspection=window.CHISEL_TRANSFORM?.inspectArchive(row.raw);
+    }
+    return cache.inspection || null;
+  }
   function bsvInlineImageForRow(row) {
     if (!row) return null;
     if (canonicalCoinForRow(row) === "mvc") {
@@ -1340,6 +1361,9 @@
       return {src:"data:"+file.mime+";base64,"+btoa(binary),mime:file.mime,bytes:file.bytes};
     }
     if (!/^(?:bsv|bsvTestnet)$/.test(canonicalCoinForRow(row))) return null;
+    // Native Base64 images go through the shared file viewer/recovery path.
+    // Do not present a clipped summary string as a complete image.
+    if (base64NativeFileForRow(row)) return null;
     const candidates = [];
     if (row.raw) {
       extractOutputs(row.raw).forEach(function (output) {
@@ -2558,6 +2582,9 @@
 
   // Compact raster previews, persisted by immutable chain + TXID identity.
   const bsvRowThumbnails = new WeakMap();
+  // Keep a small bounded set of recovered originals for the gallery, rather
+  // than degrading a successfully decoded image back to a thumbnail.
+  const bsvRecoveredImages = new Map();
   let visibleBsvThumbnailsScheduled = false;
   function bsvThumbnailForRow(row) {
     const entry = bsvRowThumbnails.get(row);
@@ -2759,6 +2786,11 @@
       canvas.width = dimensions.width;
       canvas.height = dimensions.height;
       canvas.getContext("2d").drawImage(img, 0, 0, canvas.width, canvas.height);
+      if (file.protocol==="base64-image" && file.complete && file.data.length<=4*1024*1024 && row.key) {
+        bsvRecoveredImages.delete(row.key);
+        bsvRecoveredImages.set(row.key,{raw:row.raw,file});
+        if (bsvRecoveredImages.size>8) bsvRecoveredImages.delete(bsvRecoveredImages.keys().next().value);
+      }
       return canvas.toDataURL("image/png");
     } finally {
       URL.revokeObjectURL(source);
@@ -4069,6 +4101,8 @@
     const id = String(txid || extractTxid(raw) || state.selectedTxid || "").trim();
     const options = opts || {};
     if (!raw) throw new Error("No transaction JSON is loaded in Portal.");
+    if (window.CHISEL_TRANSFORM?.inspectArchive(raw).state==="repair-needed")
+      throw new Error("Incomplete archive: request native repair rather than caching truncated JSON.");
     if (!TXID_RE.test(id)) throw new Error("Cannot save: loaded transaction does not expose a 64-character txid.");
     const coin = getCurrentCoinName(indexEntry);
     const mainThunderword = options.mainThunderword || mainThunderwordForEntry(indexEntry);
@@ -4155,7 +4189,7 @@
   async function autoSaveTransactionMaybe(tx, txid, indexEntry, opts) {
     const options = opts || {};
     if (!shouldAutoSaveFetchedTxs()) return null;
-    if (!tx || typeof tx !== "object") return null;
+    if (!tx || typeof tx !== "object" || window.CHISEL_TRANSFORM?.inspectArchive(tx).state==="repair-needed") return null;
     if (!(await fileProxyIsAvailable())) return null;
 
     try {
@@ -4169,7 +4203,7 @@
   }
 
   function shouldCacheLiveRawPortalRow(row) {
-    if (!row || !row.raw || row.localPath) return false;
+    if (!row || !row.raw || row.localPath || archiveInspectionForRow(row)?.state==="repair-needed") return false;
     if (row.discoverySource !== "live-search") return false;
     // EVM records have a separate packet/image writer. This path is for UTXO
     // address APIs, notably LitecoinSpace, which already return full tx JSON.
@@ -5166,12 +5200,14 @@
     return !!(file && !file.encrypted && galleryRasterMime.test(file.mime||"") &&
       Number(file.bytes)>0 && Number(file.bytes)<=32*1024*1024);
   }
-  function galleryNativeImage(row) {
+  function galleryNativeImage(row, includePartial=false) {
     const coin=canonicalCoinForRow(row);
     if (!row.raw || !/^(?:bsv|bsvTestnet|mvc)$/.test(coin)) return null;
+    const recovered=bsvRecoveredImages.get(row.key);
+    if (recovered?.raw===row.raw && recovered.file.complete) return recovered.file;
     try {
       const file=window.CHISEL_TRANSFORM?.thumbnailFile(row.raw,coin);
-      return galleryRasterFile(file) && file.complete && file.data?.length===file.bytes ? file : null;
+      return galleryRasterFile(file) && (includePartial || file.complete && file.data?.length===file.bytes) ? file : null;
     } catch (_) { return null; }
   }
   function portalGalleryHasImage(row,cacheKeys) {
@@ -5189,7 +5225,7 @@
     const summary=row.summary||{};
     const evidence=!!(collectEvmImageAssets(row).length ||
       safeArray(summary.files).some(galleryRasterFile) ||
-      bsvInlineImageForRow(row) || galleryNativeImage(row) ||
+      bsvInlineImageForRow(row) || galleryNativeImage(row,true) ||
       imageChordLinesFromRow(row).length || firstMediaThumbnailCard(row));
     if (cache) cache.galleryMedia=evidence;
     return evidence;
@@ -6219,6 +6255,9 @@
     const html = htmlFilesForRow(row)[0];
     if (html) return {text: html.format + " · " + (html.title || "open for isolated preview") +
       (html.complete ? "" : " · partial archive"), yaml:false, preformatted:false};
+    const base64Image=base64NativeFileForRow(row);
+    if (base64Image) return {text:"Base64 "+base64Image.mime.slice(6).toUpperCase()+" image · "+
+      (base64Image.complete ? base64Image.bytes.toLocaleString()+" bytes" : "partial archive · open to recover"),yaml:false,preformatted:false};
     // A MetaID envelope is not free-form OP_RETURN text. Prefer its decoded
     // payload and never replace a recognized file with script hex on hydration.
     const meta = metaIdPresentation(row);
@@ -7503,7 +7542,7 @@
 
   function appendPortalReadingText(container, row, fallbackText) {
     // Preserve the existing prose and media filtering on the record page.
-    if (twetchForRow(row) || treechatForRow(row) || bsvInlineImageForRow(row) || encryptedBsvFilesForRow(row).length) return;
+    if (twetchForRow(row) || treechatForRow(row) || bsvInlineImageForRow(row) || base64NativeFileForRow(row) || encryptedBsvFilesForRow(row).length) return;
     const payloads = extractOutputs(row.raw).map(function (output) { return output.opReturnPayload; }).filter(Boolean);
     const decodedText = payloads.filter(function (payload) {
       return (payload.kind === "ascii" || payload.kind === "utf8") && payload.text && !payload.text.includes("\ufffd") && !portalStructuredPayload(payload.text);
@@ -7656,10 +7695,16 @@
       technicalActions.appendChild(copy);
       if (fileProxyControlsAvailable() && canonicalCoinForRow(row) !== "evm") {
         const cache = document.createElement("button");
-        cache.type = "button"; cache.className = "secondaryButton"; cache.textContent = "cache on FileProxy";
+        const incomplete=archiveInspectionForRow(row)?.state==="repair-needed";
+        cache.type = "button"; cache.className = "secondaryButton"; cache.textContent = incomplete ? "mark for repair" : "cache on FileProxy";
         cache.disabled = row.fileProxySaveState === "pending";
         cache.onclick = function (event) {
           event.preventDefault(); event.stopPropagation();
+          if (incomplete) {
+            contributeHydrationHint(row,"open");
+            feedback.textContent="Incomplete archive · repair inspection requested; see FileProxy status.";
+            return;
+          }
           if (row.fileProxySaveState === "pending") return;
           row.fileProxySaveState = "pending";
           cache.disabled = true; feedback.textContent = "Saving to FileProxy…";
@@ -7685,6 +7730,13 @@
       Object.assign(heading.style,{display:"flex",alignItems:"flex-start",justifyContent:"space-between",gap:"8px",flexWrap:"wrap"});
       title.style.margin = "0"; heading.append(title,explorers); header.appendChild(heading);
     } else header.appendChild(title);
+    const inspection=archiveInspectionForRow(row);
+    if (inspection?.state==="repair-needed") {
+      const flag=document.createElement("p");flag.className="muted";
+      flag.textContent="ARCHIVE REPAIR NEEDED · "+inspection.issueCount+" truncated output(s)"+
+        (row.fileProxyInterestState ? " · FileProxy: "+row.fileProxyInterestState : "");
+      header.appendChild(flag);
+    }
     if(interpreted){
       if(!post)interpreted.interpretationLines(row).forEach(line=>{const info=document.createElement("p");info.textContent=line;header.appendChild(info);});
       if(!(options&&options.recordPage)){
@@ -8147,11 +8199,15 @@
     if (!["bitcoin","litecoin","digibyte","ravencoin","dogecoin","ecash","bsv","mvc","evm","litecointestnet","bsvtestnet"].includes(coin) || !TXID_RE.test(txid)) return;
     const chainId = coin === "evm" ? Number(row.raw?.chainId || row.raw?.tx?.chainId || row.index?.chainId || row.summary?.chainId) : 0;
     if (coin === "evm" && (!Number.isSafeInteger(chainId) || chainId <= 0)) return;
-    const base = getFileProxyUrl(), key = base + ":" + coin + ":" + chainId + ":" + txid + (interest === "open" ? ":open" : "");
+    const opened = interest === "open";
+    // Reinspect a previously processed record when the opened archive is
+    // visibly incomplete. The server independently confirms the defect.
+    const inspect = opened && archiveInspectionForRow(row)?.state==="repair-needed";
+    const base = getFileProxyUrl(), key = base + ":" + coin + ":" + chainId + ":" + txid + (inspect ? ":inspect" : opened ? ":open" : "");
     if (!base) return;
     const previous = hydrationHints.get(key);
     if (previous && (previous.pending || previous.accepted || previous.attempts >= 3 || previous.retryAfter > Date.now())) {
-      if (interest === "open" && previous.status) row.fileProxyInterestState = previous.status;
+      if (opened && previous.status) row.fileProxyInterestState = previous.status;
       return previous.promise;
     }
     // Retain recent identities without imposing a lifetime limit on browsing.
@@ -8162,7 +8218,7 @@
     hydrationHints.set(key,hint);
     const update = status => {
       hint.status = status;
-      if (interest === "open") {
+      if (opened) {
         row.fileProxyInterestState = status;
         if (state.portalRowKeys[row.key] === row || recordView?.currentRow() === row) requestPortalRender();
       }
@@ -8181,13 +8237,15 @@
         signal:controller.signal, cache:"no-store"
       });
       hint.promise = (async function () {
-        let response = await send(interest === "open" ? Object.assign({},body,{interest:"open"}) : body);
-        // Older FileProxy accepts the same identity but not the priority field.
-        if (interest === "open" && response?.status === 400) response = await send(body);
+        let response = await send(opened ? Object.assign({},body,{interest:inspect?"inspect":"open"}) : body);
+        // Older FileProxy accepts an open hint but not explicit reinspection.
+        if (inspect && response?.status === 400) response = await send(Object.assign({},body,{interest:"open"}));
+        if (opened && response?.status === 400) response = await send(body);
         if (!response?.ok) {failed();return;}
         const result = typeof response.json === "function" ? await response.json().catch(()=>null) : null;
         hint.pending=false;hint.accepted=true;
-        update(result?.status === "processed" ? "enriched" : result?.status === "missing" ? "record unavailable" : "accepted");
+        update(result?.status === "repair-needed" ? "repair marked" : result?.status === "processed" ? "enriched" :
+          result?.status === "missing" ? "record unavailable" : inspect ? "inspection accepted" : "accepted");
       })().catch(failed).finally(() => window.clearTimeout(timer));
       return hint.promise;
     } catch (_) {if(timer != null)window.clearTimeout(timer);failed();}
@@ -8216,6 +8274,10 @@
 
   // Confirm actual server availability separately from an accepted work hint.
   function checkOpenedRecordPersistence(row) {
+    if (archiveInspectionForRow(row)?.state==="repair-needed") {
+      if (row) row.fileProxySaveState="incomplete";
+      return;
+    }
     if (!configBool("contributePublicHydration", true) || !row?.raw || row.draftRecord || row.rawReadSource === "fileproxy" ||
         (row.fileProxySaveState === "verified" && row.persistenceCheckedBase === getFileProxyUrl()) || row.rawCachePromise || row.persistenceCheck) return;
     const coin = canonicalCoinForRow(row), txid = String(row.txid || "").toLowerCase().replace(/^0x/,"");
@@ -8230,7 +8292,8 @@
       try {
         const local = await loadLocalTransaction(txid,coin,{proxyOnly:true,chainId,requireIdentity:true,timeoutMs:3000});
         if (base !== getFileProxyUrl()) return;
-        if (local?.fileProxyHit && extractTxid(local.raw) === txid) row.fileProxySaveState = "verified";
+        if (local?.fileProxyHit && extractTxid(local.raw) === txid) row.fileProxySaveState =
+          window.CHISEL_TRANSFORM?.inspectArchive(local.raw).state==="repair-needed" ? "incomplete" : "verified";
         else if (!row.fileProxySaveState) row.fileProxySaveState = "readback-unconfirmed";
       } catch (_) {
         if (base === getFileProxyUrl() && (!row.fileProxySaveState || row.fileProxySaveState === "verified")) row.fileProxySaveState = "readback-unconfirmed";

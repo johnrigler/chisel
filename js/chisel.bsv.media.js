@@ -3,7 +3,7 @@
   const PROTOCOL = "19HxigV4QyBv3tHpQVcUEQyq1pzZVdoAut";
   const KREP_MAGIC = [0x42, 0x42, 0x10, 0x33];
   const decoder = new TextDecoder();
-  function protocolLabel(protocol) { return protocol === "B" ? "Bitcom B" : protocol; }
+  function protocolLabel(protocol) { return protocol === "B" ? "Bitcom B" : protocol === "base64-image" ? "Base64 image" : protocol; }
   function isBitcomB(output) {
     const script=output && (output.scriptPubKey || output.script) || {};
     const parts=pushes(typeof script==="string"?script:script.hex);
@@ -312,6 +312,55 @@
     {id:"map",metadata:mapMetadata},
     {id:"aip",metadata:aipMetadata}
   ].map(Object.freeze));
+  // Historical OP_RETURN images can be ASCII data URIs or standalone
+  // Base64 strings rather than native JPEG/PNG/GIF/WebP bytes. Identify
+  // only strict raster signatures, preserving the original push identity.
+  const MAX_RASTER = 32 * 1024 * 1024;
+  const B64_ALPHABET = "ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789+/";
+  function decodeBase64Raster(text) {
+    if (!/^[A-Za-z0-9+/]*={0,2}$/.test(text) || text.length % 4 === 1 ||
+        (text.includes("=") && text.length % 4 !== 0)) return null;
+    const unpadded = text.replace(/=+$/, "");
+    const tail = unpadded.length % 4;
+    if (tail === 1 || (tail === 2 && (B64_ALPHABET.indexOf(unpadded.at(-1)) & 15)) ||
+        (tail === 3 && (B64_ALPHABET.indexOf(unpadded.at(-1)) & 3))) return null;
+    const out = new Uint8Array(Math.floor(unpadded.length * 6 / 8));
+    let acc = 0, bits = 0, offset = 0;
+    for (let i=0;i<unpadded.length;i++) {
+      acc = (acc << 6) | B64_ALPHABET.indexOf(unpadded[i]); bits += 6;
+      if (bits >= 8) { bits -= 8; out[offset++] = (acc >>> bits) & 255; }
+    }
+    return out;
+  }
+  function encodedRaster(part,output,index,partIndex,scriptTruncated) {
+    if (!part.data.length || part.bytes > Math.ceil(MAX_RASTER * 4 / 3) + 128) return null;
+    const prefix = decoder.decode(part.data.subarray(0,128));
+    // Cheap signature hints prevent arbitrary text/binary pushes being
+    // decoded or scanned across the entire feed.
+    const header = /^data:(image\/(?:jpeg|png|gif|webp));base64,/i.exec(prefix);
+    if (!header && !/^(?:\/9j\/|iVBORw0KGgo|R0lGOD[dl]h|UklGR)/.test(prefix)) return null;
+    const headerLength = header ? header[0].length : 0;
+    const complete = part.complete && !scriptTruncated;
+    const body = decoder.decode(part.data.subarray(headerLength)).replace(/[\t\r\n ]/g,"");
+    if (!/^[A-Za-z0-9+/]*={0,2}$/.test(body)) return null;
+    // Only complete Base64 quartets can be decoded from a truncated push.
+    // A complete push may legitimately be unpadded.
+    const usable = complete ? body : body.slice(0,body.length - body.length % 4);
+    const data = decodeBase64Raster(usable);
+    if (!data || !data.length || data.length > MAX_RASTER) return null;
+    const mime = sniff(data);
+    if (!mime || (header && header[1].toLowerCase() !== mime)) return null;
+    // Padding/whitespace in the missing suffix are unknown until recovery.
+    const bytes = complete ? data.length : Math.floor((part.bytes-headerLength)*3/4);
+    if (bytes < data.length || bytes > MAX_RASTER) return null;
+    const file = {protocol:"base64-image",protocolLabel:"Base64 image",output:output.n==null?index:output.n,
+      part:partIndex,mime,mimeSource:"signature",encoding:"base64",bytes,bytesEstimated:!complete,
+      availableBytes:data.length,complete,data,wireBytes:part.bytes,wireAvailableBytes:part.data.length};
+    // Native push bytes are needed for exact recovery-prefix checking, but
+    // are never duplicated into JSON summaries or serialized catalogs.
+    Object.defineProperty(file,"wireData",{value:part.data});
+    return file;
+  }
   function fromOutput(output,index) {
     const recognized = registry.flatMap(entry=>entry.files?entry.files(output,index):[]);
     if (recognized.length) return recognized;
@@ -319,11 +368,13 @@
     const script = output && (output.scriptPubKey || output.script) || {};
     return pushes(typeof script === "string" ? script : script.hex).flatMap(function (part, i) {
       const mime = sniff(part.data);
-      return mime && part.bytes <= 32 * 1024 * 1024 ? [{
+      if (mime && part.bytes <= MAX_RASTER) return [{
         protocol: "raw-image", protocolLabel: "Standalone image", output: output.n == null ? index : output.n,
         part: i, mime: mime, mimeSource: "signature", bytes: part.bytes,
         availableBytes: part.data.length, complete: part.complete, data: part.data
-      }] : [];
+      }];
+      const encoded = encodedRaster(part,output,index,i,!!script.isTruncated);
+      return encoded ? [encoded] : [];
     });
   }
   function metadata(raw) {
@@ -412,7 +463,12 @@
     if (hex[0] === '"') hex = JSON.parse(hex);
     if (typeof hex !== "string" || !hex.length || hex.length % 2 || !/^[0-9a-f]+$/i.test(hex)) throw new Error("Provider returned an incomplete output script.");
     const result = fromOutput({n: file.output, scriptPubKey: {hex: hex}}, file.output).find(function (entry) { return entry.part === file.part && entry.protocol === file.protocol; });
-    if (!result || !result.complete || result.bytes !== file.bytes || (file.mimeSource === "declared" && result.mime !== file.mime)) throw new Error("Provider file does not match the saved record.");
+    if (!result || !result.complete || result.mime !== file.mime && (file.mimeSource === "declared" || file.protocol === "base64-image"))
+      throw new Error("Provider file does not match the saved record.");
+    if (file.protocol === "base64-image") {
+      if (result.wireBytes !== file.wireBytes || (file.wireData && !file.wireData.every((byte,i)=>result.wireData[i]===byte)))
+        throw new Error("Provider Base64 push differs from the saved wire preview.");
+    } else if (result.bytes !== file.bytes) throw new Error("Provider file does not match the saved record.");
     if (file.data && !file.data.every(function (byte, i) { return result.data[i] === byte; })) throw new Error("Provider file differs from the saved preview.");
     return result;
   }

@@ -13,7 +13,7 @@
     }
     return row.summary && Array.isArray(row.summary.files) ? row.summary.files : [];
   }
-  const protocolLabel=p=>p==="B"?"Bitcom B":p;
+  const protocolLabel=p=>root.CHISEL_BSV_MEDIA?.protocolLabel(p)||p;
   const recordFacts=new WeakMap();
   const list=v=>Array.isArray(v)?v:[];
   const norm=v=>String(v||"").trim().toLowerCase();
@@ -144,7 +144,7 @@
     return [scope(row),row.txid,file.output,file.protocol,file.part].join(":");
   }
   function imageDescription(file) {
-    return [file.mime,protocolLabel(file.protocol),file.bytes.toLocaleString()+" bytes","output "+file.output,
+    return [file.mime,protocolLabel(file.protocol),(file.bytesEstimated?"up to ":"")+file.bytes.toLocaleString()+" bytes","output "+file.output,
       file.mimeSource==="signature"?"type from file signature":""].filter(Boolean).join(" · ");
   }
   function showImageStatus(status,message,error) {
@@ -213,7 +213,7 @@
         img.src=url;await img.decode();
         if(!section.isConnected)return;
         img.hidden=false;img.style.display="block";button.hidden=true;
-        imageErrors.delete(errorKey);showImageStatus(status,description);
+        imageErrors.delete(errorKey);showImageStatus(status,imageDescription(full));
         const download=doc.createElement("button");
         download.type="button";download.className="secondaryButton portalImageDownload";download.textContent="↓ Download image";
         download.onclick=event=>{
@@ -423,7 +423,7 @@
         }
         view.file = file;
         if(post && inventory.children[visible.size]!==view.node)inventory.insertBefore(view.node,inventory.children[visible.size]||null);
-        view.label.textContent = [file.name || file.mime, protocolLabel(file.protocol), file.metadata && file.metadata.collection, file.metadata && file.metadata.meshCount ? file.metadata.meshCount+" meshes" : "", file.metadata && file.metadata.traits && (file.metadata.traits.find(t=>t.trait==="Rarity") || {}).value, file.bytes.toLocaleString() + " bytes", "output " + file.output,
+        view.label.textContent = [file.name || file.mime, protocolLabel(file.protocol), file.metadata && file.metadata.collection, file.metadata && file.metadata.meshCount ? file.metadata.meshCount+" meshes" : "", file.metadata && file.metadata.traits && (file.metadata.traits.find(t=>t.trait==="Rarity") || {}).value, (file.bytesEstimated?"up to ":"")+file.bytes.toLocaleString() + " bytes", "output " + file.output,
           file.encrypted ? "encrypted envelope" : file.mimeSource === "signature" ? "type from file signature" : "declared type"].filter(Boolean).join(" · ");
         const errorKey=imageErrorKey(current,file), previousError=imageErrors.get(errorKey);
         if (!view.url && !view.abort) {
