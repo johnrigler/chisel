@@ -37,7 +37,7 @@ test('address explorer does not execute payload markup or submit transactions',(
   const html=readFileSync(new URL('../bitcoin.html',import.meta.url),'utf8');
   assert.doesNotMatch(js,/innerHTML|insertAdjacentHTML|eval\(/);
   assert.doesNotMatch(js,/method:\s*["']POST["']/);
-  assert.match(html,/connect-src https:\/\/mempool.space https:\/\/blockstream.info;/);
+  assert.match(html,/connect-src https:\/\/mempool.space https:\/\/blockstream.info https:\/\/rigler.org\/fileproxy\/youtube-metadata /);
   assert.match(js,/rel="noopener noreferrer"/);
 });
 
@@ -74,4 +74,17 @@ test('transaction thumbnails use a fixed YouTube image host and only canonical v
   const contents=Array.from({length:14},(_,i)=>({hrefs:[i===12?'https://youtu.be/jNQXAC9IVRw':'https://bad.example/a.png']}));
   assert.equal(V.transactionPreview(contents),null);
   assert.equal(V.transactionPreview(contents.slice(1)).thumbnail,expected);
+});
+
+
+test('metadata is a display-only field set and FileProxy must echo the requested video',()=>{
+  const id='jNQXAC9IVRw';
+  const fields={title:'A video',authorName:'A channel',provider:'YouTube',videoId:id,html:'<script>ignored</script>',thumbnailUrl:'https://untrusted.example/a.png'};
+  const actual=V.metadataFields(fields,id,'fileproxy');
+  assert.equal(actual.title,'A video');
+  assert.equal(actual.authorName,'A channel');
+  assert.deepEqual(Object.keys(actual),['title','authorName']);
+  assert.equal(V.metadataFields({...fields,videoId:'different'},id,'fileproxy'),null);
+  assert.equal(V.metadataFields({...fields,provider:'unrelated'},id,'fileproxy'),null);
+  assert.equal(V.metadataFields({title:'  Off-chain\u202e title',provider_name:'YouTube'},id,'youtube').title,'Off-chain title');
 });

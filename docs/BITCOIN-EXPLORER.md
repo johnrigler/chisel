@@ -3,17 +3,23 @@
 Open [the Bitcoin explorer](https://johnrigler.github.io/chisel/bitcoin.html)
 from Chisel’s Bitcoin home, or bookmark its address / transaction fragment.
 This view is read-only and queries Mempool.space’s Bitcoin mainnet Esplora
-API and falls back once to Blockstream on transport failure or a server error, not after a rate limit. It does not invoke a wallet, use FileProxy, queue publication, or
+API and falls back once to Blockstream on transport failure or a server error, not after a rate limit. It does not invoke a wallet, use FileProxy for ledger reads, queue publication, or
 broadcast. Refresh is manual; older confirmed transactions load in pages.
 Figures reflect the provider's current mainnet view, including pending
 activity separately from confirmed balances.
 
 OP_RETURN pushes use Chisel’s existing payload decoder. Decoded text and
 script bytes remain inert. Only explicit HTTP(S) URLs are offered as external
-links with visible hostnames. Address-history cards start collapsed; a
+links with visible hostnames. The ID appears in expanded details, not in the card summary. Address-history cards start collapsed; a
 direct transaction link starts expanded. Expanded cards show decoded text,
 script bytes, inputs and outputs. Recognized YouTube posts get a small
-thumbnail from YouTube's fixed image host with no referrer. Other ledger
+large thumbnail from YouTube's fixed image host with no referrer. The title
+and channel are off-chain metadata: prefer the Portal's existing local cache
+and FileProxy's existing YouTube metadata endpoint, falling back to the
+Portal's two oEmbed sources if unavailable. Reads are bounded and card
+rendering doesn't wait for them. Only the recognized video URL goes to these
+metadata services. Play opens YouTube; Share record shares or copies the
+public transaction link. Neither reacts on-chain. Other ledger
 URLs are not loaded as previews. No HTML execution or embedded player.
 Links can lead to untrusted destinations.
 
@@ -35,3 +41,12 @@ must wait for native transaction and block-membership verification and
 a public readback. No Thunderword payment or rebroadcast is needed to
 reference a transaction that is already on Bitcoin. This explorer does
 not introduce a second archive writer.
+
+## Chain-native actions
+
+Keep Play and Share separate from ledger writes. The Bitcoin Explorer does not
+claim that a local Like is a Bitcoin transaction. Only show a chain-native
+reaction where the record identifies the exact target protocol and the chain
+has a verified action and wallet-review flow. In particular, MVC MetaID and
+eCashChat need distinct target resolution and action support; don't reuse a
+Bitcoin transaction ID as a protocol-specific post reference.

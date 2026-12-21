@@ -68,7 +68,7 @@
         else if(pieces.length===2&&["live","shorts","embed"].includes(pieces[0]))id=pieces[1];
       }
       if(/^[A-Za-z0-9_-]{11}$/.test(id))
-        return {href:"https://www.youtube.com/watch?v="+id,thumbnail:"https://i.ytimg.com/vi/"+id+"/hqdefault.jpg"};
+        return {id,href:"https://www.youtube.com/watch?v="+id,thumbnail:"https://i.ytimg.com/vi/"+id+"/hqdefault.jpg"};
     }catch{}
     return null;
   }
@@ -101,7 +101,14 @@
     }
     return null;
   }
-  root.CHISEL_BITCOIN_VIEW=Object.freeze({target,btc,totals,links,payload,latestYoutube,youtubePreview,readPayloads,transactionPreview});
+  function metadataFields(data,id,source){
+    if(!data||!/^youtube$/i.test(String(data.provider??data.provider_name??"")))return null;
+    if(source==="fileproxy"&&data.videoId!==id)return null;
+    const clean=(value,limit)=>typeof value==="string"?value.replace(/[\u0000-\u001f\u007f-\u009f\u202a-\u202e\u2066-\u2069]/g," ").replace(/\s+/g," ").trim().slice(0,limit):"";
+    const title=clean(data.title,200);
+    return title?{title,authorName:clean(data.authorName??data.author_name,100)}:null;
+  }
+  root.CHISEL_BITCOIN_VIEW=Object.freeze({target,btc,totals,links,payload,latestYoutube,youtubePreview,readPayloads,transactionPreview,metadataFields});
   if(!root.document)return;
   const d=root.document,$=id=>d.getElementById(id);
   const el=(tag,text,cls)=>{
@@ -165,6 +172,72 @@
       }
     }
   }
+  // Read the Portal's canonical page-metadata cache and reuse FileProxy's
+  // existing, fixed-host YouTube lookup. Nothing except the video URL is sent.
+  const metadataRequests=new Map(), mediaQueue=[];
+  let mediaInFlight=0;
+  const maxMediaLookups=12;
+  const portalMetadataKey=href=>"chisel.portal.pageMetadata.v1:"+encodeURIComponent(href);
+  async function getVideoFields(preview){
+    const {id,href}=preview;
+    try{
+      const saved=JSON.parse(root.localStorage.getItem(portalMetadataKey(href))||"null");
+      if(saved?.schema==="chisel-page-metadata-v1"&&saved.url===href){
+        const fields=metadataFields({...saved,provider:"YouTube"},id,"local");
+        if(fields)return fields;
+      }
+    }catch{}
+    const sources=[
+      ["fileproxy","https://rigler.org/fileproxy/youtube-metadata?url="],
+      ["youtube","https://www.youtube.com/oembed?format=json&url="],
+      ["youtube","https://noembed.com/embed?url="]
+    ];
+    for(const [kind,base] of sources){
+      const control=new AbortController(),timeout=setTimeout(()=>control.abort(),kind==="fileproxy"?3200:2200);
+      try{
+        const response=await root.fetch(base+encodeURIComponent(href),{credentials:"omit",redirect:"error",referrerPolicy:"no-referrer",signal:control.signal});
+        if(!response.ok){if(response.status===429)return null;continue;}
+        const reader=response.body.getReader(),decoder=new TextDecoder();
+        let size=0,body="";
+        for(;;){
+          const {value,done}=await reader.read();
+          if(done)break;
+          size+=value.byteLength;
+          if(size>262144){await reader.cancel();throw Error("Media metadata too large");}
+          body+=decoder.decode(value,{stream:true});
+        }
+        const data=JSON.parse(body+decoder.decode()), fields=metadataFields(kind==="fileproxy"?data.metadata:data,id,kind);
+        if(fields)return fields;
+      }catch{}finally{clearTimeout(timeout);}
+    }
+    return null;
+  }
+  function runMediaQueue(){
+    while(mediaInFlight<2&&mediaQueue.length){
+      const {preview,resolve}=mediaQueue.shift();
+      mediaInFlight++;
+      getVideoFields(preview).then(resolve,()=>resolve(null)).finally(()=>{mediaInFlight--;runMediaQueue();});
+    }
+  }
+  function enrichVisible(preview,summary,title,author){
+    function go(){
+      if(!summary.isConnected)return;
+      if(!metadataRequests.has(preview.id)){
+        if(metadataRequests.size>=maxMediaLookups)return;
+        metadataRequests.set(preview.id,new Promise(resolve=>{mediaQueue.push({preview,resolve});runMediaQueue();}));
+      }
+      metadataRequests.get(preview.id).then(fields=>{
+        if(!fields||!summary.isConnected)return;
+        title.textContent=fields.title;author.textContent=fields.authorName?"YouTube · "+fields.authorName:"YouTube";
+        author.title="Display metadata from YouTube; not part of the transaction.";
+      });
+    }
+    if(typeof root.IntersectionObserver!=="function"){root.queueMicrotask(go);return;}
+    const observer=new root.IntersectionObserver(entries=>{
+      if(entries.some(entry=>entry.isIntersecting)){observer.disconnect();go();}
+    },{rootMargin:"150px"});
+    observer.observe(summary);
+  }
   function row(name,value){
     const box=el("div",undefined,"flow-row");
     box.append(name,el("span",btc(value),"flow-value"));return box;
@@ -199,7 +272,10 @@
     const contents=readPayloads(data),preview=transactionPreview(contents);
     const caption=el("span",undefined,"tx-caption");
     const title=preview?"YouTube post":contents.length?"OP_RETURN transaction":"Bitcoin transaction";
-    caption.append(el("strong",title),el("code",id,"txid"),el("span",time||"Bitcoin mainnet","meta"));
+    const visibleTitle=el("strong",title),mediaByline=el("span","YouTube","meta tx-byline");
+    caption.append(visibleTitle);
+    if(preview)caption.append(mediaByline);
+    else caption.append(el("span",time||"Bitcoin mainnet","meta"));
     head.append(caption);
     if(preview){
       const image=el("img",undefined,"tx-thumb");
@@ -213,6 +289,20 @@
     const toggle=el("span",undefined,"tx-toggle");
     toggle.setAttribute("aria-hidden","true");
     head.append(badge,toggle);detail.append(head);article.append(detail);
+    if(preview){
+      enrichVisible(preview,head,visibleTitle,mediaByline);
+      const actions=el("div",undefined,"tx-quick-actions");
+      actions.append(external(preview.href,"Play on YouTube"));
+      const share=el("button","Share record");share.type="button";
+      share.onclick=async()=>{
+        const url=new URL(viewHref("tx",id),root.location.href).href;
+        try{
+          if(typeof root.navigator.share==="function")await root.navigator.share({title:visibleTitle.textContent,url});
+          else{await root.navigator.clipboard.writeText(url);status("Transaction link copied.");}
+        }catch(error){if(error?.name!=="AbortError")status("Open the transaction link and copy it from the address bar.");}
+      };
+      actions.append(share);article.append(actions);
+    }
     const body=el("div",undefined,"tx-body");
     detail.append(body);
     const flow=el("div",undefined,"flow"), inputs=el("div"),outputs=el("div");
@@ -238,7 +328,9 @@
     }
     if(time)meta.append(d.createTextNode(time+" · "));
     meta.append(external("https://mempool.space/tx/"+id,"View source transaction"));
-    body.append(meta,flow);
+    const identifier=el("p",undefined,"tx-identifier");
+    identifier.append(el("strong","Transaction ID"),el("code",id));
+    body.append(identifier,meta,flow);
     if(contents.length)body.append(el("h3","Transaction content"));
     for(const p of contents.slice(0,12)){
       const box=el("div",undefined,"payload");

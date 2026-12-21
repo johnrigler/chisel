@@ -49,7 +49,6 @@ code,.payload-text{overflow-wrap:anywhere;word-break:break-word}
 .tx-head::-webkit-details-marker{display:none}
 .tx-caption{grid-column:1;grid-row:1;display:grid;min-width:0;gap:.1rem}
 .tx-caption .meta,.tx-body .payload>.meta{margin:0}
-.txid{color:var(--muted);font-size:.77rem}
 .tx-thumb{height:auto;aspect-ratio:16/9;object-fit:cover;border-radius:6px}
 .tx-card .pill{grid-column:3;grid-row:1}
 .tx-toggle{grid-column:4;grid-row:1}
@@ -68,7 +67,7 @@ code,.payload-text{overflow-wrap:anywhere;word-break:break-word}
 }
 /* Media leads the summary even when a phone requests the desktop layout. */
 .tx-card .tx-head:has(.tx-thumb){
-  grid-template-columns:min(45%,260px) minmax(0,1fr) auto;
+  grid-template-columns:min(51%,420px) minmax(0,1fr) auto;
   gap:.35rem .7rem;
   align-items:center
 }
@@ -84,3 +83,10 @@ code,.payload-text{overflow-wrap:anywhere;word-break:break-word}
 .tx-head:has(.tx-thumb) .tx-toggle{grid-column:3;grid-row:1 / span 2}
 .tx-body>p.meta:first-child{margin-top:0}
 .tx-body>.flow+h3{margin-top:1rem}
+
+.tx-caption strong{font-size:clamp(.94rem,3.2vw,1.12rem);line-height:1.24;overflow-wrap:anywhere}
+.tx-quick-actions{display:flex;flex-wrap:wrap;justify-content:flex-end;gap:.4rem;padding:0 .8rem .7rem}
+.tx-quick-actions a,.tx-quick-actions button{display:inline-flex;align-items:center;min-height:42px;padding:.43rem .65rem;font-size:.92rem}
+.tx-quick-actions a{border:1px solid var(--stroke);border-radius:8px}
+.tx-identifier{display:grid;gap:.15rem;margin:0 0 .6rem}
+.tx-identifier code{color:var(--muted);font-size:.84rem}
