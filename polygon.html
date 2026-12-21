@@ -1,0 +1,41 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width,initial-scale=1">
+  <meta name="referrer" content="no-referrer">
+  <meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'self'; style-src 'self'; connect-src https://polygon.blockscout.com https://polygon.drpc.org https://polygon-bor-rpc.publicnode.com; base-uri 'none'; form-action 'none'; object-src 'none'">
+  <title>Polygon Address Explorer · Chisel</title>
+  <link rel="stylesheet" href="chisel.bitcoin-view.css?rev=20261221-bitcoin-pow-v21100">
+  <link rel="stylesheet" href="chisel.touch.css?rev=20261221-touch-v21099">
+  <script defer src="js/chisel.polygon-history.js?rev=20261221-polygon-history-v21103"></script>
+</head>
+<body>
+  <header class="top"><a class="brand" href="index.html?ecosystem=polygon">← Chisel</a><span>Polygon Explorer</span></header>
+  <main id="polygon-history">
+    <section class="intro">
+      <p class="eyebrow">POLYGON MAINNET · READ ONLY</p>
+      <h1>Polygon address</h1>
+      <form id="polygon-find">
+        <label for="polygon-query">Public Polygon address</label>
+        <div class="lookup-row"><input id="polygon-query" maxlength="42" autocomplete="off" autocapitalize="none" spellcheck="false" required placeholder="0x…"><button type="submit">Look up</button></div>
+      </form>
+      <p class="hint">Public balance and transactions only. No wallet connection or signing.</p>
+    </section>
+    <p id="polygon-status" role="status" aria-live="polite"></p>
+    <section id="polygon-summary" class="card" hidden aria-label="Polygon address summary">
+      <code id="polygon-account"></code>
+      <dl class="totals"><div><dt>Native balance</dt><dd id="polygon-balance"></dd></div></dl>
+      <div class="view-actions"><button id="polygon-copy" type="button">Copy link</button><button id="polygon-refresh" type="button">Refresh</button><a id="polygon-scan" target="_blank" rel="noopener noreferrer">Open address on PolygonScan</a></div>
+    </section>
+    <div id="polygon-linked" aria-label="Linked sender transaction"></div>
+    <section id="polygon-records" hidden aria-labelledby="polygon-history-heading">
+      <h2 id="polygon-history-heading">Recent transactions</h2>
+      <p class="hint">Top-level Polygon transactions from Blockscout. Token transfers and internal calls are not listed here.</p>
+      <p id="polygon-empty" role="status"></p>
+      <div id="polygon-list"></div>
+      <button id="polygon-more" type="button" hidden>Load older transactions</button>
+    </section>
+  </main>
+</body>
+</html>

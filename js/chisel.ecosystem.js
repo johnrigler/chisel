@@ -10,7 +10,7 @@
     {id:"bsv", name:"Bitcoin SV", ticker:"BSV", coin:"bsv", about:"Browse archived BSV content and applications such as Twetch and Treechat. Native OP_RETURN, images, files and application records use the same Chisel record reader.", links:[
       ["WhatsOnChain","https://whatsonchain.com/"], ["Twetch","https://twetch.com/"]]},
     {id:"polygon", name:"Polygon", ticker:"POL", coin:"evm", chain:137, about:"Explore Polygon mainnet calldata, contracts, Gomez, Jethro, Chisel and Thunderwords. The Polygon workbench remains available for contract inspection and wallet-reviewed writes.", links:[
-      ["PolygonScan","https://polygonscan.com/"]]},
+      ["Chisel address explorer","polygon.html"],["PolygonScan","https://polygonscan.com/"]]},
     {id:"ethereum", name:"Ethereum", ticker:"ETH", coin:"evm", chain:1, about:"Explore loaded Ethereum mainnet records. Only records identified as chain ID 1 appear here; Chisel's current Polygon catalogs are not Ethereum indexes. Coverage may be empty.", links:[
       ["Etherscan","https://etherscan.io/"]]},
     {id:"bitcoin", name:"Bitcoin", ticker:"BTC", coin:"bitcoin", about:"Browse Bitcoin mainnet content, OP_RETURN records and Thunderwords.", links:[["Chisel address explorer","bitcoin.html"],["Mempool.space","https://mempool.space/"]]},

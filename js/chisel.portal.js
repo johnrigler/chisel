@@ -6840,6 +6840,16 @@
     ].filter(Boolean).join(" | ");
     block.appendChild(meta);
 
+    const senderHistory = window.CHISEL_POLYGON_HISTORY?.senderUrl(row, window.location.href);
+    if (senderHistory) {
+      const sender = document.createElement("a");
+      sender.className = "secondaryButton";
+      setSafeHref(sender, senderHistory);
+      sender.textContent = "Polygon sender: " + String(txObject(row.raw).from);
+      sender.title = "Open this sender’s Polygon address page in Chisel";
+      block.appendChild(sender);
+    }
+
     if (decoded.decodeError) block.appendChild(makeInlinePre("Input decoding error", decoded.decodeError, false));
     if (!yamlRecord && (decoded.message || decoded.body)) {
       block.appendChild(makeInlinePre("Original ledger message", decoded.message || decoded.body, false));
