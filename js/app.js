@@ -1046,6 +1046,8 @@ function setCurrencyForm() {
   function setStatusMessage(message, isError) {
     state.status = message;
     state.isError = Boolean(isError);
+    // Render only local, allowlisted metadata. A QR failure must never affect Send.
+    try { window.CHISEL_SEND_DIAGNOSTIC?.update(state.isError, elems.currency?.value); } catch (_) {}
     if (window.chiselActivity) {
       // Local diagnostics sanitize actual errors; remote stage logging stays metadata-only.
       window.chiselActivity("Send", isError ? message :

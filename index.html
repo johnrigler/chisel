@@ -2592,7 +2592,7 @@
       setInterval(tick, 1000);
     })();
   </script>
-  <script src="js/chisel.version.js?rev=20261221-indexed-send-v21093"></script>
+  <script src="js/chisel.version.js?rev=20261221-send-diagnostic-v21094"></script>
   <main inert>
     <section class="panel">
       <div class="modeNav" aria-label="Chisel modes">
@@ -2944,6 +2944,13 @@
       <div class="actions">
         <button id="sendButton" type="button">SEND</button>
         <div id="status">Idle</div>
+        <div id="sendFailureDiagnostic" class="help" hidden style="flex:0 0 100%">
+          <strong>Send diagnostic</strong> · Reference <code id="sendFailureCode"></code>
+          <div id="sendFailureQr" role="img" aria-label="QR code with local Send diagnostic metadata only"
+               style="background:#fff;padding:16px;width:max-content;margin:.5rem 0"></div>
+          <button id="sendFailureCopy" type="button" class="secondaryButton">Copy diagnostic</button>
+          <span id="sendFailureCopyStatus" role="status"></span>
+        </div>
         <div id="sendConfirmation" class="help" aria-live="polite" style="width:100%;overflow-wrap:anywhere"></div>
       </div>
 
@@ -4064,7 +4071,8 @@
   <script src="js/chisel.send.registry.js?rev=20261126-send-registry-v295"></script>
   <script src="js/chisel.bsv.write.js?rev=20261126-send-registry-v295"></script>
   <script src="js/chisel.providers.js?rev=20261214-provider-access-v21011"></script>
-  <script src="js/app.js?rev=20261221-indexed-send-v21093" fetchpriority="high"></script>
+  <script src="js/chisel.send-diagnostic.js?rev=20261221-send-diagnostic-v21094"></script>
+  <script src="js/app.js?rev=20261221-send-diagnostic-v21094" fetchpriority="high"></script>
   <script src="js/chisel.thunderwords.ui.js?rev=20261212-btc-thunder-v29110"></script>
   <script src="js/chisel.send.workspace.js?rev=20261221-indexed-send-v21092"></script>
   <script src="vendor/ethers-6.6.0.umd.min.js"></script>

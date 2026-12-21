@@ -3,7 +3,7 @@
 
   // Single source of truth for the Chisel application release.
   // Increment for every published update to main; preserve earlier ledger protocol versions.
-  const version = '2.10.93';
+  const version = '2.10.94';
   if (!/^\d+\.\d+\.\d+$/.test(version)) {
     throw new Error('Invalid Chisel release version.');
   }
@@ -57,7 +57,7 @@
         // Fetch the transaction entry point early, without changing execution order.
         const preload = document.createElement('link');
         preload.rel = 'preload'; preload.as = 'script';
-        preload.href = 'js/app.js?rev=20261221-indexed-send-v21093'; preload.fetchPriority = 'high';
+        preload.href = 'js/app.js?rev=20261221-send-diagnostic-v21094'; preload.fetchPriority = 'high';
         document.head.appendChild(preload);
         if (polygon) {
           const ethers = document.createElement('link');
