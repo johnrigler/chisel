@@ -126,7 +126,27 @@
     if(parsed?.key!=="address")return el("span","Unresolved script");
     const a=el("a",parsed.value);a.href=viewHref("address",parsed.value);return a;
   };
-  let request, active, next, seen=new Set(), preferred=0, sources=new Set();
+  let request, active, next, seen=new Set(), preferred=0, sources=new Set(), cards=new Map();
+  const visibility=root.CHISEL_BITCOIN_VISIBILITY;
+  const drawer=visibility?.mount($("hidden-bitcoin"),id=>viewHref("tx",id));
+  function applyVisibility(){
+    const preferences=visibility?.prefs.snapshot();
+    const rows=[];
+    let removed=0;
+    for(const [id,{node,data,pow,direct}] of cards){
+      const hidden=Boolean(preferences?.records.has(id)||preferences?.pow&&pow);
+      node.hidden=hidden&&!direct;
+      if(node.hidden)removed++;
+      else rows.push(data);
+      const button=node.querySelector(".chisel-hide-record");
+      if(button)button.textContent=preferences?.records.has(id)?"Unhide":"Hide";
+    }
+    if(active?.key!=="address")return;
+    $("transactions-title").textContent=rows.length+" "+(rows.length===1?"transaction":"transactions")+" shown"+(removed?" · "+removed+" hidden":"");
+    $("latest-link").hidden=true;
+    feature(rows,active.value);
+  }
+  visibility?.prefs.subscribe(applyVisibility);
   const status=(message,error=false)=>{$("status").textContent=message;$("status").dataset.error=String(error);};
   async function readOnce(index,path,parent){
     const timeout=new AbortController(), stop=()=>timeout.abort();
@@ -372,7 +392,16 @@
     const permalink=el("a","Transaction link");permalink.href=viewHref("tx",id);
     tools.append(save,portal);
     if(!direct)tools.append(permalink);
-    body.append(tools);return article;
+    body.append(tools);
+    if(visibility){
+      const controls=el("div",undefined,"tx-tools-hide");
+      controls.append(visibility.rowButton(id,visibleTitle.textContent,(result,hidden)=>{
+        drawer?.show(result,hidden?"Transaction hidden from Bitcoin history.":"Transaction unhidden.");
+        drawer?.focus();
+      }));
+      article.append(controls);
+    }
+    return {node:article,data,pow:Boolean(pow),direct};
   }
   function feature(items,address){
     const post=latestYoutube(items,address);
@@ -388,7 +417,11 @@
       if(!item||typeof item.txid!=="string"||!TX.test(item.txid))continue;
       const id=item.txid.toLowerCase();
       if(expected&&id!==expected)throw Error("The provider returned a different transaction.");
-      if(!seen.has(id)&&seen.size<250){seen.add(id);$("transaction-list").append(transaction(item,Boolean(expected)));}
+      if(!seen.has(id)&&seen.size<250){
+        seen.add(id);
+        const card=transaction(item,Boolean(expected));
+        cards.set(id,card);$("transaction-list").append(card.node);
+      }
     }
     if(expected&&!seen.has(expected))throw Error("Transaction missing from the provider response.");
     const confirmed=items.filter(x=>x?.status?.confirmed===true&&typeof x.txid==="string"&&TX.test(x.txid));
@@ -396,6 +429,7 @@
     $("older").hidden=Boolean(expected)||!next;
     $("transactions-title").textContent=expected?"Transaction":seen.size+" "+(seen.size===1?"transaction":"transactions")+" loaded";
     $("transactions").hidden=false;
+    applyVisibility();
   }
   function findRoute(){
     const p=new URLSearchParams(root.location.hash.slice(1));
@@ -410,7 +444,7 @@
     const timeout=setTimeout(()=>current.abort("timeout"),25000);
     try{
       if(!older){
-        active=query;next=null;seen=new Set();preferred=0;sources=new Set();$("sources").textContent="";$("transaction-list").replaceChildren();
+        active=query;next=null;seen=new Set();cards=new Map();preferred=0;sources=new Set();$("sources").textContent="";$("transaction-list").replaceChildren();
         $("address-panel").hidden=true;$("latest-link").hidden=true;$("transactions").hidden=!query;$("older").hidden=true;
         $("transactions-title").textContent=query?.key==="tx"?"Transaction":"Transactions";
         $("view-title").textContent=query?(query.key==="tx"?"Bitcoin transaction":"Bitcoin address"):"Bitcoin Explorer";
@@ -428,7 +462,6 @@
         if(request!==current)return;
         if(current.signal.aborted)throw Error("Lookup timed out.");
         append(rows);
-        feature(rows,query.value);
       }else{
         const head=await read("/address/"+query.value,current.signal);
         if(request!==current)return;
@@ -446,7 +479,6 @@
         if(request!==current)return;
         if(current.signal.aborted)throw Error("Lookup timed out.");
         append(rows);
-        feature(rows,query.value);
       }
       status(older&&!next?"No more confirmed transactions on this page.":"");
     }catch(error){

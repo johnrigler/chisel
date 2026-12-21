@@ -1,0 +1,9 @@
+.chisel-hidden-drawer{border:1px solid currentColor;border-radius:.55rem;margin:.5rem 0;min-width:0}
+.chisel-hidden-drawer>summary{cursor:pointer;padding:.65rem .8rem;font-weight:650}
+.chisel-hidden-body{padding:0 .8rem .65rem;overflow-wrap:anywhere}
+.chisel-hidden-body p{margin:.35rem 0}
+.chisel-hidden-body label{display:flex;gap:.35rem;align-items:center;min-height:44px;width:fit-content;cursor:pointer}
+.chisel-hidden-body ul{padding:0;list-style:none}
+.chisel-hidden-body li{display:flex;justify-content:space-between;gap:.5rem;align-items:center;padding:.3rem 0}
+.chisel-hide-record,.chisel-hidden-body button{min-height:44px;cursor:pointer}
+.tx-tools-hide{display:flex;justify-content:flex-end;margin:.25rem .8rem .65rem}

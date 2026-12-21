@@ -2475,6 +2475,7 @@
   <link rel="stylesheet" href="styles/chisel.marketplace.css?rev=20261217-xec-chat-portal-v21054" />
   <link rel="stylesheet" href="chisel.portal.mobile.css?rev=20261218-bbcode-v21060" />
   <link rel="stylesheet" href="chisel.portal.gallery.css?rev=20261219-gallery-grid-v21077" />
+  <link rel="stylesheet" href="chisel.bitcoin-visibility.css?rev=20261221-bitcoin-hide-v21102">
   <link rel="stylesheet" href="chisel.bitcoin-pow.css?rev=20261221-bitcoin-pow-v21100">
   <link rel="stylesheet" href="chisel.portal.json.css?rev=20261127-json-formats-v2930">
   <link rel="stylesheet" href="chisel.portal.record.css?rev=20261214-record-first-v21029" />
@@ -2598,7 +2599,7 @@
       setInterval(tick, 1000);
     })();
   </script>
-  <script src="js/chisel.version.js?rev=20261221-bitcoin-pow-tip-v21101"></script>
+  <script src="js/chisel.version.js?rev=20261221-bitcoin-hide-v21102"></script>
   <main inert>
     <section class="panel">
       <div class="modeNav" aria-label="Chisel modes">
@@ -3321,6 +3322,7 @@
               <button id="portalClearWordSearchButton" class="secondaryButton portalPageButton" type="button" aria-label="Clear search filter">Clear search</button>
             </div>
           </div>
+          <div id="portalHiddenBitcoin"></div>
           <dialog id="portalSourceFilterDialog" class="portalSourceFilterDialog" aria-labelledby="portalSourceFilterTitle">
             <h2 id="portalSourceFilterTitle">Currencies and sources</h2>
             <fieldset class="portalContentFilter">
@@ -4041,6 +4043,7 @@
   <script src="js/chisel.evm.decode.js?rev=20261125-polygon-share-v2881"></script>
   <script src="js/chisel.portal.payload.js?rev=20261218-xec-chat-backfill-publish-v21057"></script>
   <script src="js/chisel.bitcoin-pow.js?rev=20261221-bitcoin-pow-tip-v21101"></script>
+  <script src="js/chisel.bitcoin-visibility.js?rev=20261221-bitcoin-hide-v21102"></script>
   <script src="js/chisel.portal.subject.js?rev=20261115-subject-v2838"></script>
   <script src="js/chisel.portal.queue.js?rev=20261101-queue-v2826"></script>
   <script src="js/chisel.portal.coverage.js?rev=20261127-skulker-finds-v2932"></script>
@@ -4060,7 +4063,7 @@
   <script src="js/chisel.portal.gallery.js?rev=20261219-gallery-scroll-v21076"></script>
   <script src="js/chisel.portal.html.js?rev=20261219-ledger-html-v21079"></script>
   <script src="js/chisel.ecosystem.js?rev=20261221-btc-explorer-v21095"></script>
-  <script src="js/chisel.portal.js?rev=20261221-bitcoin-pow-v21100"></script>
+  <script src="js/chisel.portal.js?rev=20261221-bitcoin-hide-v21102"></script>
   <script src="js/chisel.record-preview.js?rev=20261031-publication-v2813"></script>
   <script src="js/chisel.portal.publication.js?rev=20261118-send-confirm-v2851"></script>
   <script src="fixtures/etch/etch-fixtures.js?rev=20261212-chain-context-v29111"></script>

@@ -5048,6 +5048,7 @@
       ecosystemAllows: ecosystem ? row => window.CHISEL_ECOSYSTEM.matches(row, ecosystem) : () => true,
       exactId:portalContentOnly && query ? exactPortalSearchId(query) : "",
       addresses, year:portalArchiveYear, minBytes:portalMinBytes,
+      bitcoinVisibility:window.CHISEL_BITCOIN_VISIBILITY?.prefs.snapshot(),
       sourceEnabled(id) {
         if (!enabled.has(id)) enabled.set(id,getPortalFilterValue(id));
         return enabled.get(id);
@@ -5067,6 +5068,10 @@
   }
 
   function portalRowIsVisible(row, filter) {
+    const preferences=filter.bitcoinVisibility;
+    if(preferences && canonicalCoinForRow(row)==="bitcoin" &&
+      (preferences.records.has(String(row.txid || "").toLowerCase()) ||
+        preferences.pow && (!!proofOfWorkForRow(row) || proofOfWorkHints(row).length))) return false;
     if (filter.ecosystemAllows && !filter.ecosystemAllows(row)) return false;
     const bytes = Number(row.summary?.transactionBytes || row.raw?.size || row.raw?.tx?.size || 0);
     if (filter.minBytes && bytes < filter.minBytes) return false;
@@ -8698,6 +8703,16 @@
   }
 
   const attemptedYamlHydration = new WeakSet();
+  let bitcoinVisibilityDrawer;
+  function portalBitcoinVisibilityButton(row,title) {
+    const api=window.CHISEL_BITCOIN_VISIBILITY;
+    if(!api || row.draftRecord || canonicalCoinForRow(row)!=="bitcoin" || !TXID_RE.test(String(row.txid || ""))) return null;
+    return api.rowButton(row.txid,title,(result,hidden)=>{
+      const note=hidden?"Transaction hidden from the Bitcoin list.":"Transaction unhidden.";
+      bitcoinVisibilityDrawer?.show(result,note);
+      bitcoinVisibilityDrawer?.focus();
+    });
+  }
 
   function renderPortalStreamItem(list, row, options) {
     prepareEvmRow(row);
@@ -8910,6 +8925,8 @@
       explorer.onclick = event=>event.stopPropagation();
       controls.insertBefore(explorer,controls.firstChild);
     }
+    const hide=portalBitcoinVisibilityButton(row,titleText);
+    if(hide) controls.append(hide);
     if (controls.childNodes.length) {
       titleWrap.insertBefore(controls,titleWrap.firstChild);
       item.classList.add("hasRowControls");
@@ -12265,6 +12282,12 @@ function getPortalFirstCharacter() {
     const loadConversation = $("#portalLoadConversationButton");
     const loadStaticDataset = $("#portalLoadStaticDatasetButton");
     installPortalYearFilter();
+    const visibility=window.CHISEL_BITCOIN_VISIBILITY;
+    if(visibility && !bitcoinVisibilityDrawer){
+      bitcoinVisibilityDrawer=visibility.mount($("#portalHiddenBitcoin"),
+        id=>"index.html?mode=portal&coin=bitcoin&txid="+encodeURIComponent(id));
+      visibility.prefs.subscribe(()=>{state.portalPage=1;requestPortalRender();});
+    }
     bindThumbnailContribution();
     bindPolygonArchiveWrite();
     const validateDataset = $("#portalValidateDatasetButton");

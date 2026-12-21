@@ -64,3 +64,13 @@ and quote anchors open other Bitcoin records in Chisel. The
 describe the application wire formats. This viewer does not resolve identity
 or DNS state, verify token/payment claims, open attachments, execute posted
 HTML, sign or send. Normal Bitcoin transfers and media records remain separate.
+
+## Personal visibility
+
+**Hidden records** holds the **Hide ProofOfWork.me** group filter and the list
+of individually hidden Bitcoin transactions. Tap **Hide** on a Bitcoin row or
+card and **Unhide** beside the saved item to restore it. A record can still be
+opened directly while hidden from the history. Settings are shared by the
+Portal and Explorer on the same origin and browser profile, not across
+devices; they do not change transaction totals, the linked archive, or the
+ledger. The group filter remains independent of individual hides.
