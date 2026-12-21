@@ -55,3 +55,11 @@ test('both views load the shared Bitcoin module before their controllers',()=>{
     assert.ok(src.indexOf('chisel.bitcoin-pow.js?')>0&&src.indexOf('chisel.bitcoin-pow.js?')<src.indexOf(consumer+'?'));
   }
 });
+
+test('legacy Boost tips expose only a positive integer declared amount and a transaction reference',()=>{
+  const tip=classify(push('pwb1:tip:'+ref+':546'),push('pwm1:m:Tip memo'));
+  assert.equal(tip.label,'Boost tip');
+  assert.equal(tip.events[0].declaredAmount,'546');
+  assert.equal(tip.events[0].reference,ref);
+  for(const amount of ['0','0.1','-1','546:token','abc'])assert.equal(classify(push('pwb1:tip:'+ref+':'+amount)).events.length,0);
+});

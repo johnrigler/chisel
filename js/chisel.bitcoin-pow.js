@@ -58,6 +58,12 @@
         }catch{}
       }else if(prefix==="pwb1"&&["like","reboost","hide"].includes(op)&&target(body)){
         events.push({prefix,label:({like:"Boost like",reboost:"Reboost",hide:"Boost hide"})[op],reference:target(body),referenceLabel:"References",output:n});
+      }else if(prefix==="pwb1"&&op==="tip"){
+        const pieces=body.split(":");
+        const reference=target(pieces[0]);
+        if(pieces.length!==2||!reference||!/^[1-9][0-9]{0,15}$/.test(pieces[1]))continue;
+        // This is a payload amount, not evidence of payment or a verified token transfer.
+        events.push({prefix,label:"Boost tip",reference,referenceLabel:"Tip references",declaredAmount:pieces[1],output:n});
       }else if(prefix==="pwid1"||prefix==="pwdns1"){
         const ops=prefix==="pwid1"?ID_ACTIONS:DNS_ACTIONS;
         if(!has(ops,op)||!body)continue;
@@ -93,6 +99,7 @@
       const card=el("div","","pow-event");
       card.append(el("strong",entry.label));
       if(entry.subject)card.append(el("p",entry.subject));
+      if(entry.declaredAmount)card.append(el("p","Declared tip: "+entry.declaredAmount+" satoshis (payment not verified)."));
       if(entry.text)card.append(el("pre",entry.text,"payload-text pow-text"));
       if(entry.duplicate)card.append(el("p","Public mail repeats the Boost text above."));
       if(entry.reference){

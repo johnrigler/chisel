@@ -57,7 +57,7 @@ Use `protocol:pow` in Portal search to isolate this family among the loaded
 Bitcoin records. Before a curated archive row loads its native outputs, its
 label is based on the saved protocol hint. The detail panel depends on the
 actual OP_RETURN bytes. It recognizes public Mail (`pwm1`), Boost (`pwb1`),
-and supported ID and DNS registry event labels. A post and its identical Mail
+including explicit tip references and their declared amounts, and supported ID and DNS registry event labels. A post and its identical Mail
 copy are shown once for reading; both native outputs remain available. Reply
 and quote anchors open other Bitcoin records in Chisel. The
 [upstream protocol notes](https://github.com/proofofworkme/ProofOfWork.Me#op_return-protocol)
