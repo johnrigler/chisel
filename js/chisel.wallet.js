@@ -37,24 +37,43 @@
       address:addressFromPublicKey(publicKey,network),
       wif:f[2]===null ? null : base58check(byte(f[2])+key+(compressed===false?"":"01"))};
   }
-  function derive(phrase,network,options={}) {
+  function normalizeSeed(input) {
+    if(typeof input!=="string"||!/^(?:0x)?[0-9a-f]{128}$/i.test(input.trim())) throw new Error("Expected a 64-byte BIP39 seed (128 hexadecimal characters).");
+    return input.trim().replace(/^0x/i,"").toLowerCase();
+  }
+  function seedFromMnemonic(phrase,passphrase="") {
     const clean=String(phrase||"").trim().toLowerCase().replace(/\s+/g," ");
     if (![12,15,18,21,24].includes(clean.split(" ").length)) throw new Error("Expected 12, 15, 18, 21 or 24 BIP-39 words.");
-    const path=pathFor(network,options.index,options.legacy);
-    const node=E.HDNodeWallet.fromPhrase(clean,String(options.passphrase||""),path);
-    return Object.assign(fromPrivateKey(node.privateKey,true,network),{phrase:clean,path});
+    return normalizeSeed(E.Mnemonic.fromPhrase(clean,String(passphrase||"")).computeSeed());
   }
-  // One BIP39 master per overview; export only public children and exact paths.
-  function publicKeysForMnemonic(phrase,networks,options={}) {
+  function masterFromSeed(seed) {
+    return E.HDNodeWallet.fromSeed("0x"+normalizeSeed(seed));
+  }
+  function deriveSeed(seed,network,options={}) {
+    const path=pathFor(network,options.index,options.legacy);
+    const node=masterFromSeed(seed).derivePath(path);
+    return Object.assign(fromPrivateKey(node.privateKey,true,network),{path});
+  }
+  function derive(phrase,network,options={}) {
     const clean=String(phrase||"").trim().toLowerCase().replace(/\s+/g," ");
-    const mnemonic=E.Mnemonic.fromPhrase(clean,String(options.passphrase||""));
-    const master=E.HDNodeWallet.fromSeed(mnemonic.computeSeed());
+    return Object.assign(deriveSeed(seedFromMnemonic(clean,options.passphrase),network,options),{phrase:clean});
+  }
+  // Use the same stable public BTC address for the credential ID independent of the current UI path.
+  function seedCredentialId(seed) {
+    return "chisel-bip39-seed:"+deriveSeed(seed,"bitcoin",{index:0}).address;
+  }
+  // One BIP32 master per overview; export only public children and exact paths.
+  function publicKeysForSeed(seed,networks,options={}) {
+    const master=masterFromSeed(seed);
     const keys=new Map();
     return networks.map(network=>{
       const path=pathFor(network,options.index,options.legacy);
       if(!keys.has(path))keys.set(path,master.derivePath(path).publicKey);
       return {network,path,publicKey:keys.get(path)};
     });
+  }
+  function publicKeysForMnemonic(phrase,networks,options={}) {
+    return publicKeysForSeed(seedFromMnemonic(phrase,options.passphrase),networks,options);
   }
   function importKey(input,network) {
     const key=K.decode(input,checksum);
@@ -151,5 +170,5 @@
     await tick();
     return {found:false,checked,total};
   }
-  root.CHISEL_WALLET=Object.freeze({pathFor,addressFromPublicKey,fromPrivateKey,derive,publicKeysForMnemonic,importKey,bitcoinAddress,bitcoinTarget,findBitcoinPath});
+  root.CHISEL_WALLET=Object.freeze({pathFor,addressFromPublicKey,fromPrivateKey,derive,normalizeSeed,seedFromMnemonic,deriveSeed,seedCredentialId,publicKeysForSeed,publicKeysForMnemonic,importKey,bitcoinAddress,bitcoinTarget,findBitcoinPath});
 })(typeof window!=="undefined"?window:globalThis);

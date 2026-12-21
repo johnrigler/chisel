@@ -124,3 +124,74 @@ test('normal identity form drives overview from the same recovery, index and com
   nodes.get('derivationMode').value='legacy';nodes.get('derivationMode').change();
   assert.ok(renders.at(-1).every(r=>r.path==="m/44'/0'/0'/0/0"));
 });
+
+test('BIP39 seed is the exact 512-bit standard value, with optional passphrase, and restores the same paths',async()=>{
+  const {W,A}=fixture();
+  const {pbkdf2Sync}=await import('node:crypto');
+  for(const passphrase of ['', 'TREZOR']){
+    const seed=W.seedFromMnemonic(phrase,passphrase);
+    assert.equal(seed,pbkdf2Sync(phrase,'mnemonic'+passphrase,2048,64,'sha512').toString('hex'));
+    assert.equal(seed.length,128);
+    for(const index of [0,1,2]){
+      const pubKeys=W.publicKeysForSeed(seed,A.networks.map(n=>n.id),{index});
+      assert.equal(JSON.stringify(pubKeys),JSON.stringify(W.publicKeysForMnemonic(phrase,A.networks.map(n=>n.id),{index,passphrase})));
+      for(const network of ['bitcoin','digibyte','litecoin','polygon']){
+        const fromSeed=W.deriveSeed('0x'+seed.toUpperCase(),network,{index});
+        const fromWords=W.derive(phrase,network,{index,passphrase});
+        assert.equal(fromSeed.address,fromWords.address);
+        assert.equal(fromSeed.wif,fromWords.wif);
+        assert.equal(fromSeed.privateKey,fromWords.privateKey);
+      }
+    }
+    assert.equal(W.seedCredentialId(seed),'chisel-bip39-seed:'+W.deriveSeed(seed,'bitcoin',{index:0}).address);
+    assert.ok(!JSON.stringify(W.publicKeysForSeed(seed,['bitcoin','digibyte'])).includes(seed));
+  }
+  for(const invalid of [scalar,'z'.repeat(128),'0x'+scalar,'',phrase]){
+    assert.throws(()=>W.normalizeSeed(invalid),/64-byte BIP39 seed/);
+  }
+});
+test('identity explicitly saves a distinct seed credential and restores it only after validating its stable identifier',async()=>{
+  const html=await readFile(new URL('../identity.html',import.meta.url),'utf8');
+  const script=html.match(/<script>\s*([\s\S]*?)<\/script>/)[1],nodes=new Map(),renders=[],saved=[];
+  let selected=null,requests=0;
+  const document={getElementById(id){
+    if(!nodes.has(id))nodes.set(id,{value:id==='addressNetwork'?'digibyte':id==='addressIndex'?'0':'',classList:{add(){},remove(){}},addEventListener(event,fn){this[event]=fn;},scrollIntoView(){}});
+    return nodes.get(id);
+  }};
+  class PasswordCredential{constructor(data){Object.assign(this,data);}}
+  const navigator={credentials:{store:async cred=>{saved.push(cred);return cred;},get:async options=>{assert.equal(options.mediation,'required');assert.equal(options.password,true);requests++;return selected;}}};
+  const context=vm.createContext({ethers,document,navigator,PasswordCredential,location:{search:''},URLSearchParams,CHISEL:{shortIdentity:x=>x},alert:message=>assert.fail(message)});
+  for(const s of sources)vm.runInContext(s,context);
+  const W=context.CHISEL_WALLET,original=context.CHISEL_IDENTITY_ACCOUNTS;
+  context.CHISEL_IDENTITY_ACCOUNTS={...original,mount:()=>({setRows:rows=>renders.push(rows),clear:()=>renders.push([])})};
+  vm.runInContext(script,context);
+  assert.equal(saved.length,0);assert.equal(requests,0);
+  nodes.get('phrase').value=phrase;nodes.get('passphrase').value='TREZOR';nodes.get('recoverUse').click();
+  const seed=W.seedFromMnemonic(phrase,'TREZOR');
+  const expected=nodes.get('publicAddress').textContent;
+  assert.equal(nodes.get('phrase').value,'');assert.equal(nodes.get('passphrase').value,'');assert.equal(nodes.get('seedExport').value,'');
+  assert.equal(saved.length,0);assert.equal(requests,0);
+  nodes.get('showSeed').checked=true;nodes.get('showSeed').change();assert.equal(nodes.get('seedExport').value,seed);
+  nodes.get('showSeed').checked=false;nodes.get('showSeed').change();assert.equal(nodes.get('seedExport').value,'');
+  nodes.get('nextIndex').click();await nodes.get('saveSeed').click();
+  assert.equal(saved.length,1);
+  assert.equal(saved[0].password,seed);
+  assert.equal(saved[0].id,W.seedCredentialId(seed));
+  assert.equal(nodes.get('seedCredentialName').textContent,saved[0].id);
+  assert.ok(!JSON.stringify(renders).includes(seed));
+  nodes.get('clearIdentity').click();assert.equal(nodes.get('seedExport').value,'');assert.equal(nodes.get('convertedWif').value,'');
+  await nodes.get('saveSeed').click();assert.equal(saved.length,1);
+  nodes.get('addressIndex').value='0';
+  selected={id:saved[0].id,password:scalar};await nodes.get('restoreSeed').click();
+  assert.match(nodes.get('seedImportStatus').textContent,/No matching/);assert.equal(nodes.get('publicAddress').textContent,'');
+  selected={id:'another identity',password:seed};await nodes.get('restoreSeed').click();assert.equal(nodes.get('publicAddress').textContent,'');
+  selected=saved[0];await nodes.get('restoreSeed').click();
+  assert.equal(nodes.get('publicAddress').textContent,expected);
+  assert.match(nodes.get('seedStatus').textContent,/Restored/);
+  assert.equal(requests,3);
+  nodes.get('clearIdentity').click();
+  nodes.get('importSeed').value=seed;nodes.get('importSeedUse').click();
+  assert.equal(nodes.get('publicAddress').textContent,expected);
+  assert.equal(nodes.get('importSeed').value,'');
+  assert.equal(saved.length,1);
+});

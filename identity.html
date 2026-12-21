@@ -55,6 +55,8 @@ code { overflow-wrap: anywhere; color: #c5f467; }
 #indexControls { display: flex; gap: 8px; align-items: center; }
 #addressIndex { width: 100%; min-width: 0; }
 #importFormat label { display: block; }
+#seedExport, #importSeed { width: 100%; min-width: 0; }
+#seedTools { display: grid; gap: 8px; }
 a { color: #a5b4fc; }
 
 @media (max-width:600px) {
@@ -104,6 +106,16 @@ a { color: #a5b4fc; }
         <button id="recoverUse" type="button">USE THIS IDENTITY</button>
       </div>
     </div>
+    <details id="seedImportDetails">
+      <summary>Import BIP39 seed (512 bits)</summary>
+      <p class="muted">Use the 128 hexadecimal characters shown in Ian Coleman's BIP39 Seed field, not a WIF or Bitcoin address. The optional mnemonic passphrase is already included in that seed.</p>
+      <input id="importSeed" aria-label="BIP39 seed" type="password" autocomplete="off" spellcheck="false" autocapitalize="none" placeholder="128 hexadecimal characters">
+      <div class="actions">
+        <button id="importSeedUse" type="button">LOAD SEED</button>
+        <button id="restoreSeed" type="button">USE SAVED SEED</button>
+      </div>
+      <p id="seedImportStatus" class="muted" role="status"></p>
+    </details>
     <details>
       <summary>Import WIF or 32-byte private key</summary>
       <p class="muted">Switching currency converts the same key. A WIF cannot recover the mnemonic or other derived keys.</p>
@@ -153,6 +165,19 @@ a { color: #a5b4fc; }
     <p class="muted">Derivation: <code id="derivedPath"></code></p>
     <code id="publicAddress" aria-live="polite"></code>
     <p id="addressError" class="warning hidden" role="alert"></p>
+    <section id="seedTools" class="hidden" aria-label="BIP39 seed">
+      <h2>BIP39 seed</h2>
+      <p class="warning">This seed unlocks the entire derived wallet, not just the current address. Use a trusted offline copy for valuable keys. Your browser password manager may sync credentials to other devices; keep an independent offline backup.</p>
+      <label for="seedExport">512-bit seed (128 hex characters)</label>
+      <input id="seedExport" type="password" readonly autocomplete="off" spellcheck="false" placeholder="Hidden until revealed">
+      <label><input id="showSeed" type="checkbox"> Reveal seed</label>
+      <p class="muted">Password-manager username: <code id="seedCredentialName"></code></p>
+      <div class="actions">
+        <button id="saveSeed" type="button">SAVE SEED TO PASSWORD MANAGER</button>
+        <button id="copySeed" type="button">COPY SEED</button>
+      </div>
+      <p id="seedStatus" class="muted" role="status"></p>
+    </section>
     <details>
       <summary>Private key export (keep secret)</summary>
       <label for="convertedWif">WIF (hex key for Polygon)</label>
@@ -173,6 +198,7 @@ a { color: #a5b4fc; }
     <div class="actions">
       <button id="continue" class="primary" type="button">OPEN CHISEL WITH THIS IDENTITY</button>
       <a id="assetLink" class="navButton hidden" href="#assetOverview">VIEW CURRENCY ACCOUNTS</a>
+      <button id="clearIdentity" type="button">CLEAR IDENTITY</button>
     </div>
   </section>
   <section id="assetOverview" class="panel hidden">
@@ -186,7 +212,7 @@ a { color: #a5b4fc; }
   </section>
 </main>
 
-<script src="js/chisel.version.js?rev=20261221-identity-assets-v21089"></script>
+<script src="js/chisel.version.js?rev=20261221-bip39-seed-v21090"></script>
 <script src="vendor/ethers-6.6.0.umd.min.js"></script>
 <script src="js/chisel.js?rev=20261017-security1"></script>
 <script src="js/chisel.sign.js?rev=20261209-shared-keys-v2982"></script>
@@ -195,7 +221,7 @@ a { color: #a5b4fc; }
 <script src="js/chisel.secp256k1.noble.js?20261017-security1"></script>
 <script src="js/chisel.sign.backend.js?20261017-security1"></script>
 <script src="js/chisel.identity.js?rev=20261209-signature-v2983"></script>
-<script src="js/chisel.wallet.js?rev=20261221-identity-assets-v21089"></script>
+<script src="js/chisel.wallet.js?rev=20261221-bip39-seed-v21090"></script>
 <script src="js/chisel.networks.js?rev=20261209-shared-keys-v2982"></script>
 <script src="js/chisel.identity.accounts.js?rev=20261221-identity-assets-v21089"></script>
 <script>
@@ -240,13 +266,24 @@ a { color: #a5b4fc; }
   const derivedPath = document.getElementById("derivedPath");
   derivationMode.value = (hasSignRequest || requestParams.get("return")) ? "legacy" : "bip44";
   let currentSource = "";
-  let currentPassphrase = "";
+  let currentSeed = "";
+  let seedOperation = 0;
   let currentCompression = true;
   let importedPrivateKey = "";
   let currentPhrase = "";
   let currentPrivateKey = "";
   let currentIdentity = "";
   let currentPublicKey = "";
+  const importSeed=document.getElementById("importSeed");
+  const seedTools=document.getElementById("seedTools");
+  const seedExport=document.getElementById("seedExport");
+  const showSeed=document.getElementById("showSeed");
+  const seedStatus=document.getElementById("seedStatus");
+  const seedImportStatus=document.getElementById("seedImportStatus");
+  const seedCredentialName=document.getElementById("seedCredentialName");
+  const saveSeed=document.getElementById("saveSeed");
+  const restoreSeed=document.getElementById("restoreSeed");
+  const copySeed=document.getElementById("copySeed");
   const assetLink=document.getElementById("assetLink");
   const keyCompression=document.getElementById("keyCompression");
   const importFormat=document.getElementById("importFormat");
@@ -262,8 +299,8 @@ a { color: #a5b4fc; }
     const A=CHISEL_IDENTITY_ACCOUNTS;
     if(!accountOverview)accountOverview=A.mount(document.getElementById("assetOverview"),document.getElementById("assetRows"),document.getElementById("assetCheck"),document.getElementById("assetStatus"));
     try{
-      const bip44=currentSource==="mnemonic"&&derivationMode.value!=="legacy";
-      const rows=bip44?A.rowsForPublicKeys(wallet.publicKeysForMnemonic(currentPhrase,A.networks.map(n=>n.id),{index:addressIndex.value,passphrase:currentPassphrase})):
+      const bip44=currentSource==="seed"&&derivationMode.value!=="legacy";
+      const rows=bip44?A.rowsForPublicKeys(wallet.publicKeysForSeed(currentSeed,A.networks.map(n=>n.id),{index:addressIndex.value})):
         A.rowsForKey(derived.publicKey,derived.path,currentCompression);
       document.getElementById("assetMode").textContent=bip44?
         "BIP44 · account 0 · external chain (change 0) · address index "+addressIndex.value+". Currency-specific paths; each row corresponds to the same index in Ian Coleman's BIP39 tool.":
@@ -301,14 +338,86 @@ a { color: #a5b4fc; }
   function derive(value,network="bitcoin",options={}) {
     return wallet.derive(value,network,options);
   }
-  function deriveSelected(value,secret=currentPassphrase) {
-    return derive(value,addressNetwork.value,{index:derivationMode.value==="legacy"?0:addressIndex.value,
-      legacy:derivationMode.value==="legacy",passphrase:secret});
+  function deriveSelectedSeed(seed) {
+    return wallet.deriveSeed(seed,addressNetwork.value,{index:derivationMode.value==="legacy"?0:addressIndex.value,
+      legacy:derivationMode.value==="legacy"});
   }
+  function resetIdentity() {
+    ++seedOperation;
+    clearAccounts();
+    currentSource="";currentSeed="";currentPrivateKey="";currentPublicKey="";currentIdentity="";importedPrivateKey="";currentPhrase="";
+    phrase.value="";passphrase.value="";importWif.value="";importSeed.value="";
+    words.textContent="";challenge.textContent="";
+    generated.classList.add("hidden");recovery.classList.add("hidden");result.classList.add("hidden");
+    publicAddressOut.textContent="";convertedWif.value="";convertedWif.type="password";showConvertedWif.checked=false;
+    identityOut.textContent="";identityOut.title="";derivedPath.textContent="";continueButton.disabled=true;
+    showSeed.checked=false;seedExport.value="";seedExport.type="password";
+    seedCredentialName.textContent="";seedStatus.textContent="";seedImportStatus.textContent="";
+    seedTools.classList.add("hidden");
+  }
+  function loadSeed(input) {
+    const seed=wallet.normalizeSeed(input);
+    const derived=deriveSelectedSeed(seed);
+    resetIdentity();
+    currentSeed=seed;currentSource="seed";
+    seedCredentialName.textContent=wallet.seedCredentialId(seed);
+    showIdentity(derived);
+  }
+  // Explicit user actions only: the browser's credential vault is the persistence boundary.
+  document.getElementById("importSeedUse").addEventListener("click",()=>{
+    try{loadSeed(importSeed.value);}
+    catch{seedImportStatus.textContent="Could not load seed. Check the 128 hexadecimal characters and selected index.";}
+  });
+  restoreSeed.addEventListener("click",async()=>{
+    const request=++seedOperation;
+    seedImportStatus.textContent="";
+    if(typeof PasswordCredential==="undefined"||!navigator.credentials?.get){
+      seedImportStatus.textContent="Open your password manager and paste the saved seed into this field manually.";return;
+    }
+    try{
+      const credential=await navigator.credentials.get({password:true,mediation:"required"});
+      if(request!==seedOperation)return;
+      if(!credential){seedImportStatus.textContent="No seed selected.";return;}
+      const seed=wallet.normalizeSeed(credential.password);
+      if(credential.id!==wallet.seedCredentialId(seed))throw Error("Seed credential mismatch");
+      loadSeed(seed);
+      seedStatus.textContent="Restored the selected saved seed.";
+    }catch{
+      if(request===seedOperation)seedImportStatus.textContent="No matching BIP39 seed credential was restored. Select a Chisel seed, not a saved WIF.";
+    }
+  });
+  saveSeed.addEventListener("click",async()=>{
+    if(!currentSeed||currentSource!=="seed"||hasSignRequest||requestParams.get("return"))return;
+    const seed=currentSeed,request=seedOperation,id=wallet.seedCredentialId(seed);
+    if(typeof PasswordCredential==="undefined"||!navigator.credentials?.store){
+      seedStatus.textContent="Direct password-manager storage is unavailable. Add a credential manually using the displayed username and the seed as its password.";return;
+    }
+    try{
+      const credential=new PasswordCredential({id,password:seed,name:"Chisel BIP39 seed · "+id.split(":")[1]});
+      const saved=await navigator.credentials.store(credential);
+      if(request!==seedOperation)return;
+      seedStatus.textContent=saved?"Browser accepted the seed credential. Verify it in your password manager.":"The browser did not confirm the save; verify it in your password manager.";
+    }catch{if(request===seedOperation)seedStatus.textContent="Password-manager save was not completed.";}
+  });
+  showSeed.addEventListener("change",()=>{
+    const reveal=showSeed.checked&&currentSource==="seed"&&!hasSignRequest&&!requestParams.get("return");
+    seedExport.type=reveal?"text":"password";seedExport.value=reveal?currentSeed:"";
+  });
+  copySeed.addEventListener("click",async()=>{
+    if(!currentSeed||currentSource!=="seed"||hasSignRequest||requestParams.get("return"))return;
+    const request=seedOperation;
+    if(!navigator.clipboard?.writeText){seedStatus.textContent="Clipboard unavailable. Use Reveal seed only if you need to enter it manually.";return;}
+    try{
+      await navigator.clipboard.writeText(currentSeed);
+      if(request===seedOperation)seedStatus.textContent="Seed copied. Paste only into your password manager and clear your clipboard afterward.";
+    }catch{if(request===seedOperation)seedStatus.textContent="Copy failed. Use Reveal seed only if you need to enter it manually.";}
+  });
+  document.getElementById("clearIdentity").addEventListener("click",resetIdentity);
+  if(typeof window!=="undefined")window.addEventListener("pagehide",resetIdentity);
   function refreshSelection() {
     if (!currentSource) {renderPublicAddress();return;}
     try {
-      const d=currentSource==="mnemonic"?deriveSelected(currentPhrase):
+      const d=currentSource==="seed"?deriveSelectedSeed(currentSeed):
         wallet.fromPrivateKey(importedPrivateKey,currentCompression,addressNetwork.value);
       showIdentity(d,false);
     } catch(error) {
@@ -339,14 +448,14 @@ a { color: #a5b4fc; }
   document.getElementById("importWifUse").addEventListener("click",()=>{
     try {
       const d=wallet.importKey(importWif.value,addressNetwork.value);
-      importedPrivateKey=d.privateKey;currentPhrase="";currentPassphrase="";
-      phrase.value="";passphrase.value="";importWif.value="";currentSource="wif";
+      resetIdentity();importedPrivateKey=d.privateKey;currentSource="wif";
       showIdentity(d);
     } catch(error) {alert("Could not import this key. Check its format and checksum.");}
   });
 
   function showIdentity(derived,scroll=true) {
-    if(derived.phrase) currentPhrase=derived.phrase;
+    if(currentSource==="seed"&&!hasSignRequest&&!requestParams.get("return"))seedTools.classList.remove("hidden");
+    else seedTools.classList.add("hidden");
     currentCompression=derived.compressed!==false;
     if(currentSource==="wif") derivationControls.classList.add("hidden");
     else derivationControls.classList.remove("hidden");
@@ -358,7 +467,7 @@ a { color: #a5b4fc; }
     derivedPath.textContent=derived.path||"Imported single key (no derivation path)";
     keyModeHelp.textContent=currentSource==="wif"?"Changing currencies preserves the same private key and compression.":
       derivationMode.value==="legacy"?"Fixed-path recovery: changing currency changes only the representation.":
-      "BIP44 recovery: changing currency or index derives a new key from the words.";
+      "BIP44 recovery: changing currency or index derives a new key from the BIP39 seed.";
     continueButton.disabled=false;
     currentPrivateKey = derived.privateKey;
     currentIdentity = derived.identity;
@@ -440,6 +549,7 @@ a { color: #a5b4fc; }
       alert("Mnemonic generation is unavailable in this browser.");
       return;
     }
+    resetIdentity();
     currentPhrase = normalizePhrase(value);
     renderWords(currentPhrase);
     makeChallenge(currentPhrase);
@@ -450,14 +560,12 @@ a { color: #a5b4fc; }
     generated.classList.remove("hidden");
     recovery.classList.add("hidden");
     result.classList.add("hidden");
-    clearAccounts();currentSource="";currentPrivateKey="";currentPublicKey="";currentIdentity="";importedPrivateKey="";currentPassphrase="";
+
   });
 
   recover.addEventListener("click", () => {
+    resetIdentity();
     recovery.classList.remove("hidden");
-    generated.classList.add("hidden");
-    result.classList.add("hidden");
-    clearAccounts();currentSource="";currentPrivateKey="";currentPublicKey="";currentIdentity="";importedPrivateKey="";currentPassphrase="";
     phrase.focus();
   });
 
@@ -480,21 +588,17 @@ a { color: #a5b4fc; }
       return;
     }
     try {
-      const d=deriveSelected(currentPhrase,"");
-      currentSource="mnemonic";currentPassphrase="";importedPrivateKey="";
-      showIdentity(d);
+      loadSeed(wallet.seedFromMnemonic(currentPhrase,""));
     } catch (error) {
-      alert(error.message || String(error));
+      alert("Could not derive the seed. Check the recovery words and selected index.");
     }
   });
 
   recoverUse.addEventListener("click", () => {
     try {
-      const d=deriveSelected(phrase.value,passphrase.value);
-      currentPassphrase=passphrase.value;currentSource="mnemonic";importedPrivateKey="";
-      phrase.value="";passphrase.value="";showIdentity(d);
+      loadSeed(wallet.seedFromMnemonic(phrase.value,passphrase.value));
     } catch (error) {
-      alert(error.message || String(error));
+      alert("Could not derive the seed. Check the recovery words, optional passphrase and selected index.");
     }
   });
 
