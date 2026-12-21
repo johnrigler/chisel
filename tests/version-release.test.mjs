@@ -38,6 +38,7 @@ test('project header links directly to its GitHub Pages account home, without st
   assert.match(main, /#headerParentLink\[hidden\]\s*\{\s*display:none !important;\s*\}/);
   const visit = href => {
     const link = { hidden: true, href: '' };
+    Object.defineProperty(link, 'setAttribute', {value(name, value) { this[name] = value; }});
     vm.runInNewContext(release, {
       URL,
       window: { location: { href } },
@@ -57,6 +58,14 @@ test('project header links directly to its GitHub Pages account home, without st
     'https://johnrigler.github.io/repo.html/'
   ]) {
     assert.deepEqual(visit(href), { hidden: false, href: 'https://johnrigler.github.io/' });
+  }
+  for (const href of [
+    'https://johnrigler.github.io/chisel/?from=mogwai',
+    'https://johnrigler.github.io/chisel/?mode=send&from=mogwai#opreturn=test',
+    'https://example.org/chisel/?from=mogwai&return=https://example.net/'
+  ]) {
+    assert.deepEqual(visit(href), {hidden: false, href: 'https://johnrigler.github.io/mogwai/app/',
+      title: 'Back to Mogwai Home', 'aria-label': 'Back to Mogwai Home'});
   }
   assert.deepEqual(visit('https://another-owner.github.io/project/'), {
     hidden: false, href: 'https://another-owner.github.io/'

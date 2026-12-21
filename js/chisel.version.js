@@ -3,7 +3,7 @@
 
   // Single source of truth for the Chisel application release.
   // Increment for every published update to main; preserve earlier ledger protocol versions.
-  const version = '2.10.90';
+  const version = '2.10.91';
   if (!/^\d+\.\d+\.\d+$/.test(version)) {
     throw new Error('Invalid Chisel release version.');
   }
@@ -19,7 +19,13 @@
       const location = new URL(root.location.href);
       const githubPages = /^([a-z0-9]+(?:-[a-z0-9]+)*)\.github\.io$/i.test(location.hostname);
       const rootDocument = /^\/[^/]+\.html?$/i.test(location.pathname);
-      if (['http:', 'https:'].includes(location.protocol) && githubPages &&
+      if (location.searchParams.get('from') === 'mogwai') {
+        // A fixed destination, not a redirect URL supplied by the query.
+        parentLink.href = 'https://johnrigler.github.io/mogwai/app/';
+        parentLink.title = 'Back to Mogwai Home';
+        parentLink.setAttribute('aria-label', parentLink.title);
+        parentLink.hidden = false;
+      } else if (['http:', 'https:'].includes(location.protocol) && githubPages &&
           location.pathname.split('/').some(Boolean) && !rootDocument) {
         parentLink.href = location.origin + '/';
         parentLink.hidden = false;
