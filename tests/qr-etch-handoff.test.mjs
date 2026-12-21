@@ -82,6 +82,7 @@ function portalFixture({ failLoad = false } = {}) {
   const calls = { loads: [], promotions: [], saved: [], statuses: [], renders: 0 }, search = { value: "old filter" };
   const context = vm.createContext({
     state,
+    window: { CHISEL_ECOSYSTEM: { active: () => null } },
     $: selector => selector === "#portalEvmWordSearch" ? search : null,
     savePersonalAccount: account => { calls.saved.push(account); return account; },
     restorePersonalTxCache: () => {},

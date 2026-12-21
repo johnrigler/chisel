@@ -167,6 +167,9 @@
     sendResult: null,
     manualContext: null,
     expectedSendAccount: null,
+    indexedSend: null,
+    indexedGeneration: 0,
+    indexedUnlocked: false,
     identityPrivateKeyHex: "",
     identityCompressed: true,
     identityAccounts: [],
@@ -952,8 +955,13 @@ function setCurrencyOptions() {
   elems.currency.value = requestedCurrency;
   state.lastUtxoCurrency = requestedCurrency;
   const headerCurrency = document.querySelector("#headerCurrency");
-  if (headerCurrency && Array.from(headerCurrency.options).some(function (option) { return option.value === requestedCurrency; })) {
-    headerCurrency.value = requestedCurrency;
+  if (headerCurrency) {
+    headerCurrency.replaceChildren(...Array.from(elems.currency.options, function (item) {
+      const option=item.cloneNode(true);
+      option.textContent=CHISEL.coins[item.value]?.TICKER||item.textContent;
+      return option;
+    }));
+    headerCurrency.value=requestedCurrency;
   }
 }
 
@@ -1517,7 +1525,7 @@ function clearOutputs() {
     const identity=publicSendIdentity();
     const identityState=document.getElementById("sendIdentityState");
     if(identityState)identityState.textContent=identity?(identity.unlocked?"Signing key loaded locally.":"Public identity only. Unlock matching key to sign."):"No signing identity loaded.";
-    if(identity&&!hasSenderWif)elems.sendButton.disabled=true;
+    if((identity&&!hasSenderWif)||(state.indexedSend&&!identity?.unlocked))elems.sendButton.disabled=true;
     if (elems.saveCredentialButton) {
       elems.saveCredentialButton.disabled = state.isLoading || !hasSenderAddress || !hasSenderWif;
     }
@@ -2320,6 +2328,7 @@ return;
     setStatusMessage(STATUS_IDLE, false);
     setCurrencyForm();
 
+    if (state.indexedSend) { syncIndexedSend(); return; }
     if (state.identityPrivateKeyHex) {
       applyIdentityToSelectedCurrency().then(function () {
         return deriveIdentityAccounts(state.identityPrivateKeyHex);
@@ -2458,7 +2467,10 @@ function onClickAddCommonAddressButton() {
     document.body.dataset.sendNetwork = "polygon";
     stopReceiveMonitor();
     setGuiMode("send");
-    window.dispatchEvent(new CustomEvent("chisel:polygon-send", {detail: options || {}}));
+    if(state.indexedSend) syncIndexedSend(true);
+    window.dispatchEvent(new CustomEvent("chisel:polygon-send", {detail: {
+      ...(options||{}), ...(state.indexedSend?{expectedAddress:state.indexedSend.accounts.polygon.address}: {})
+    }}));
   }
 
   function setGuiMode(mode) {
@@ -2565,20 +2577,100 @@ function onClickAddCommonAddressButton() {
     elems.senderWif.dispatchEvent(new Event("change", { bubbles: true }));
   }
 
+  function indexedNetwork(){
+    return document.body.dataset.sendNetwork==="polygon"?"polygon":getCoin().NAME;
+  }
+  function syncIndexedSend(polygon=false){
+    ++state.indexedGeneration;
+    state.indexedUnlocked=false;
+    const account=state.indexedSend?.accounts[indexedNetwork()]||null;
+    const panel=document.getElementById("indexedSendAccount");
+    if(panel)panel.hidden=!state.indexedSend;
+    if(!state.indexedSend)return;
+    document.getElementById("indexedSendPath").textContent=account?
+      account.ticker+" · "+account.address+" · "+account.path:
+      "No account for this network at the selected index.";
+    document.getElementById("indexedSendStatus").textContent=account?
+      "Public account loaded. Unlock this currency separately.":"No key will be reused from another currency.";
+    document.getElementById("indexedSendUnlock").disabled=!account;
+    state.identityPrivateKeyHex="";
+    elems.senderWif.value="";
+    state.expectedSendAccount=polygon?null:account;
+    if(!polygon) {
+      clearOutputs();
+      if(account)setInputValue(elems.senderAddress,account.address);
+      render();
+    }
+    window.dispatchEvent(new CustomEvent("chisel:indexed-send",{detail:{account}}));
+    window.dispatchEvent(new CustomEvent("chisel:active-account",{detail:{}}));
+  }
+  function setIndexedSend(profile){
+    if(!profile||state.isLoading)return;
+    state.indexedSend=profile;
+    state.identityPrivateKeyHex="";
+    state.identityAccounts=[];
+    if(profile.network==="polygon"){openPolygonSend();return;}
+    document.body.dataset.sendNetwork="utxo";
+    if(elems.currency.value!==profile.network){
+      elems.currency.value=profile.network;
+      elems.currency.dispatchEvent(new Event("change",{bubbles:true}));
+    } else syncIndexedSend();
+    setGuiMode("send");
+  }
+  async function unlockIndexedSend(){
+    const profile=state.indexedSend,network=indexedNetwork(),status=document.getElementById("indexedSendStatus");
+    if(state.isLoading||!profile?.accounts[network])return;
+    const generation=++state.indexedGeneration;
+    if(!window.PasswordCredential||!navigator.credentials?.get){
+      status.textContent="Browser vault selection unavailable. To sign, load this exact currency’s child key, not the seed, into the existing key field.";return;
+    }
+    try{
+      const credential=await navigator.credentials.get({password:true,mediation:"required"});
+      if(generation!==state.indexedGeneration||state.indexedSend!==profile||indexedNetwork()!==network)return;
+      if(!credential){status.textContent="No credential selected.";return;}
+      const child=window.CHISEL_INDEXED_SEND.unlock(credential,profile,network);
+      if(network==="polygon"){
+        if(!window.CHISEL_UNLOCK_INDEXED_POLYGON?.(child.privateKey))throw Error("Could not load Polygon account");
+      }else{
+        const coin=getCoin();
+        const imported=await CHISEL.keys.accountFromKey(child.wif,coin);
+        if(generation!==state.indexedGeneration||state.indexedSend!==profile||indexedNetwork()!==network)return;
+        assertSendAccount(coin,imported.account);
+        elems.senderWif.value=imported.wif;
+        state.indexedUnlocked=true;
+        render();
+      }
+      status.textContent="Matching child key loaded for "+profile.accounts[network].ticker+". Switching currencies locks it.";
+      window.dispatchEvent(new CustomEvent("chisel:active-account",{detail:{}}));
+    }catch{
+      if(generation===state.indexedGeneration)status.textContent="The selected credential did not unlock this exact account. Select its saved BIP39 seed.";
+    }
+  }
+  function clearIndexedSend(){
+    if(!state.indexedSend)return;
+    clearOutputs();state.indexedSend=null;state.expectedSendAccount=null;state.indexedUnlocked=false;++state.indexedGeneration;
+    elems.senderWif.value="";
+    document.getElementById("indexedSendAccount").hidden=true;
+    window.dispatchEvent(new CustomEvent("chisel:indexed-send",{detail:{account:null}}));
+  }
   function publicSendIdentity(){
     const coin=getCoin(),expected=state.expectedSendAccount,active=window.CHISEL_ACTIVE_ACCOUNT;
-    const account=expected?.currency===coin.NAME?expected:active?.currency===coin.NAME?active:null;
+    const account=state.indexedSend?state.indexedSend.accounts[coin.NAME]:
+      expected?.currency===coin.NAME?expected:active?.currency===coin.NAME?active:null;
     if(!account?.address)return null;
     return {currency:coin.NAME,ticker:coin.TICKER,address:account.address,
-      unlocked:Boolean(state.identityPrivateKeyHex&&elems.senderWif.value.trim()&&elems.senderAddress.value===account.address)};
+      unlocked:Boolean((state.indexedSend?state.indexedUnlocked:state.identityPrivateKeyHex)&&elems.senderWif.value.trim()&&elems.senderAddress.value===account.address),
+      indexed:Boolean(state.indexedSend)};
   }
   function assertSendAccount(coin,account){
-    const expected=state.expectedSendAccount;
+    const expected=state.indexedSend?state.indexedSend.accounts[coin.NAME]:state.expectedSendAccount;
+    if(state.indexedSend&&!expected)throw Error("This indexed identity has no account on the selected network.");
     if(expected&&expected.currency===coin.NAME&&account.address!==expected.address)throw Error("The key does not match the selected public identity. Choose its saved credential or switch identity.");
   }
   async function openSendForPublicAccount(currency,address){
     if(!CHISEL.coins[currency]||!address)return false;
     if(state.isLoading)return false;
+    clearIndexedSend();
     const changed=elems.currency.value!==currency;
     if(changed){
       elems.currency.value=currency;state.lastUtxoCurrency=currency;
@@ -2654,6 +2746,13 @@ function onClickAddCommonAddressButton() {
       if (!elems.senderWif || elems.senderWif.value.trim() !== wif || getCoin().NAME !== coin.NAME) return;
       assertSendAccount(coin,account);
       elems.senderWif.value = imported.wif;
+      if(state.indexedSend){
+        state.indexedUnlocked=true;
+        setInputValue(elems.senderAddress,account.address);
+        render();
+        window.dispatchEvent(new CustomEvent("chisel:active-account",{detail:{}}));
+        return;
+      }
       state.expectedSendAccount={currency:coin.NAME,address:account.address};
       state.identityPrivateKeyHex = account.privateKeyHex || state.identityPrivateKeyHex;
       state.identityCompressed = account.compressed !== false;
@@ -2833,6 +2932,7 @@ function onClickAddCommonAddressButton() {
       return false;
     }
 
+    clearIndexedSend();
     state.expectedSendAccount=null;
     if (payload.privateKeyHex) {
       state.identityPrivateKeyHex = CHISEL.keys.validate(payload.privateKeyHex);
@@ -3391,6 +3491,7 @@ function init() {
     if (switchIdentityButton) {
       switchIdentityButton.onclick = function () {
         stopReceiveMonitor();
+        clearIndexedSend();
         state.identityPrivateKeyHex = "";
         state.expectedSendAccount = null;
         state.identityAccounts = [];
@@ -3415,6 +3516,14 @@ function init() {
     if (loadIdentityButton) loadIdentityButton.onclick = promoteEnteredWifToPortal;
     const restore=document.getElementById("restoreSenderCredential");
     if(restore)restore.onclick=restoreSendCredential;
+    elems.senderWif.addEventListener("input",()=>{
+      if(state.indexedSend){
+        ++state.indexedGeneration;
+        state.indexedUnlocked=false;
+        render();
+        window.dispatchEvent(new CustomEvent("chisel:active-account",{detail:{}}));
+      }
+    });
     elems.senderWif.onchange = function onSenderWifChange() {
       stopReceiveMonitor();
       promoteEnteredWifToPortal();
@@ -3612,6 +3721,20 @@ function init() {
   window.openPolygonSend = openPolygonSend;
   window.openSendForPublicAccount = openSendForPublicAccount;
   window.CHISEL_SEND_IDENTITY = publicSendIdentity;
+  window.CHISEL_INDEXED_ACCOUNT = currency => state.indexedSend?.accounts[currency]||null;
+  window.addEventListener("pagehide",clearIndexedSend);
+  document.getElementById("indexedSendUnlock")?.addEventListener("click",unlockIndexedSend);
+  document.getElementById("indexedSendClear")?.addEventListener("click",clearIndexedSend);
+  window.addEventListener("DOMContentLoaded",()=>{
+    const url=new URL(window.location.href);
+    if(url.searchParams.get("indexed")!=="1")return;
+    let profile=null;
+    try{profile=window.CHISEL_INDEXED_SEND?.take(window.sessionStorage);}catch{}
+    url.searchParams.delete("indexed");
+    window.history.replaceState(window.history.state,"",url.href);
+    if(profile)setIndexedSend(profile);
+    else setStatusMessage("Indexed identity expired. Open Send again from Identity.",true);
+  },{once:true});
   window.getCoin = getCoin;
   window.getCoinName = getCoinName;
   window.runBuildSignDecodeSend = runBuildSignDecodeSend;

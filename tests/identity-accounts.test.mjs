@@ -195,3 +195,32 @@ test('identity explicitly saves a distinct seed credential and restores it only 
   assert.equal(nodes.get('importSeed').value,'');
   assert.equal(saved.length,1);
 });
+
+test('Send consumes indexed public accounts once and unlocks only the matching child',async()=>{
+  const ctx=vm.createContext({ethers});
+  for(const source of sources)vm.runInContext(source,ctx);
+  vm.runInContext(await readFile(new URL('../js/chisel.send.identity.js',import.meta.url),'utf8'),ctx);
+  const I=ctx.CHISEL_INDEXED_SEND,W=ctx.CHISEL_WALLET;
+  const seed=W.seedFromMnemonic(phrase),wrongSeed=W.seedFromMnemonic(phrase,'test only');
+  const profile=I.create(seed,2,'bitcoin',100000);
+  const payload=JSON.stringify(profile);
+  assert.ok(!payload.includes(seed));
+  assert.doesNotMatch(payload,/privateKey|wif|publicKey|mnemonic/);
+  function storage(value){
+    return {getItem:()=>value,removeItem:()=>{value=null;}};
+  }
+  const pending=storage(payload);
+  const taken=I.take(pending,100001);
+  assert.equal(I.take(pending,100001),null);
+  assert.equal(I.take(storage(payload),220001),null);
+  assert.equal(taken.accounts.bitcoin.path,"m/44'/0'/0'/0/2");
+  assert.equal(taken.accounts.digibyte.path,"m/44'/20'/0'/0/2");
+  assert.equal(taken.accounts.digibyte.address,W.deriveSeed(seed,'digibyte',{index:2}).address);
+  const sameScalar=W.fromPrivateKey(W.deriveSeed(seed,'bitcoin',{index:2}).privateKey,true,'digibyte');
+  assert.notEqual(taken.accounts.digibyte.address,sameScalar.address);
+  assert.equal(I.unlock({id:W.seedCredentialId(seed),password:seed},taken,'digibyte').address,taken.accounts.digibyte.address);
+  assert.throws(()=>I.unlock({id:W.seedCredentialId(wrongSeed),password:wrongSeed},taken,'digibyte'));
+  assert.throws(()=>I.unlock({id:W.seedCredentialId(seed),password:seed},taken,'bitcoinTestnet4'));
+  const changed=JSON.parse(payload);changed.accounts[0].path="m/44'/0'/0'/0/3";
+  assert.equal(I.take(storage(JSON.stringify(changed)),100001),null);
+});

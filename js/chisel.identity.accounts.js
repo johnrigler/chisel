@@ -65,6 +65,11 @@
     const hex=E.toBeHex(E.decodeBase58(address),25).slice(2),payload=hex.slice(0,-8);
     if(payload.slice(0,2)!==n.prefix.toString(16).padStart(2,"0")||hex.slice(-8)!==E.sha256(E.sha256("0x"+payload)).slice(2,10))throw Error("Invalid public address checksum");
   }
+  function isPublicAddress(id,address){
+    const n=networks.find(n=>n.id===id);
+    if(!n||typeof address!=="string")return false;
+    try { validateAddress(n,address); return true; } catch { return false; }
+  }
   const int=(v,signed=false)=>{
     if(typeof v==="number"&&Number.isSafeInteger(v))v=BigInt(v);
     if(typeof v!=="bigint"||(!signed&&v<0n))throw Error("Invalid provider balance");
@@ -145,13 +150,29 @@
     const total=pending===null?null:int(confirmed+pending);
     return {confirmed:amount(confirmed,n.decimals),pending:pending===null?null:amount(pending,n.decimals),total:total===null?null:amount(total,n.decimals),provider,note};
   }
-  function mount(panel,container,button,status){
+  function mount(panel,container,button,status,select){
     let rows=[],generation=0,signature="";
+    let selected="";
+    function syncSelection(){
+      if(!select)return;
+      selected=select.value;
+      for(let i=0;i<rows.length;i++)container.children[i].hidden=rows[i].id!==selected;
+      button.disabled=!rows.find(r=>r.id===selected)?.available;
+    }
+    if(select)select.addEventListener("change",()=>{generation++;status.textContent="";syncSelection();});
     function setRows(newRows){
       const next=JSON.stringify(newRows);
       if(next===signature)return;
       signature=next;generation++;rows=newRows;
       container.textContent="";status.textContent="";button.disabled=!rows.some(r=>r.available);
+      if(select){
+        select.replaceChildren();
+        for(const row of rows){
+          const option=document.createElement("option");
+          option.value=row.id;option.textContent=row.name+" · "+row.symbol;select.append(option);
+        }
+        if(rows.some(row=>row.id===selected))select.value=selected;
+      }
       const make=(tag,text,cls)=>{const el=document.createElement(tag);el.textContent=text;if(cls)el.className=cls;return el;};
       for(const row of rows){
         const line=make("div","","asset-row"),head=make("div","","asset-heading");
@@ -160,11 +181,12 @@
         if(row.note)line.append(make("p",row.note,"muted asset-path"));
         container.append(line);
       }
+      syncSelection();
       panel.classList.toggle("hidden",!rows.length);
     }
     button.addEventListener("click",async()=>{
       const token=++generation;button.disabled=true;
-      const entries=rows.map((row,i)=>({row,el:container.children[i].querySelector(".asset-balance"),detail:container.children[i].querySelector(".asset-provider")})).filter(x=>x.row.available);
+      const entries=rows.map((row,i)=>({row,el:container.children[i].querySelector(".asset-balance"),detail:container.children[i].querySelector(".asset-provider")})).filter(x=>x.row.available&&(!select||x.row.id===selected));
       status.textContent="Checking public addresses…";
       let complete=0,failed=0;
       // Bound concurrent reads; never use old results after switching the index or key.
@@ -183,9 +205,9 @@
         }
       }
       await Promise.all(Array.from({length:4},worker));
-      if(token===generation)button.disabled=false;
+      if(token===generation){ if(select)syncSelection(); else button.disabled=false; }
     });
     return {setRows,clear:()=>setRows([])};
   }
-  root.CHISEL_IDENTITY_ACCOUNTS=Object.freeze({networks,cashAddress,rowsForPublicKeys,rowsForKey,readBalance,mount});
+  root.CHISEL_IDENTITY_ACCOUNTS=Object.freeze({networks,cashAddress,rowsForPublicKeys,rowsForKey,readBalance,isPublicAddress,mount});
 })(typeof window!=="undefined"?window:globalThis);

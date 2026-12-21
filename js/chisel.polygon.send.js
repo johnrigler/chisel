@@ -166,11 +166,17 @@
   };
   $("currency").addEventListener("change", () => { setTimeout(sync, 0); });
   root.addEventListener("chisel:mode", sync);
+  function assertIndexed(value){
+    const expected=root.CHISEL_INDEXED_ACCOUNT?.("polygon")?.address;
+    if(expected&&value.toLowerCase()!==expected.toLowerCase())throw Error("Signer does not match the selected Polygon account.");
+  }
   function loadSecret(value) {
     disconnect();
     method.value = "local";
     // Preserve the canonical 32-byte secret rather than a network-specific WIF.
-    const canonical = root.CHISEL_EVM_LOCAL.walletFromKey(value,root.ethers).privateKey;
+    const candidate = root.CHISEL_EVM_LOCAL.walletFromKey(value,root.ethers);
+    assertIndexed(candidate.address);
+    const canonical = candidate.privateKey;
     const account = local.unlock(canonical);
     loadedSecret = canonical;
     key.value = "";
@@ -181,6 +187,16 @@
     credentialStatus.textContent = "Save this Polygon identity to your password manager if you want to reuse it.";
     message("Polygon key loaded. Check funds or enter a record to review.");
   }
+  let indexedContext=false;
+  root.addEventListener("chisel:indexed-send",event=>{
+    if(indexedContext||event.detail.account){disconnect();key.value="";}
+    indexedContext=Boolean(event.detail.account);
+  });
+  root.CHISEL_UNLOCK_INDEXED_POLYGON=value=>{
+    if(busy||document.body.dataset.sendNetwork!=="polygon"||!root.CHISEL_INDEXED_ACCOUNT?.("polygon"))return false;
+    loadSecret(value);
+    return true;
+  };
   function updateText() {
     invalidate();
     const count = new TextEncoder().encode(text.value).length;
@@ -228,10 +244,11 @@
       }
       const connected = await writer.connect(provider);
       if (connected.chainId !== 137) throw Error("Select Polygon mainnet (137) in your wallet.");
+      assertIndexed(connected.from);
       address.value = connected.from;
       headerUpdate();
       message("Connected to Polygon. Enter a record and review.");
-    } catch (error) { message(error.message, true); }
+    } catch (error) { disconnect(); message(error.message, true); }
     finally { key.value = ""; setBusy(false); }
   };
   balanceButton.onclick = async function() {
@@ -256,6 +273,7 @@
       const data = root.CHISEL_EVM_SHARE.encodeText(text.value).hex;
       const result = await writer.prepare(provider,{deploymentId:"chisel.polygon.137",functionName:"logRecord",args:{logData:data}});
       $("polygonSendBytes").textContent = new TextEncoder().encode(text.value).length + " UTF-8 bytes";
+      assertIndexed(result.from);
       const fees = provider === local ? await local.quote({from:result.from,to:result.to,data:result.data,value:result.value},result.gasEstimate, {
         priorityGwei:priority.value, maxFeeGwei:maxFee.value, gasLimit:gasLimit.value
       }) : null;
@@ -279,6 +297,7 @@
     if (!root.confirm("Sign and broadcast this reviewed Polygon record?")) return;
     setBusy(true);
     try {
+      assertIndexed(reviewed.from);
       const result = await writer.submit(provider,reviewed);
       invalidate();
       showHash(result.hash);

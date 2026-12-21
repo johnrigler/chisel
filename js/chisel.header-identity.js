@@ -27,7 +27,7 @@
   }
   function addressContext() {
     if (polygonSendActive()) {
-      const address = document.getElementById("polygonSendAddress")?.value.trim();
+      const address = document.getElementById("polygonSendAddress")?.value.trim() || window.CHISEL_INDEXED_ACCOUNT?.("polygon")?.address;
       return address ? {address, ticker:"POL"} : null;
     }
     if(document.body?.dataset.mode==="send"){

@@ -12,13 +12,12 @@
     panel.hidden=entry.workspace!=="bsv";
     title.textContent="Send · "+entry.label;
     formats.textContent=entry.formats.map(f=>f.label+(f.state==="output-preview"?" (build output)":f.state==="read-only"?" (read only)":"")).join(" · ")||"Receive and balance checks only";
-    for(const button of nav.querySelectorAll("button"))button.setAttribute("aria-pressed",String(button.dataset.currency===id));
+    nav.value=id;
   }
   for(const entry of registry.list()){
-    const b=document.createElement("button");b.type="button";b.className="secondaryButton";b.textContent=entry.label;b.dataset.currency=entry.id;
-    b.onclick=()=>{select.value=entry.id;select.dispatchEvent(new Event("change",{bubbles:true}));root.setGuiMode("send");sync();};
-    nav.append(b);
+    const option=document.createElement("option");option.value=entry.id;option.textContent=entry.label;nav.append(option);
   }
+  nav.onchange=()=>{select.value=nav.value;select.dispatchEvent(new Event("change",{bubbles:true}));root.setGuiMode("send");sync();};
   function clear(){
     generation++;result=null;el("bsvWriteResult").hidden=true;el("bsvWriteDownload").disabled=true;el("bsvWriteStatus").textContent="No output built.";
   }

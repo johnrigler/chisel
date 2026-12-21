@@ -49,6 +49,7 @@ code { overflow-wrap: anywhere; color: #c5f467; }
 .hidden { display: none !important; }
 #assetRows { display: grid; gap: 8px; min-width: 0; }
 .asset-row { display: grid; gap: 6px; border: 1px solid #2c3642; padding: 12px; border-radius: 8px; min-width: 0; }
+.asset-row[hidden] { display:none; }
 .asset-heading { display: flex; flex-wrap: wrap; justify-content: space-between; gap: 6px 12px; }
 .asset-balance { color: #c5f467; overflow-wrap: anywhere; }
 .asset-path, .asset-provider { font-size: .82rem; overflow-wrap: anywhere; }
@@ -205,14 +206,16 @@ a { color: #a5b4fc; }
     <h2>Currency accounts</h2>
     <p id="assetMode" class="muted"></p>
     <p class="muted">Mainnet native balances for these exact addresses, not whole wallet totals. Checking sends public addresses to the configured ledger providers; it never sends recovery words or private keys.</p>
-    <div class="actions"><button id="assetCheck" type="button">CHECK BALANCES</button></div>
+    <div class="actions"><button id="assetCheck" type="button">CHECK SELECTED BALANCE</button></div>
     <p id="assetStatus" class="muted" role="status"></p>
+    <label for="assetCurrency">Currency account</label>
+    <select id="assetCurrency"></select>
     <div id="assetRows"></div>
     <p class="muted">Zcash derivation and shielded accounts are not configured. Tokens, additional account/change paths, and other address types are not scanned.</p>
   </section>
 </main>
 
-<script src="js/chisel.version.js?rev=20261221-bip39-seed-v21090"></script>
+<script src="js/chisel.version.js?rev=20261221-indexed-send-v21092"></script>
 <script src="vendor/ethers-6.6.0.umd.min.js"></script>
 <script src="js/chisel.js?rev=20261017-security1"></script>
 <script src="js/chisel.sign.js?rev=20261209-shared-keys-v2982"></script>
@@ -223,7 +226,8 @@ a { color: #a5b4fc; }
 <script src="js/chisel.identity.js?rev=20261209-signature-v2983"></script>
 <script src="js/chisel.wallet.js?rev=20261221-bip39-seed-v21090"></script>
 <script src="js/chisel.networks.js?rev=20261209-shared-keys-v2982"></script>
-<script src="js/chisel.identity.accounts.js?rev=20261221-identity-assets-v21089"></script>
+<script src="js/chisel.identity.accounts.js?rev=20261221-indexed-send-v21092"></script>
+<script src="js/chisel.send.identity.js?rev=20261221-indexed-send-v21092"></script>
 <script>
 (() => {
   "use strict";
@@ -297,7 +301,7 @@ a { color: #a5b4fc; }
   function renderAccounts(derived){
     if(hasSignRequest||requestParams.get("return")||typeof CHISEL_IDENTITY_ACCOUNTS==="undefined")return;
     const A=CHISEL_IDENTITY_ACCOUNTS;
-    if(!accountOverview)accountOverview=A.mount(document.getElementById("assetOverview"),document.getElementById("assetRows"),document.getElementById("assetCheck"),document.getElementById("assetStatus"));
+    if(!accountOverview)accountOverview=A.mount(document.getElementById("assetOverview"),document.getElementById("assetRows"),document.getElementById("assetCheck"),document.getElementById("assetStatus"),document.getElementById("assetCurrency"));
     try{
       const bip44=currentSource==="seed"&&derivationMode.value!=="legacy";
       const rows=bip44?A.rowsForPublicKeys(wallet.publicKeysForSeed(currentSeed,A.networks.map(n=>n.id),{index:addressIndex.value})):
@@ -483,7 +487,8 @@ a { color: #a5b4fc; }
       continueButton.textContent = "SIGN & RETURN";
     } else {
       signRequest.classList.add("hidden");
-      const supported=["litecoin","bitcoin","digibyte","ravencoin","polygon"].includes(addressNetwork.value);
+      const indexed=currentSource==="seed"&&derivationMode.value!=="legacy";
+      const supported=indexed?globalThis.CHISEL_INDEXED_SEND?.supports(addressNetwork.value):["litecoin","bitcoin","digibyte","ravencoin","polygon"].includes(addressNetwork.value);
       continueButton.textContent = requestParams.get("return") ? "RETURN WITH THIS IDENTITY" : addressNetwork.value === "polygon" ? "OPEN POLYGON SEND WITH THIS IDENTITY" : supported ? "OPEN CHISEL WITH THIS IDENTITY" : "ADDRESS PREVIEW ONLY";
       continueButton.disabled=!supported&&!requestParams.get("return");
     }
@@ -642,6 +647,20 @@ a { color: #a5b4fc; }
   function openChiselWithIdentity() {
     if (!currentPrivateKey) return;
     const currency = addressNetwork.value;
+    if(currentSource==="seed"&&derivationMode.value!=="legacy"){
+      try{
+        const indexed=CHISEL_INDEXED_SEND.create(currentSeed,addressIndex.value,currency);
+        sessionStorage.setItem(CHISEL_INDEXED_SEND.KEY,JSON.stringify(indexed));
+        const target=new URL("index.html",location.href);
+        target.searchParams.set("mode","send");
+        target.searchParams.set("coin",currency);
+        target.searchParams.set("indexed","1");
+        if(currency==="polygon")target.searchParams.set("chain","137");
+        if(requestParams.get("from")==="mogwai")target.searchParams.set("from","mogwai");
+        location.href=target.href;
+      }catch{alert("Could not open Send with the selected public accounts.");}
+      return;
+    }
     if (currency === "polygon") {
       try {
         // Same one-time, same-tab handoff as the Polygon QR scanner.

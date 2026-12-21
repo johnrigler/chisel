@@ -1,7 +1,7 @@
 <!DOCTYPE html>
 <html lang="en">
 <head>
-  <meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'self' 'wasm-unsafe-eval' 'sha256-7/dL6gDKh8JiRJxCmTPDQPL7RXg9XqH7+bwIUAOk5vM=' 'sha256-y6csnKO6qFLjATKeEj3BbcML9GSbaunxrEruIrtt4KI='; style-src 'self' 'unsafe-inline'; img-src 'self' https: http: data: blob:; media-src 'self' https: http: data: blob:; connect-src 'self' https: http: wss: ws:; frame-src 'self' https: http:; worker-src 'self' blob:; font-src 'self' data:; object-src 'none'; base-uri 'self'; form-action 'self'">
+  <meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'self' 'wasm-unsafe-eval' 'sha256-hJTzVsGWN5FGhhq6HouyXvw+QdpNd+H6jysxRxHrhiI=' 'sha256-y6csnKO6qFLjATKeEj3BbcML9GSbaunxrEruIrtt4KI='; style-src 'self' 'unsafe-inline'; img-src 'self' https: http: data: blob:; media-src 'self' https: http: data: blob:; connect-src 'self' https: http: wss: ws:; frame-src 'self' https: http:; worker-src 'self' blob:; font-src 'self' data:; object-src 'none'; base-uri 'self'; form-action 'self'">
   <meta charset="utf-8" />
   <meta content="width=device-width, initial-scale=1" name="viewport" />
   <title>Chisel 2.9.60</title>
@@ -601,7 +601,7 @@
 
     #bsvWritePanel[hidden], body[data-send-workspace="bsv"] #feeLabel, body[data-send-workspace="bsv"] #feeLabel ~ *, body[data-send-workspace="bsv"] #utxoAdvancedSend, body[data-send-workspace="bsv"] #utxoPolygonShortcuts, body[data-send-workspace="bsv"] #sendButton, body[data-send-workspace="bsv"] #draftRecordPreview { display:none!important; }
     #bsvWriteResult { white-space:pre-wrap;overflow-wrap:anywhere; }
-    #sendWorkspaceNav button[aria-pressed="true"] { outline:2px solid currentColor; }
+    #indexedSendPath { overflow-wrap:anywhere; }
     #polygonSendPanel[hidden], body[data-send-network="polygon"] #utxoSendPanel, body[data-send-network="polygon"] #utxoSendHero, body[data-send-network="polygon"] #youtubeDriver { display:none!important; }
     #polygonSendPanel { overflow-wrap:anywhere; }
     #polygonSendPanel pre { white-space:pre-wrap; }
@@ -2592,7 +2592,7 @@
       setInterval(tick, 1000);
     })();
   </script>
-  <script src="js/chisel.version.js?rev=20261221-mogwai-home-v21091"></script>
+  <script src="js/chisel.version.js?rev=20261221-indexed-send-v21092"></script>
   <main inert>
     <section class="panel">
       <div class="modeNav" aria-label="Chisel modes">
@@ -2731,7 +2731,9 @@
     </section>
 
     <section class="modePanel" data-mode-panel="etch">
-      <section class="panel"><h2 id="sendWorkspaceTitle">Send</h2><div id="sendWorkspaceNav" class="actions" aria-label="Send network pages"></div><p class="help" id="sendWorkspaceFormats"></p></section>
+      <section class="panel"><h2 id="sendWorkspaceTitle">Send</h2><label for="sendWorkspaceNav">Currency</label><select id="sendWorkspaceNav"></select><p class="help" id="sendWorkspaceFormats"></p>
+        <div id="indexedSendAccount" hidden><p id="indexedSendPath"></p><div class="actions"><button id="indexedSendUnlock" type="button" class="secondaryButton">Unlock from saved seed</button><button id="indexedSendClear" type="button" class="secondaryButton">Clear indexed identity</button></div><p id="indexedSendStatus" class="help" role="status"></p></div>
+      </section>
     <section class="panel hero" id="utxoSendHero">
       <h2 id="heroTitle">Send crypto</h2>
       <p id="heroText">
@@ -3802,7 +3804,7 @@
       if (document.body.dataset.mode === "send" && document.body.dataset.sendNetwork === "polygon") {
         updateHeaderIdentity.lastState = null;
         updateHeaderIdentity.requestId = (updateHeaderIdentity.requestId || 0) + 1;
-        const addr = document.getElementById("polygonSendAddress").value.trim();
+        const addr = document.getElementById("polygonSendAddress").value.trim() || window.CHISEL_INDEXED_ACCOUNT?.("polygon")?.address || "";
         const balance = document.getElementById("polygonSendFunds").textContent.trim();
         identityName.textContent = addr ? "POL · " + addr.slice(0,6) + "…" + addr.slice(-4) : "Public viewer";
         identityName.title = addr;
@@ -3854,6 +3856,9 @@
       identityName.textContent = accountCoin + " · " + (addr ? addr.slice(0,6) + "…" + addr.slice(-4) : display || "Identity");
       if(sending&&!sendIdentity?.unlocked)identityName.textContent+=" · locked";
       identityName.title = addr || display || "";
+      if(sendIdentity?.indexed){
+        identityBalance.textContent="Balance: not checked";return;
+      }
       identityBalance.textContent = "Balance: loading";
       const lookup = window.CHISEL_LOOKUP_BALANCE;
       if (typeof lookup !== "function") {
@@ -4052,22 +4057,25 @@
 </script>
 
   <script src="js/chisel.safety.js?20261017-security1"></script>
-  <script src="js/chisel.header-identity.js?rev=20261212-chain-context-v29111"></script>
+  <script src="js/chisel.header-identity.js?rev=20261221-indexed-send-v21092"></script>
 <script src="js/chisel.share-driver.js?rev=20261117-youtube-v2847"></script>
   <script src="js/chisel.evm.share.js?rev=20261129-remove-record-cap-v2942"></script>
   <script src="js/chisel.youtube.ui.js?rev=20261204-publish-choice-v2977"></script>
   <script src="js/chisel.send.registry.js?rev=20261126-send-registry-v295"></script>
   <script src="js/chisel.bsv.write.js?rev=20261126-send-registry-v295"></script>
   <script src="js/chisel.providers.js?rev=20261214-provider-access-v21011"></script>
-  <script src="js/app.js?rev=20261212-chain-context-v29111" fetchpriority="high"></script>
+  <script src="js/app.js?rev=20261221-indexed-send-v21092" fetchpriority="high"></script>
   <script src="js/chisel.thunderwords.ui.js?rev=20261212-btc-thunder-v29110"></script>
-  <script src="js/chisel.send.workspace.js?rev=20261126-send-registry-v295"></script>
+  <script src="js/chisel.send.workspace.js?rev=20261221-indexed-send-v21092"></script>
   <script src="vendor/ethers-6.6.0.umd.min.js"></script>
+  <script src="js/chisel.wallet.js?rev=20261221-bip39-seed-v21090"></script>
+  <script src="js/chisel.identity.accounts.js?rev=20261221-indexed-send-v21092"></script>
+  <script src="js/chisel.send.identity.js?rev=20261221-indexed-send-v21092"></script>
   <script src="js/chisel.evm.contracts.js?rev=20261105-chisel-write"></script>
   <script src="js/chisel.evm.chisel.js?rev=20261105-polygon-deployment"></script>
   <script src="js/chisel.evm.write.js?rev=20261204-record-contract-v2974"></script>
   <script src="js/chisel.evm.local.js?rev=20261212-polygon-identity-v29108"></script>
-  <script src="js/chisel.polygon.send.js?rev=20261212-polygon-identity-v29108"></script>
+  <script src="js/chisel.polygon.send.js?rev=20261221-indexed-send-v21092"></script>
   <script src="js/chisel.networks.ui.js?rev=20261120-network-accounts-v2866"></script>
   <script src="js/chisel.share-diagnostics.js?rev=20261213-stabilization-v2100"></script>
   <script src="js/chisel.selftest.js?rev=20261212-chain-context-v29111"></script>
