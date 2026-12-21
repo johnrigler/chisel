@@ -591,10 +591,30 @@
     return cache.htmlFiles || [];
   }
 
+  function proofOfWorkForRow(row) {
+    const api = window.CHISEL_BITCOIN_POW;
+    if (!api || !row?.raw || canonicalCoinForRow(row) !== "bitcoin") return null;
+    const cache = portalRowCacheFor(row);
+    if (cache.powRaw !== row.raw) {
+      cache.powRaw = row.raw;
+      cache.powRecord = api.classify(row.raw);
+    }
+    return cache.powRecord;
+  }
+
+  function proofOfWorkHints(row) {
+    if (row?.raw || canonicalCoinForRow(row) !== "bitcoin" || !(row.staticRawPath || row.staticRawUrl)) return [];
+    return window.CHISEL_BITCOIN_POW?.hint(row.summary?.protocolCandidates) || [];
+  }
+
   function displayTitleForRow(row) {
     prepareEvmRow(row);
     const notedTitle = getPortalAnnotation(row).metadata.title;
     if (typeof notedTitle === "string" && notedTitle.trim()) return truncateText(notedTitle, 96);
+    const pow = proofOfWorkForRow(row);
+    if (pow) return pow.title || "ProofOfWork.me · " + pow.label;
+    const powHints = proofOfWorkHints(row);
+    if (powHints.length) return "ProofOfWork.me · " + powHints.join(" / ");
     const html = htmlFilesForRow(row)[0];
     if (html) return truncateText(html.title || html.format, 96);
     const base64Image=base64NativeFileForRow(row);
@@ -2410,6 +2430,18 @@
    * presentation without teaching renderPortalStreamItem about every format.
    */
   const PORTAL_RECORD_BEHAVIORS = [
+    {
+      id: "proof-of-work-me",
+      match: proofOfWorkForRow,
+      renderExpanded: function (container, record) {
+        const panel = window.CHISEL_BITCOIN_POW.panel(document, record,
+          txid => "index.html?mode=portal&coin=bitcoin&txid=" + encodeURIComponent(txid));
+        if (!panel) return false;
+        panel.dataset.recordBehavior = "proof-of-work-me";
+        container.appendChild(panel);
+        return true;
+      }
+    },
     {
       id: "subject-reference",
       match: function (row) {
@@ -4664,6 +4696,7 @@
 
   function portalRowMatchesSearch(row, needle = getPortalSearchText(), words) {
     if (!needle) return true;
+    if (needle === "protocol:pow") return !!proofOfWorkForRow(row) || proofOfWorkHints(row).length > 0;
     if (needle==="thunderword:zero") return !!window.CHISEL_PORTAL_EXPLORE?.zeroMarkerEvidence(row);
     if (needle.startsWith("skulker:")) {
       const ids = skulkerFinds.get(needle);
@@ -7500,7 +7533,8 @@
       }
     }, true);
     updatePortalDetailPart(view, "header", stamp + !!(options && options.recordPage), function (target) { appendPortalInlineHeader(target, row, options); }, true);
-    const htmlFiles = htmlFilesForRow(row);
+    const powRecord = proofOfWorkForRow(row);
+    const htmlFiles = powRecord ? [] : htmlFilesForRow(row);
     updatePortalDetailPart(view, "ledgerHtml", htmlFiles, function (target) {
       htmlFiles.forEach(function (file) {
         const coin = canonicalCoinForRow(row), api = window.CHISEL_BSV_MEDIA;
@@ -7510,7 +7544,7 @@
       });
     });
     updatePortalDetailPart(view, "readingText", payload.preformatted ? payload.text : stamp + !!(options && options.recordPage), function (target) {
-      if (htmlFiles.length) return;
+      if (htmlFiles.length || powRecord) return;
       if (payload.preformatted || bbCodeForText(payload.text)) appendReadablePortalText(target, payload.text, payload.yaml, true);
       else if (options && options.recordPage) appendPortalReadingText(target, row, payload.text);
     });

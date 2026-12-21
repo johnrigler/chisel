@@ -1,0 +1,6 @@
+.pow-protocol{margin:.8rem 0;padding:.8rem .9rem;border:1px solid currentColor;border-radius:.6rem;min-width:0}
+.pow-protocol h3{margin:0 0 .4rem;font-size:1rem}
+.pow-event+.pow-event{margin-top:.65rem;padding-top:.5rem;border-top:1px solid currentColor}
+.pow-protocol .pow-text{white-space:pre-wrap;overflow-wrap:anywhere;font:inherit;margin:.4rem 0}
+.pow-protocol p{margin:.35rem 0}
+.pow-original>summary{cursor:pointer;margin:.7rem 0}

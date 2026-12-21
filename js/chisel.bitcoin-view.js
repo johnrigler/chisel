@@ -228,7 +228,8 @@
       }
       metadataRequests.get(preview.id).then(fields=>{
         if(!fields||!summary.isConnected)return;
-        title.textContent=fields.title;author.textContent=fields.authorName?"YouTube · "+fields.authorName:"YouTube";
+        if(title)title.textContent=fields.title;
+        author.textContent=fields.authorName?"YouTube · "+fields.authorName:"YouTube";
         author.title="Display metadata from YouTube; not part of the transaction.";
       });
     }
@@ -269,11 +270,12 @@
     const height=Number.isSafeInteger(data.status?.block_height)&&data.status.block_height>0?data.status.block_height:null;
     const time=Number.isSafeInteger(data.status?.block_time)&&data.status.block_time>0&&data.status.block_time<4102444800?
       new Date(data.status.block_time*1000).toISOString().slice(0,16).replace("T"," ")+" UTC":"";
-    const contents=readPayloads(data),preview=transactionPreview(contents);
+    const contents=readPayloads(data),preview=transactionPreview(contents),pow=root.CHISEL_BITCOIN_POW?.classify(data);
     const caption=el("span",undefined,"tx-caption");
-    const title=preview?"YouTube post":contents.length?"OP_RETURN transaction":"Bitcoin transaction";
+    const title=pow?(pow.title||"ProofOfWork.me · "+pow.label):preview?"YouTube post":contents.length?"OP_RETURN transaction":"Bitcoin transaction";
     const visibleTitle=el("strong",title),mediaByline=el("span","YouTube","meta tx-byline");
     caption.append(visibleTitle);
+    if(pow)caption.append(el("span","ProofOfWork.me · "+pow.label,"meta"));
     if(preview)caption.append(mediaByline);
     else caption.append(el("span",time||"Bitcoin mainnet","meta"));
     head.append(caption);
@@ -290,7 +292,7 @@
     toggle.setAttribute("aria-hidden","true");
     head.append(badge,toggle);detail.append(head);article.append(detail);
     if(preview){
-      enrichVisible(preview,head,visibleTitle,mediaByline);
+      enrichVisible(preview,head,pow ? null : visibleTitle,mediaByline);
       const actions=el("div",undefined,"tx-quick-actions");
       actions.append(external(preview.href,"Play on YouTube"));
       const share=el("button","Share record");share.type="button";
@@ -331,7 +333,15 @@
     const identifier=el("p",undefined,"tx-identifier");
     identifier.append(el("strong","Transaction ID"),el("code",id));
     body.append(identifier,meta,flow);
-    if(contents.length)body.append(el("h3","Transaction content"));
+    if(pow){
+      const protocol=root.CHISEL_BITCOIN_POW.panel(d,pow,txid=>viewHref("tx",txid));
+      body.append(protocol);
+    }
+    const original=pow&&contents.length?el("details",undefined,"pow-original"):body;
+    if(original!==body){
+      original.append(el("summary","Original OP_RETURN outputs"));
+      body.append(original);
+    }else if(contents.length)body.append(el("h3","Transaction content"));
     for(const p of contents.slice(0,12)){
       const box=el("div",undefined,"payload");
       box.append(el("strong","OP_RETURN · output "+p.index));
@@ -350,9 +360,9 @@
         bytes.append(el("summary","Script bytes"),el("pre",p.hex,"payload-text"));
         box.append(bytes);
       }
-      body.append(box);
+      original.append(box);
     }
-    if(contents.length>12)body.append(el("p","More OP_RETURN outputs in the source explorer.","meta"));
+    if(contents.length>12)original.append(el("p","More OP_RETURN outputs in the source explorer.","meta"));
     const tools=el("div",undefined,"view-actions");
     const save=el("button","Save Chisel record");save.type="button";
     const source=API[preferred]+"/tx/"+id;
