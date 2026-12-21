@@ -47,3 +47,84 @@ test('only confirmed UTXOs enter the writer; it never contacts another chain',as
   const rows=await ctx.CHISEL.getCoin('bitcoin').getAddressUtxos(null,{},marker);
   assert.equal(rows.length,1);assert.equal(rows[0].satoshis,10000);
 });
+
+test('Bitcoin UTXO read fails over once to Blockstream without changing chain or signing',async()=>{
+  const calls=[];
+  const rows=[{txid:'ab'.repeat(32),vout:1,value:10000,status:{confirmed:true}},{txid:'cd'.repeat(32),vout:2,value:20000,status:{confirmed:false}}];
+  const ctx=fixture(async(url,options)=>{
+    calls.push({url,options});
+    if(url.startsWith('https://mempool.space/'))return new Response('',{status:429});
+    return new Response(JSON.stringify(rows));
+  });
+  const result=await ctx.CHISEL.getCoin('bitcoin').getAddressUtxos(null,{},marker);
+  assert.equal(result.length,1);assert.equal(result[0].satoshis,10000);
+  assert.deepEqual(calls.map(c=>c.url),[
+    'https://mempool.space/api/address/'+marker+'/utxo',
+    'https://blockstream.info/api/address/'+marker+'/utxo'
+  ]);
+  for(const {options} of calls){
+    assert.equal(options.method,'GET');assert.equal(options.body,undefined);
+    assert.equal(options.credentials,'omit');assert.equal(options.cache,'no-store');
+  }
+});
+test('Bitcoin previous transaction fallback verifies exact TXID and does not weaken input audit',async()=>{
+  const calls=[];
+  const ctx=fixture(async(url,options)=>{
+    calls.push({url,options});
+    return url.startsWith('https://mempool.space/')?new Response('00'):new Response(prev);
+  });
+  const C=ctx.CHISEL,coin=C.getCoin('bitcoin'),script=await C.buildP2pkhLockScript(key,true);
+  const prev='0100000001'+'22'.repeat(32)+'0000000000ffffffff01'+C.uint64LEHex(10000)+'19'+script+'00000000';
+  const txid=await C.transactionId(prev);
+  const loader=id=>coin.getRawTransaction(null,{},id);
+  const verified=await C.transactionSafety.inputVerifier(loader,script)({txid,vout:0,satoshis:1});
+  assert.equal(verified.satoshis,10000);
+  assert.equal(verified.verified,true);
+  assert.deepEqual(calls.map(c=>c.url),['https://mempool.space/api/tx/'+txid+'/hex','https://blockstream.info/api/tx/'+txid+'/hex']);
+  await assert.rejects(loader('ef'.repeat(32)),/different transaction/);
+  assert.ok(calls.every(c=>c.options.method==='GET'&&c.options.body===undefined));
+});
+test('Bitcoin read failure reports both providers; malformed UTXOs never become a zero balance',async()=>{
+  const calls=[];
+  const ctx=fixture(async url=>{
+    calls.push(url);
+    return url.startsWith('https://mempool.space/')?new Response('',{status:429}):new Response(JSON.stringify([{}]));
+  });
+  await assert.rejects(ctx.CHISEL.getCoin('bitcoin').getAddressUtxos(null,{},marker),/UTXO lookup unavailable.*mempool.space: HTTP 429.*blockstream.info: invalid UTXO response/);
+  assert.equal(calls.length,2);
+});
+test('Bitcoin broadcast is a single POST even after a provider failure',async()=>{
+  const calls=[];
+  const ctx=fixture(async(url,options)=>{calls.push({url,options});return new Response('',{status:503});});
+  // Mock transport, synthetically populated scriptSig; no on-chain transaction.
+  const signed='0100000001'+'11'.repeat(32)+'000000000151ffffffff010000000000000000046a02686900000000';
+  await assert.rejects(ctx.CHISEL.getCoin('bitcoin').sendRawTransaction(null,{},signed),/Check the transaction ID before retrying/);
+  assert.equal(calls.length,1);
+  assert.equal(calls[0].url,'https://mempool.space/api/tx');
+  assert.equal(calls[0].options.method,'POST');
+  assert.equal(calls[0].options.body,signed);
+});
+
+test('a browsing cooldown triggers read failover and both cooling providers stop without additional requests',async()=>{
+  const calls=[];
+  const ctx=fixture(async(url,options)=>{
+    calls.push({url,options});
+    return new Response('',{status:429,headers:{'Retry-After':'60'}});
+  });
+  // Load the actual shared fetch wrapper, then induce a browsing failure.
+  ctx.URL=URL;ctx.location={href:'https://example.test/chisel/'};
+  ctx.document={addEventListener(){}};
+  ctx.navigator={};ctx.console={};
+  const events=[];
+  ctx.CHISEL_DIAGNOSTICS={record:(...args)=>events.push(args)};
+  vm.runInContext(await read('js/chisel.network-diagnostics.js'),ctx);
+  await ctx.fetch('https://mempool.space/api/address/'+marker+'/txs');
+  const coin=ctx.CHISEL.getCoin('bitcoin');
+  await assert.rejects(coin.getAddressUtxos(null,{},marker),/mempool.space: provider cooldown; retry in \d+s.*blockstream.info: HTTP 429; retry in \d+s/);
+  assert.equal(calls.length,2);
+  assert.match(calls[1].url,/^https:\/\/blockstream.info\/api\/address\/.*\/utxo$/);
+  await assert.rejects(coin.getAddressUtxos(null,{},marker),/mempool.space: provider cooldown.*blockstream.info: provider cooldown/);
+  assert.equal(calls.length,2,'both blocked until their own cooldown expires');
+  assert.ok(calls.every(call=>call.options?.method!=='POST'));
+  assert.doesNotMatch(JSON.stringify(events),new RegExp(marker));
+});

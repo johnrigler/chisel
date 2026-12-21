@@ -566,3 +566,19 @@ lookup, selection, publication, release and the record view. Two record tests
 could not run to completion because their existing fixtures were not present
 in the selective checkout; repository CI must check the full suite.
 Live daemon and actual browser readback after deployment remain to be verified.
+
+## Bitcoin Send read failover (2026-12-21)
+
+A mobile Debug JSON confirmed that a public address history request ran into
+an origin-wide Mempool cooldown and Blockstream HTTP 429. Subsequent Send
+attempts failed during UTXO retrieval, before signing or broadcast.
+Release 2.11.4 adds a bounded, mainnet-only read fallback from Mempool to
+Blockstream for Bitcoin UTXOs and previous transaction bytes; TXID, input
+script, amount, fee and local review verification stay in place. An unreadable
+response is not an empty UTXO list. Both providers respect shared GET backoff;
+errors identify each provider and remaining cooldown in seconds. The
+sanitized cooldown cause is recorded in the existing Debug event log so a
+reload does not discard it. Broadcast remains one reviewed POST to Mempool;
+no automatic retry or broadcast provider switching. Native OP_RETURN and
+signing format unchanged. Mocked regressions and the release/cache checks
+pass; live provider availability and browser deployment require readback.

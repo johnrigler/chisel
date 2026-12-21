@@ -8,14 +8,50 @@
     if(bytes.length!==21||bytes[0]!==0)throw Error("Bitcoin Send currently requires mainnet legacy P2PKH addresses.");
     return "76a914"+C.bytesToHex(bytes.slice(1))+"88ac";
   }
-  async function request(path,body){
+  const READ_APIS=[["mempool.space",API],["blockstream.info","https://blockstream.info/api"]];
+  function retryHint(api){
+    const seconds=root.CHISEL_NETWORK_DIAGNOSTICS?.retryAfterSeconds?.(api)||0;
+    return seconds>0?"; retry in "+seconds+"s":"";
+  }
+  async function readFrom(api,path,text){
     const controller=new AbortController(),timer=setTimeout(()=>controller.abort(),12000);
     try{
-      const response=await fetch(API+path,{method:body===undefined?"GET":"POST",body,
-        ...(body===undefined?{}:{headers:{"Content-Type":"text/plain"}}),
-        signal:controller.signal,credentials:"omit",referrerPolicy:"no-referrer",cache:"no-store"});
+      let response;
+      try{
+        response=await fetch(api+path,{method:"GET",signal:controller.signal,
+          credentials:"omit",referrerPolicy:"no-referrer",cache:"no-store"});
+      }catch(_){
+        const hint=retryHint(api);
+        throw Error(controller.signal.aborted?"timeout":hint?"provider cooldown"+hint:"network request failed");
+      }
+      if(!response.ok)throw Error("HTTP "+response.status+retryHint(api));
+      try{return text?await response.text():await response.json();}
+      catch(_){throw Error(controller.signal.aborted?"timeout":"invalid response");}
+    }finally{clearTimeout(timer);}
+  }
+  async function readWithFallback(label,path,text,validate){
+    const errors=[];
+    for(const [name,api] of READ_APIS){
+      try{
+        const result=await validate(await readFrom(api,path,text));
+        if(errors.length){
+          try{root.CHISEL_DIAGNOSTICS?.record("bitcoin.read.fallback",label+" via "+name,{coin:"bitcoin"});}catch(_){}
+        }
+        return result;
+      }catch(error){errors.push(name+": "+error.message);}
+    }
+    throw Error("Bitcoin "+label+" unavailable ("+errors.join(" | ")+"). Retry the read when a provider becomes available.");
+  }
+  // Broadcast remains single-provider and single-attempt. A lost response is
+  // not permission to resend a transaction using the read fallback.
+  async function broadcast(signedHex){
+    const controller=new AbortController(),timer=setTimeout(()=>controller.abort(),12000);
+    try{
+      const response=await fetch(API+"/tx",{method:"POST",body:signedHex,
+        headers:{"Content-Type":"text/plain"},signal:controller.signal,
+        credentials:"omit",referrerPolicy:"no-referrer",cache:"no-store"});
       if(!response.ok)throw Error("Bitcoin provider HTTP "+response.status+". Check the transaction ID before retrying a broadcast.");
-      return body===undefined?await response.json():(await response.text()).trim().toLowerCase();
+      return (await response.text()).trim().toLowerCase();
     }finally{clearTimeout(timer);}
   }
   function requiredFee(fee,values={}){
@@ -58,11 +94,23 @@
     getRequiredFeeUnits:requiredFee,
     async getAddressUtxos(_client,_values,address){
       await scriptFor(address);
-      const rows=await request("/address/"+encodeURIComponent(address)+"/utxo");
-      if(!Array.isArray(rows))throw Error("Invalid Bitcoin UTXO response.");
-      return rows.filter(row=>row?.status?.confirmed===true).map(row=>{
-        if(!/^[0-9a-f]{64}$/i.test(row.txid)||!Number.isSafeInteger(row.vout)||row.vout<0||row.vout>0xffffffff||!Number.isSafeInteger(row.value)||row.value<=0)throw Error("Invalid Bitcoin UTXO.");
-        return {txid:row.txid.toLowerCase(),vout:row.vout,satoshis:row.value,address};
+      return readWithFallback("UTXO lookup","/address/"+encodeURIComponent(address)+"/utxo",false,rows=>{
+        if(!Array.isArray(rows)||rows.some(row=>typeof row?.status?.confirmed!=="boolean"))throw Error("invalid UTXO response");
+        return rows.filter(row=>row.status.confirmed).map(row=>{
+          if(!/^[0-9a-f]{64}$/i.test(row.txid)||!Number.isSafeInteger(row.vout)||row.vout<0||row.vout>0xffffffff||!Number.isSafeInteger(row.value)||row.value<=0)throw Error("invalid UTXO");
+          return {txid:row.txid.toLowerCase(),vout:row.vout,satoshis:row.value,address};
+        });
+      });
+    },
+    async getRawTransaction(_client,_values,txid){
+      if(!/^[0-9a-f]{64}$/i.test(txid))throw Error("Expected a transaction ID.");
+      const expected=txid.toLowerCase();
+      return readWithFallback("previous transaction lookup","/tx/"+expected+"/hex",true,async raw=>{
+        const hex=String(raw).trim();
+        let actual;
+        try{actual=await C.transactionId(hex);}catch(_){throw Error("invalid previous transaction bytes");}
+        if(actual!==expected)throw Error("provider returned a different transaction");
+        return hex;
       });
     },
     createRawTransaction:createRaw,
@@ -72,7 +120,7 @@
       const parsed=C.parseRawTransactionDetailed(signedHex);
       if(parsed.segwit||parsed.vin.some(input=>!input.scriptSig))throw Error("Expected signed legacy Bitcoin transaction.");
       const expected=await C.transactionId(signedHex);
-      const returned=await request("/tx",signedHex);
+      const returned=await broadcast(signedHex);
       if(returned!==expected)throw Error("Bitcoin submission response did not match "+expected+". Check this TXID before retrying.");
       return {txid:expected,result:expected,selectedProvider:"mempool.space"};
     }

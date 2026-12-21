@@ -4,14 +4,14 @@ import vm from 'node:vm';
 import {readFile} from 'node:fs/promises';
 const source=await readFile(new URL('../js/chisel.network-diagnostics.js',import.meta.url),'utf8');
 function harness(fetch,storage=new Map()){
-  const printed=[];
+  const printed=[],events=[];
   const window={fetch,location:{href:'https://example.test/chisel/'},
     console:{log:(...args)=>printed.push(args),warn:()=>{}},
     navigator:{},localStorage:{getItem:k=>storage.get(k),setItem:(k,v)=>storage.set(k,v)},
-    CHISEL_DIAGNOSTICS:{clean:s=>s.replace('secret','[redacted]')}};
+    CHISEL_DIAGNOSTICS:{clean:s=>s.replace('secret','[redacted]'),record:(...args)=>events.push(args)}};
   const document={hidden:false,addEventListener(){}};
   vm.runInNewContext(source,{window,document,URL,Date,Map,Set,JSON,Error,Promise});
-  return {window,document,printed,api:window.CHISEL_NETWORK_DIAGNOSTICS};
+  return {window,document,printed,events,api:window.CHISEL_NETWORK_DIAGNOSTICS};
 }
 test('HTTP failure preserves response, removes query and unknown path values',async()=>{
   const response={status:400,ok:false};
@@ -61,4 +61,22 @@ test('hidden tabs skip scheduled jobs and an unavailable lock skips work',async(
   h.window.navigator.locks={request:(name,opts,cb)=>Promise.resolve(cb({}))};
   await h.api.background('test',()=>ran++);
   assert.equal(ran,1);
+});
+
+test('Blockstream cooldown survives reload, exposes wait time and logs sanitized cause',async()=>{
+  const storage=new Map();let calls=0;
+  const h=harness(async()=>{calls++;return {status:429,headers:{get:()=> '60'}};},storage);
+  const url='https://blockstream.info/api/address/privateaddress/utxo?token=secret';
+  await h.window.fetch(url);
+  assert.ok(h.api.retryAfterSeconds(url)>0);
+  assert.match(h.events[0][1],/blockstream.info HTTP 429; retry in \d+s/);
+  assert.equal(h.events[0][2].httpStatus,429);
+  assert.doesNotMatch(JSON.stringify(h.events),/privateaddress|secret|token/);
+  const fresh=harness(async()=>{calls++;return {status:200,ok:true};},storage);
+  await assert.rejects(fresh.window.fetch(url),/blockstream.info; retry in \d+s/);
+  assert.equal(calls,1);
+  // Separate origins are not blocked and POST is not intercepted.
+  await fresh.window.fetch('https://mempool.space/api/address/abc');
+  await fresh.window.fetch('https://blockstream.info/api/tx',{method:'POST',body:'signed'});
+  assert.equal(calls,3);
 });

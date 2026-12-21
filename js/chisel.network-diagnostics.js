@@ -5,7 +5,7 @@
   const diag = root.CHISEL_DIAGNOSTICS;
   const failures = [], messages = [], counters = Object.create(null), cooldowns = new Map();
   const allowedSegments = new Set(["api","v1","v2","v3","testnet","testnet4","main","mainnet","address","addresses","tx","txs","transactions","block","blocks","chain","info","hash","height","raw","fileproxy","ping","evm-local-catalog","tx-index","find-assets","open-api-mvc","rpc","utxo","utxos","balance","history","status","mempool","txindex"]);
-  const ledgerHosts = new Set(["mempool.space","litecoinspace.org"]);
+  const ledgerHosts = new Set(["mempool.space","blockstream.info","litecoinspace.org"]);
   const levels = ["log","info","warn","error","debug"];
   const counts = Object.create(null);
   function addBounded(array, value, limit) { array.push(value); if (array.length > limit) array.shift(); }
@@ -33,6 +33,13 @@
   function sharedUntil(route) {
     try { return Number(root.localStorage.getItem(cooldownKey(route))) || 0; } catch (_) { return 0; }
   }
+  function cooldownUntil(route) {
+    return Math.max(cooldowns.get(route.origin)?.until || 0,sharedUntil(route));
+  }
+  function retryAfterSeconds(input) {
+    const route=describe(input);
+    return route && ledgerHosts.has(route.host) ? Math.max(0,Math.ceil((cooldownUntil(route)-Date.now())/1000)) : 0;
+  }
   function pause(route, response) {
     const prior = cooldowns.get(route.origin);
     const strikes = Math.min(6,(prior?.strikes || 0)+1);
@@ -44,15 +51,21 @@
     const until = Date.now()+Math.max(30000*Math.pow(2,strikes-1),Number.isFinite(retry)?retry:0);
     cooldowns.set(route.origin,{strikes,until});
     try { root.localStorage.setItem(cooldownKey(route),String(Math.max(until,sharedUntil(route)))); } catch (_) {}
+    // Unlike the in-memory network counters, this safe event survives a
+    // reload in the Debug JSON and identifies the original cooldown cause.
+    try {
+      diag?.record("network.cooldown",route.host+" "+(response?"HTTP "+response.status:"network failure")+"; retry in "+retryAfterSeconds(route.origin)+"s",
+        {level:"warn",method:"GET",httpStatus:response?.status});
+    } catch (_) {}
   }
   const nativeFetch = root.fetch;
   if (typeof nativeFetch === "function") root.fetch = async function (input, init) {
     const route = describe(input,init);
     const limited = route && route.method === "GET" && ledgerHosts.has(route.host);
     const start = Date.now();
-    if (limited && Math.max(cooldowns.get(route.origin)?.until || 0,sharedUntil(route)) > start) {
+    if (limited && cooldownUntil(route) > start) {
       tally(route,"backoff",0,0);
-      throw new Error("Ledger provider cooling down after a failed request");
+      throw new Error("Ledger provider cooling down after a failed request ("+route.host+"; retry in "+retryAfterSeconds(route.origin)+"s)");
     }
     try {
       const response = await nativeFetch.apply(this,arguments);
@@ -119,7 +132,7 @@
   }
   root.CHISEL_NETWORK_DIAGNOSTICS=Object.freeze({
     snapshot:()=>({byOrigin:JSON.parse(JSON.stringify(counters)),recentFailures:failures.slice(),consoleCounts:{...counts}}),
-    clear, background
+    clear, background, retryAfterSeconds
   });
   document.addEventListener("DOMContentLoaded",()=>{
     document.getElementById("copyConsoleLog")?.addEventListener("click",copy);
