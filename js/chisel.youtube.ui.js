@@ -7,6 +7,7 @@
   const content = $("opReturnAscii");
   const sendPanel = document.querySelector('[data-mode-panel="etch"]');
   const workbench = $("sendCredentialForm")?.closest(".panel");
+  const diagnostic=$("sendFailureDiagnostic"), diagnosticParent=diagnostic?.parentNode, diagnosticNext=diagnostic?.nextSibling;
   if (!content || !sendPanel || !workbench) return;
   const ui = document.createElement("section");
   ui.id = "youtubeDriver";
@@ -51,12 +52,15 @@
     const value = content.value.trim();
     const driver = share.forContent(value);
     if (driver.kind !== "youtube") {
+      if(diagnostic&&diagnosticParent&&diagnostic.parentNode!==diagnosticParent)
+        diagnosticParent.insertBefore(diagnostic,diagnosticNext);
       ui.hidden = true;
       document.body.classList.remove("youtube-active");
       workbench.classList.remove("youtube-editing");
       return;
     }
     const video = driver.describe(value);
+    if(diagnostic&&diagnosticParent&&diagnostic.parentNode!==ui)ui.insertBefore(diagnostic,ui.querySelector(".ytActions"));
     ui.hidden = false;
     document.body.classList.add("youtube-active");
     $("ytTitle").textContent = title && titledContent === value ? title : "YouTube video";

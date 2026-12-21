@@ -2320,6 +2320,7 @@
     .headerIdentityBalance { white-space:nowrap; font-size:11px; color:#91a4b7; }
     .headerIcon { flex:0 0 auto; width:34px; height:34px; display:grid; place-items:center; text-decoration:none; font-size:20px; background:#1d2630; color:#e6edf3; border:1px solid #344150; border-radius:9px; }
     #headerParentLink[hidden] { display:none !important; }
+    #shareDebugJson[hidden], #sendFileProxyDebugCounts[hidden] { display:none !important; }
     #headerParentLink:focus-visible { outline:2px solid #8baded; outline-offset:2px; }
     button.headerIcon { padding:0; cursor:pointer; font-weight:700; letter-spacing:0; }
     button.headerIcon:disabled { opacity:.45; cursor:default; }
@@ -2544,7 +2545,8 @@
             <details id="portalDiagnosticTrace"><summary>Portal diagnostics</summary><pre class="activityTrace" style="white-space:pre-wrap;overflow-wrap:anywhere" aria-label="Recent portal diagnostics"></pre></details>
             <div class="activityControls"><button type="button" class="secondaryButton" id="shareApiTest">TEST SYSTEM SHARE</button><button type="button" class="secondaryButton" id="shareApiCopy">COPY SHARE TRACE</button></div>
             <pre id="shareApiTrace" role="status" aria-live="polite" style="white-space:pre-wrap;overflow-wrap:anywhere;font-size:12px;color:#b8c7d6;margin:0">Share API: not tested</pre>
-            <div class="activityControls"><button type="button" class="secondaryButton" id="downloadDebugJson">DOWNLOAD DEBUG JSON</button><button type="button" class="secondaryButton" id="clearDebugJson">CLEAR DEBUG HISTORY</button><button type="button" class="secondaryButton" id="copyAiContext">COPY WORK MODE CONTEXT</button></div>
+            <div class="activityControls"><button type="button" class="secondaryButton" id="downloadDebugJson">DOWNLOAD DEBUG JSON</button><button type="button" class="secondaryButton" id="shareDebugJson" hidden>SHARE DEBUG JSON…</button><button type="button" class="secondaryButton" id="sendFileProxyDebugCounts" hidden>SEND ERROR COUNTS TO FILEPROXY</button><button type="button" class="secondaryButton" id="clearDebugJson">CLEAR DEBUG HISTORY</button><button type="button" class="secondaryButton" id="copyAiContext">COPY WORK MODE CONTEXT</button></div>
+            <p id="debugDeliveryStatus" class="help" role="status" aria-live="polite">Share asks you to choose a recipient. FileProxy receives anonymous counts only.</p>
             <div class="activityControls"><button type="button" class="secondaryButton" id="copyConsoleLog">COPY CONSOLE LOG</button><button type="button" class="secondaryButton" id="downloadConsoleLog">DOWNLOAD CONSOLE LOG</button><button type="button" class="secondaryButton" id="clearConsoleLog">CLEAR CONSOLE LOG</button></div>
             <p id="consoleExportStatus" role="status">Page console text only; review before sharing. Browser/network failures are in Debug JSON.</p>
             <p class="help" id="aiContextStatus" role="status" aria-live="polite">Copies sanitized runtime logs and PWA/share status for ChatGPT Work Mode. Nothing is sent automatically.</p>
@@ -4008,6 +4010,7 @@
 <script src="js/chisel.stickers.js?rev=20261119-simple-labels-v2865"></script>
 <script src="js/chisel.activity-monitor.js?rev=20261218-loading-v21063"></script>
   <script src="js/chisel.debug.js?rev=20261214-record-first-v21029"></script>
+  <script src="js/chisel.debug-share.js?rev=20261221-debug-share-v21094"></script>
   <script src="js/chisel.network-diagnostics.js?rev=20261214-network-diagnostics-v2106"></script>
   <script src="js/chisel.ai-context.js?rev=20261214-network-diagnostics-v2106"></script>
   <script src="vendor/qrcode.min.js?rev=20261212-chain-context-v29111"></script>
@@ -4067,7 +4070,7 @@
   <script src="js/chisel.header-identity.js?rev=20261221-indexed-send-v21092"></script>
 <script src="js/chisel.share-driver.js?rev=20261117-youtube-v2847"></script>
   <script src="js/chisel.evm.share.js?rev=20261129-remove-record-cap-v2942"></script>
-  <script src="js/chisel.youtube.ui.js?rev=20261204-publish-choice-v2977"></script>
+  <script src="js/chisel.youtube.ui.js?rev=20261221-send-diagnostic-v21094"></script>
   <script src="js/chisel.send.registry.js?rev=20261126-send-registry-v295"></script>
   <script src="js/chisel.bsv.write.js?rev=20261126-send-registry-v295"></script>
   <script src="js/chisel.providers.js?rev=20261214-provider-access-v21011"></script>

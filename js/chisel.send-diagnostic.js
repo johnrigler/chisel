@@ -32,6 +32,8 @@
     const payload = encode(network, root.CHISEL_RELEASE?.version, new Date().toISOString(), id);
     if (!payload) return;
     code.textContent = id;
+    // This same local reference can be found in a manually shared Debug JSON.
+    root.CHISEL_DIAGNOSTICS?.record("send.reference",payload);
     copy.hidden = !root.navigator.clipboard?.writeText;
     copy.onclick = async () => {
       try { await root.navigator.clipboard.writeText(payload); status.textContent = "Copied."; }
