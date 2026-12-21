@@ -1,0 +1,156 @@
+/* The touch layout is shared by the explorer, identity and Bitcoin pages.
+   A narrow desktop window also gets the reflow; wide mouse layouts are unchanged. */
+@media (max-width: 760px), (hover: none) and (pointer: coarse) and (max-width: 1000px) {
+  :root { --touch-target: 48px; }
+  :is(button, .secondaryButton, .navButton, .modeButton, [role="button"]) {
+    min-height: var(--touch-target) !important;
+    min-width: var(--touch-target);
+    touch-action: manipulation;
+    max-width: 100%;
+  }
+  :is(button, .secondaryButton, .navButton, .modeButton) {
+    white-space: normal;
+    overflow-wrap: anywhere;
+  }
+  a:is(.secondaryButton, .navButton, .modeButton):not([hidden]) {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+  }
+  :is(input:not([type="checkbox"]):not([type="radio"]):not([type="range"]):not([type="hidden"]), select) {
+    min-height: var(--touch-target);
+    font-size: 16px !important;
+    max-width: 100%;
+  }
+  :is(input[type="checkbox"], input[type="radio"]) { min-width: 20px; min-height: 20px; }
+  summary { min-height: var(--touch-target); padding-block: 12px; cursor: pointer; }
+  .actions { gap: 8px; }
+  header .shell, main { min-width: 0; width: 100%; padding: 10px 12px; }
+  main > *, .panel, .modePanel, .portalStreamPanel { min-width: 0; max-width: 100%; }
+  .topBar { gap: 6px; flex-wrap: wrap; justify-content: flex-start; }
+  .topBar .headerBrand { flex: 1 1 auto; }
+  .topBar .headerIcon, .appMenu > summary {
+    width: var(--touch-target);
+    height: var(--touch-target);
+    min-width: var(--touch-target);
+    padding: 0;
+    font-size: 23px;
+  }
+  .topBar .headerIcon[href="identity.html"] {
+    width: auto;
+    padding-inline: 9px;
+    gap: 5px;
+    display: inline-flex;
+    font-size: 22px;
+  }
+  .headerIcon[href="identity.html"]::after {
+    content: "Identity";
+    font: 700 14px/1.2 system-ui, sans-serif;
+  }
+  .appMenuContents {
+    width: min(420px, calc(100vw - 24px));
+    max-height: min(76vh, calc(100dvh - 90px));
+    right: 0;
+    overscroll-behavior: contain;
+  }
+  #identityMenuMount .actions :is(button,a), .identityMenuActions a,
+  .appMenuContents > button { font-size: 14px; min-height: var(--touch-target); padding: 8px; }
+  .menuCheck { min-height: var(--touch-target); align-items: center; }
+  #headerCurrency { min-height: var(--touch-target); }
+  .modeNav { gap: 8px; }
+  .modeNav > .modeButton { flex: 1 1 16%; text-align: center; justify-content: center; font-size: 14px; }
+  #portalEcosystemSelect { min-height: var(--touch-target); }
+  .portalStreamHeader .actions { display: grid; grid-template-columns: repeat(auto-fit, minmax(125px, 1fr)); gap: 8px; }
+  .portalStreamHeader .actions > button { width: 100%; min-width: 0; font-size: 13px; padding: 9px 6px; }
+  .portalStreamPanel .portalFilterBar { gap: 8px; }
+  .portalFilterBar .portalSearchGroup { max-width: none; gap: 8px; }
+  .portalFilterBar .portalSearchGroup #portalClearWordSearchButton { min-height: var(--touch-target); font-size: 13px; }
+  .portalSourceFilterGrid .compactOption, .portalContentFilter label { min-height: var(--touch-target); }
+  .portalPageButton { padding: 8px 12px; font-size: 14px; }
+  .portalPaginationNav {
+    display: grid;
+    grid-template-columns: repeat(4, minmax(0, 1fr));
+    grid-template-areas: "first prev next last" "jump jump go go";
+    gap: 8px;
+  }
+  .portalPagination .portalFirstPage { grid-area: first; }
+  .portalPagination .portalPreviousPage { grid-area: prev; }
+  .portalPagination .portalNextPage { grid-area: next; }
+  .portalPagination .portalLastPage { grid-area: last; }
+  .portalPagination .portalGoPage { grid-area: go; }
+  .portalPagination .portalPaginationNav > button {
+    width: 100%;
+    min-width: 0;
+    font: 700 22px/1.2 system-ui, sans-serif;
+  }
+  .portalPagination .portalGoPage { font-size: 15px; }
+  .portalPagination .portalPaginationJump {
+    grid-area: jump;
+    width: 100%;
+    min-height: var(--touch-target);
+  }
+  .portalGalleryControls { gap: 8px; }
+  .portalGalleryControls > div { gap: 8px; }
+  .portalGalleryControls button { min-width: var(--touch-target); font-size: 14px; }
+  .portalRecordToolbar { gap: 8px; }
+  .portalRecordToolbar > :is(button,a) { font-size: 13px; }
+  .portalRecordToolbar .portalRecordSaveView { width: var(--touch-target); }
+  /* Include rows where the base stylesheet uses more specific compact selectors. */
+  :is(.portalStreamItem, .portalStreamItem.isCompactGeneric:not(.isExpanded)) .portalStreamRow {
+    grid-template-columns: var(--touch-target) 76px minmax(0, 1fr) auto;
+    grid-template-areas: "toggle thumb time finance" "toggle thumb title coin";
+    gap: 4px 7px;
+    min-height: 60px;
+    padding: 6px;
+    width: 100%;
+    min-width: 0;
+  }
+  :is(.portalStreamItem, .portalStreamItem.isCompactGeneric:not(.isExpanded)) .portalStreamRow > .portalExpandButton {
+    grid-area: toggle;
+    width: var(--touch-target);
+    min-width: var(--touch-target);
+    height: var(--touch-target);
+    font-size: 22px;
+    line-height: 1;
+    border: 1px solid #aebbc8;
+    border-radius: 9px;
+    background: #fff;
+    color: #283a4c;
+    padding: 0;
+  }
+  :is(.portalStreamItem, .portalStreamItem.isCompactGeneric:not(.isExpanded)) .portalStreamRow > .portalStreamThumb { grid-area: thumb; width: 76px; max-width: 76px; }
+  :is(.portalStreamItem, .portalStreamItem.isCompactGeneric:not(.isExpanded)) .portalStreamRow > .portalStreamTime { grid-area: time; min-width: 0; overflow: hidden; text-overflow: ellipsis; }
+  :is(.portalStreamItem, .portalStreamItem.isCompactGeneric:not(.isExpanded)) .portalStreamRow > :is(.portalStreamTitle,.portalStreamYaml) { grid-area: title; min-width: 0; overflow-wrap: anywhere; }
+  :is(.portalStreamItem, .portalStreamItem.isCompactGeneric:not(.isExpanded)) .portalStreamRow > .portalStreamCoin { grid-area: coin; }
+  .portalStreamRow > .portalStreamThumb :is(img,canvas) { max-width: 100%; object-fit: contain; }
+  .portalStreamRow > .portalStreamFinance { grid-area: finance; min-width: 0; font-size: 11px; }
+  .portalStreamRow > .portalStreamVerify, .portalStreamRow > .portalStreamFinanceFee { display: none; }
+  .portalStreamRow .portalRowChip, .portalRowAction > summary { min-height: var(--touch-target); font-size: 13px; padding: 8px; }
+  .portalInlineDetails .portalInlineActions > :is(button,a),
+  .portalCompactNotes .portalAnnotationActions > button { font-size: 13px; min-height: var(--touch-target); }
+  .portalInlineDetails { min-width: 0; max-width: 100%; }
+  #portalTransactionList:not([data-presentation="gallery"]) { min-height: 0; max-height: none; overflow: visible; }
+  /* Identity and Bitcoin standalone views. */
+  #indexControls > button { min-width: var(--touch-target); font-size: 22px; padding: 6px; }
+  .tx-quick-actions :is(a,button), .top .brand { min-height: var(--touch-target); display: inline-flex; align-items: center; }
+  .tx-quick-actions { gap: 8px; }
+}
+@media (max-width: 600px) {
+  .topBar #portalHeaderScope { order: 2; flex: 1 0 100%; text-align: start; margin-left: 0; }
+  .topBar #headerIdentity { order: 2; flex: 1 1 0; margin-left: 0; align-items: flex-start; text-align: left; }
+  .topBar #headerAddressQrButton { order: 3; }
+  .headerIdentityName { max-width: min(25ch, 65vw); }
+  .modeNav > .modeButton { flex-basis: 28%; }
+  .portalStreamPanel .portalFilterBar { display: grid; grid-template-columns: minmax(0, 1fr); }
+  #portalSourceFilterButton { width: 100%; }
+  .portalFilterBar .portalSearchGroup { width: 100%; }
+  .portalGalleryControls > div { flex-wrap: wrap; }
+  .portalGalleryControls > div:first-child { width: 100%; }
+  .portalGalleryControls > div:first-child > button { flex: 1; }
+  .portalGalleryControls > button { flex: 1 1 48px; }
+  .portalGalleryPage { font-size: 13px; }
+  .portalStreamRow > .portalStreamThumb { max-width: 76px; }
+  .portalRecordToolbar > :is(button,a):not(.portalRecordSaveView) { flex: 1 1 120px; }
+  .challenge input { min-width: 0; width: 100%; }
+  .panel .actions > .navButton { flex: 1 1 140px; text-align: center; }
+}
