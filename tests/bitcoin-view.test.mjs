@@ -58,3 +58,20 @@ test('latest YouTube link requires this address as an input and drops share trac
   assert.equal(feature.href,'https://www.youtube.com/watch?v=jNQXAC9IVRw');
   assert.equal(V.latestYoutube([incoming,lookalike,redirect],a),null);
 });
+
+test('transaction thumbnails use a fixed YouTube image host and only canonical video IDs',()=>{
+  const expected='https://i.ytimg.com/vi/jNQXAC9IVRw/hqdefault.jpg';
+  assert.equal(V.youtubePreview('https://youtu.be/jNQXAC9IVRw?si=tracking').thumbnail,expected);
+  assert.equal(V.youtubePreview('https://www.youtube.com/watch?v=jNQXAC9IVRw').thumbnail,expected);
+  for(const url of [
+    'https://youtube.com.bad.example/watch?v=jNQXAC9IVRw',
+    'https://name@www.youtube.com/watch?v=jNQXAC9IVRw',
+    'https://www.youtube.com:4430/watch?v=jNQXAC9IVRw',
+    'https://www.youtube.com/redirect?v=jNQXAC9IVRw',
+    'http://youtu.be/jNQXAC9IVRw',
+    'https://bad.example/a.png','javascript:alert(1)'
+  ])assert.equal(V.youtubePreview(url),null,url);
+  const contents=Array.from({length:14},(_,i)=>({hrefs:[i===12?'https://youtu.be/jNQXAC9IVRw':'https://bad.example/a.png']}));
+  assert.equal(V.transactionPreview(contents),null);
+  assert.equal(V.transactionPreview(contents.slice(1)).thumbnail,expected);
+});

@@ -10,8 +10,12 @@ activity separately from confirmed balances.
 
 OP_RETURN pushes use Chisel’s existing payload decoder. Decoded text and
 script bytes remain inert. Only explicit HTTP(S) URLs are offered as external
-links with visible hostnames; there is no automatic preview fetch, HTML
-execution, or embedded content. Links can lead to untrusted destinations.
+links with visible hostnames. Address-history cards start collapsed; a
+direct transaction link starts expanded. Expanded cards show decoded text,
+script bytes, inputs and outputs. Recognized YouTube posts get a small
+thumbnail from YouTube's fixed image host with no referrer. Other ledger
+URLs are not loaded as previews. No HTML execution or embedded player.
+Links can lead to untrusted destinations.
 
 If a Bitcoin mainnet public address is loaded in Chisel, **Open your Bitcoin
 history** is available in the Identity area (and on the Bitcoin home). The

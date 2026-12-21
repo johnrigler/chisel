@@ -4,13 +4,13 @@
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width,initial-scale=1">
   <meta name="referrer" content="no-referrer">
-  <meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'self'; style-src 'self'; connect-src https://mempool.space https://blockstream.info; img-src 'self'; base-uri 'none'; form-action 'none'; object-src 'none'">
+  <meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'self'; style-src 'self'; connect-src https://mempool.space https://blockstream.info; img-src 'self' https://i.ytimg.com/vi/; base-uri 'none'; form-action 'none'; object-src 'none'">
   <title>Bitcoin Explorer · Chisel</title>
-  <link rel="stylesheet" href="chisel.bitcoin-view.css?rev=20261221-v21095">
+  <link rel="stylesheet" href="chisel.bitcoin-view.css?rev=20261221-record-cards-v21096">
   <script defer src="js/chisel.portal.payload.js?rev=20261218-xec-chat-backfill-publish-v21057"></script>
   <script defer src="js/chisel.portal.store.js?rev=20261214-archive-reference-v21031"></script>
   <script defer src="js/chisel.portal.record.js?rev=20261220-cache-readback-v21084"></script>
-  <script defer src="js/chisel.bitcoin-view.js?rev=20261221-v21095"></script>
+  <script defer src="js/chisel.bitcoin-view.js?rev=20261221-record-cards-v21096"></script>
 </head>
 <body>
   <header class="top"><a class="brand" href="index.html?ecosystem=bitcoin">← Chisel</a><span>Bitcoin Explorer</span></header>
@@ -40,7 +40,7 @@
       <button type="button" id="older" hidden>Load older confirmed transactions</button>
     </section>
     <p id="sources" class="hint"></p>
-    <footer>Links come from on-chain text. Chisel does not verify their destination or load remote previews.</footer>
+    <footer>Links come from on-chain text. Chisel does not verify link destinations. YouTube thumbnails come from YouTube; other sites are not loaded as previews.</footer>
   </main>
 </body>
 </html>

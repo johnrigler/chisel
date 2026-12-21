@@ -56,30 +56,52 @@
       // Only plain byte-decoded BTC text; do not reinterpret another chain's overlay.
       hrefs:p.kind==="invalid"||p.kind==="binary"?[]:links(p.text)}:null;
   }
+  function youtubePreview(href){
+    try{
+      const url=new URL(href);
+      if(url.protocol!=="https:"||url.port||url.username||url.password)return null;
+      const pieces=url.pathname.split("/").filter(Boolean);
+      let id="";
+      if(url.hostname==="youtu.be"&&pieces.length===1)id=pieces[0];
+      else if(["youtube.com","www.youtube.com","m.youtube.com"].includes(url.hostname)){
+        if(url.pathname==="/watch")id=url.searchParams.get("v")||"";
+        else if(pieces.length===2&&["live","shorts","embed"].includes(pieces[0]))id=pieces[1];
+      }
+      if(/^[A-Za-z0-9_-]{11}$/.test(id))
+        return {href:"https://www.youtube.com/watch?v="+id,thumbnail:"https://i.ytimg.com/vi/"+id+"/hqdefault.jpg"};
+    }catch{}
+    return null;
+  }
+  function readPayloads(tx,decoder=root.CHISEL_PORTAL_PAYLOAD){
+    const contents=[];
+    for(const [index,output] of (Array.isArray(tx.vout)?tx.vout:[]).entries()){
+      const item=payload(output,decoder);
+      if(!item)continue;
+      contents.push({...item,index});
+      if(contents.length===13)break; // One extra item signals the display limit.
+    }
+    return contents;
+  }
+  function transactionPreview(contents){
+    for(const item of contents.slice(0,12)){
+      for(const href of item.hrefs){
+        const preview=youtubePreview(href);
+        if(preview)return preview;
+      }
+    }
+    return null;
+  }
   function latestYoutube(items,address,decoder=root.CHISEL_PORTAL_PAYLOAD){
     if(!address||!Array.isArray(items))return null;
     for(const tx of items.slice(0,MAX_ROWS)){
       if(!tx||!TX.test(tx.txid||"")||!Array.isArray(tx.vin)||
         !tx.vin.some(i=>i?.prevout?.scriptpubkey_address===address)||!Array.isArray(tx.vout))continue;
-      for(const output of tx.vout){
-        for(const href of payload(output,decoder)?.hrefs||[]){
-          const url=new URL(href);
-          if(url.protocol!=="https:"||url.port)continue;
-          const pieces=url.pathname.split("/").filter(Boolean);
-          let id="";
-          if(url.hostname==="youtu.be"&&pieces.length===1)id=pieces[0];
-          else if(["youtube.com","www.youtube.com","m.youtube.com"].includes(url.hostname)){
-            if(url.pathname==="/watch")id=url.searchParams.get("v")||"";
-            else if(pieces.length===2&&["live","shorts","embed"].includes(pieces[0]))id=pieces[1];
-          }
-          if(/^[A-Za-z0-9_-]{11}$/.test(id))
-            return {href:"https://www.youtube.com/watch?v="+id,txid:tx.txid.toLowerCase(),confirmed:tx.status?.confirmed===true};
-        }
-      }
+      const item=transactionPreview(readPayloads(tx,decoder));
+      if(item)return {href:item.href,txid:tx.txid.toLowerCase(),confirmed:tx.status?.confirmed===true};
     }
     return null;
   }
-  root.CHISEL_BITCOIN_VIEW=Object.freeze({target,btc,totals,links,payload,latestYoutube});
+  root.CHISEL_BITCOIN_VIEW=Object.freeze({target,btc,totals,links,payload,latestYoutube,youtubePreview,readPayloads,transactionPreview});
   if(!root.document)return;
   const d=root.document,$=id=>d.getElementById(id);
   const el=(tag,text,cls)=>{
@@ -166,15 +188,33 @@
     try{a.click();}finally{a.remove();setTimeout(()=>URL.revokeObjectURL(url),30000);}
     status("Record saved locally. This did not publish it to a feed.");
   }
-  function transaction(data){
-    const id=data.txid.toLowerCase(), article=el("article",undefined,"card"), head=el("div",undefined,"tx-head");
-    const a=el("a",id);a.href=viewHref("tx",id);
+  function transaction(data,direct){
+    const id=data.txid.toLowerCase(),article=el("article",undefined,"card tx-card");
+    const detail=el("details"),head=el("summary",undefined,"tx-head");
+    detail.open=Boolean(direct);
     const confirmed=data.status?.confirmed===true;
     const height=Number.isSafeInteger(data.status?.block_height)&&data.status.block_height>0?data.status.block_height:null;
     const time=Number.isSafeInteger(data.status?.block_time)&&data.status.block_time>0&&data.status.block_time<4102444800?
       new Date(data.status.block_time*1000).toISOString().slice(0,16).replace("T"," ")+" UTC":"";
-    head.append(a,el("span",confirmed?(height?"Block "+height:"Confirmed"):"Unconfirmed","pill"+(confirmed?"":" pending")));
-    article.append(head);
+    const contents=readPayloads(data),preview=transactionPreview(contents);
+    const caption=el("span",undefined,"tx-caption");
+    const title=preview?"YouTube post":contents.length?"OP_RETURN transaction":"Bitcoin transaction";
+    caption.append(el("strong",title),el("code",id,"txid"),el("span",time||"Bitcoin mainnet","meta"));
+    head.append(caption);
+    if(preview){
+      const image=el("img",undefined,"tx-thumb");
+      image.alt="YouTube thumbnail";image.width=112;image.height=63;
+      image.loading="lazy";image.decoding="async";image.referrerPolicy="no-referrer";
+      image.addEventListener("error",()=>image.remove(),{once:true});
+      image.src=preview.thumbnail;
+      head.append(image);
+    }
+    const badge=el("span",confirmed?(height?"Block "+height:"Confirmed"):"Unconfirmed","pill"+(confirmed?"":" pending"));
+    const toggle=el("span",undefined,"tx-toggle");
+    toggle.setAttribute("aria-hidden","true");
+    head.append(badge,toggle);detail.append(head);article.append(detail);
+    const body=el("div",undefined,"tx-body");
+    detail.append(body);
     const flow=el("div",undefined,"flow"), inputs=el("div"),outputs=el("div");
     const vin=Array.isArray(data.vin)?data.vin:[],vout=Array.isArray(data.vout)?data.vout:[];
     inputs.append(el("h3","Inputs · "+vin.length));
@@ -188,27 +228,7 @@
       else outputs.append(row(addressLink(o?.scriptpubkey_address),o?.value));
     }
     if(vout.length>12)outputs.append(el("p","+"+(vout.length-12)+" outputs in the source explorer","meta"));
-    flow.append(inputs,outputs);article.append(flow);
-    let displayed=0;
-    for(const [i,o] of vout.entries()){
-      const p=payload(o);
-      if(!p)continue;
-      if(displayed++>=12){article.append(el("p","More OP_RETURN outputs in the source explorer.","meta"));break;}
-      const box=el("div",undefined,"payload");
-      box.append(el("strong","OP_RETURN · output "+i));
-      if(p.hrefs.length){
-        const list=el("div",undefined,"payload-links");
-        for(const href of p.hrefs){
-          const u=new URL(href);
-          list.append(external(href,"Open "+u.hostname+(u.protocol==="http:"?" (HTTP)":"")));
-        }
-        box.append(list);
-      }
-      const detail=el("details"),summary=el("summary",p.text?"Decoded text":"Script bytes");
-      detail.append(summary,el("pre",p.text||p.hex||p.label,"payload-text"));
-      if(!p.hrefs.length)detail.open=true;
-      box.append(detail);article.append(box);
-    }
+    flow.append(inputs,outputs);
     const meta=el("p",undefined,"meta");
     const fee=sats(data.fee);
     if(fee!==null){
@@ -218,14 +238,39 @@
     }
     if(time)meta.append(d.createTextNode(time+" · "));
     meta.append(external("https://mempool.space/tx/"+id,"View source transaction"));
+    body.append(meta,flow);
+    if(contents.length)body.append(el("h3","Transaction content"));
+    for(const p of contents.slice(0,12)){
+      const box=el("div",undefined,"payload");
+      box.append(el("strong","OP_RETURN · output "+p.index));
+      if(p.hrefs.length){
+        const list=el("div",undefined,"payload-links");
+        for(const href of p.hrefs){
+          const u=new URL(href);
+          list.append(external(href,"Open "+u.hostname+(u.protocol==="http:"?" (HTTP)":"")));
+        }
+        box.append(list);
+      }
+      if(p.text)box.append(el("pre",p.text,"payload-text"));
+      else box.append(el("p",p.label,"meta"));
+      if(p.hex){
+        const bytes=el("details");
+        bytes.append(el("summary","Script bytes"),el("pre",p.hex,"payload-text"));
+        box.append(bytes);
+      }
+      body.append(box);
+    }
+    if(contents.length>12)body.append(el("p","More OP_RETURN outputs in the source explorer.","meta"));
     const tools=el("div",undefined,"view-actions");
     const save=el("button","Save Chisel record");save.type="button";
     const source=API[preferred]+"/tx/"+id;
     save.onclick=()=>{try{saveRecord(data,source);}catch{status("Could not save the record.",true);}};
     const portal=el("a","Open in Chisel Portal");
     portal.href=portalRecordHref(id);
+    const permalink=el("a","Transaction link");permalink.href=viewHref("tx",id);
     tools.append(save,portal);
-    article.append(meta,tools);return article;
+    if(!direct)tools.append(permalink);
+    body.append(tools);return article;
   }
   function feature(items,address){
     const post=latestYoutube(items,address);
@@ -241,7 +286,7 @@
       if(!item||typeof item.txid!=="string"||!TX.test(item.txid))continue;
       const id=item.txid.toLowerCase();
       if(expected&&id!==expected)throw Error("The provider returned a different transaction.");
-      if(!seen.has(id)&&seen.size<250){seen.add(id);$("transaction-list").append(transaction(item));}
+      if(!seen.has(id)&&seen.size<250){seen.add(id);$("transaction-list").append(transaction(item,Boolean(expected)));}
     }
     if(expected&&!seen.has(expected))throw Error("Transaction missing from the provider response.");
     const confirmed=items.filter(x=>x?.status?.confirmed===true&&typeof x.txid==="string"&&TX.test(x.txid));
