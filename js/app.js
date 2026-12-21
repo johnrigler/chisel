@@ -2654,7 +2654,11 @@ function onClickAddCommonAddressButton() {
     window.dispatchEvent(new CustomEvent("chisel:indexed-send",{detail:{account:null}}));
   }
   function publicSendIdentity(){
-    const coin=getCoin(),expected=state.expectedSendAccount,active=window.CHISEL_ACTIVE_ACCOUNT;
+    // The header may read this while the select is briefly on the Polygon
+    // navigation option, before the change handler switches workspaces.
+    const coin=CHISEL.coins[elems.currency.value];
+    if(!coin)return null;
+    const expected=state.expectedSendAccount,active=window.CHISEL_ACTIVE_ACCOUNT;
     const account=state.indexedSend?state.indexedSend.accounts[coin.NAME]:
       expected?.currency===coin.NAME?expected:active?.currency===coin.NAME?active:null;
     if(!account?.address)return null;
