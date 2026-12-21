@@ -127,3 +127,30 @@ test("eCash ecosystem is default and Messages provides wallet-review draft route
   assert.match(source,/Review in Cashtab/);
   assert.doesNotMatch(source,/broadcastTx\(/);
 });
+
+test("compatible BTC script is carried into a checksum-valid eCash address, not a cross-chain balance",async()=>{
+  const {linkedEcashAddress}=context.window.CHISEL_ASSET_MARKET;
+  const btc="1BgGZ9tcN4rm9KBzDn7KprQz87SZ26SAMH";
+  const cash="ecash:qp63uahgrxged4z5jswyt5dn5v3lzsem6cacy2kzvq";
+  context.window.CHISEL={base58CheckDecode:async value=>{
+    assert.equal(value,btc);return Buffer.from("00751e76e8199196d454941c45d1b3a323f1433bd6","hex");
+  }};
+  assert.equal(await linkedEcashAddress("bitcoin",btc),cash);
+  assert.equal(await linkedEcashAddress("ecash",cash),cash);
+  await assert.rejects(linkedEcashAddress("bitcoinTestnet4",btc),/legacy Bitcoin/);
+  await assert.rejects(linkedEcashAddress("bitcoin","bc1qexample"),/legacy Bitcoin/);
+  await assert.rejects(linkedEcashAddress("bitcoin","3J98t1WpEZ73CNmQviecrnyiWrnqRhWNLy"),/legacy Bitcoin/);
+  context.window.CHISEL.base58CheckDecode=async()=>{throw Error("Invalid Base58Check checksum");};
+  await assert.rejects(linkedEcashAddress("bitcoin",btc),/checksum/);
+});
+
+test("Send XEC builds a payment-only wallet draft without a message or rounding",()=>{
+  const {paymentDraft}=context.window.CHISEL_ASSET_MARKET;
+  const d=paymentDraft(ADDRESS,"17.1");
+  assert.equal(d.amount,"17.10");
+  assert.equal(d.uri,ADDRESS+"?amount=17.10");
+  assert.equal(decodeURIComponent(new URL(d.cashtabUrl).hash.split("bip21=")[1]),d.uri);
+  assert.throws(()=>paymentDraft(ADDRESS,"5.459"));
+  assert.throws(()=>paymentDraft(ADDRESS,"5.45"));
+  assert.throws(()=>paymentDraft("bitcoincash:"+ADDRESS.split(":")[1],"17"));
+});

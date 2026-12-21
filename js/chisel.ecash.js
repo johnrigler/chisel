@@ -101,6 +101,32 @@ export async function broadcastEtch(client, review) {
   return result;
 }
 
+/** Read exact native amounts by locking script. No wallet or signing calls. */
+export async function nativeAddressBalance(client, address) {
+  if (!/^ecash:[qp][a-z0-9]+$/.test(address)) throw new Error('Expected an eCash mainnet CashAddr.');
+  const script = Script.fromAddress(address);
+  const scriptHex = toHex(script.bytecode);
+  if (!/^(?:76a914[0-9a-f]{40}88ac|a914[0-9a-f]{40}87)$/.test(scriptHex)) throw new Error('Unsupported eCash script.');
+  const snapshot = await client.address(address).utxos();
+  if (snapshot.outputScript !== scriptHex || !Array.isArray(snapshot.utxos)) throw new Error('Chronik returned a different address script.');
+  const seen = new Set();
+  let plain = 0n, pending = 0n, excluded = 0n;
+  for (const coin of snapshot.utxos) {
+    const {txid, outIdx} = coin.outpoint || {};
+    const key = txid + ':' + outIdx;
+    if (!/^[a-f0-9]{64}$/.test(txid) || !Number.isSafeInteger(outIdx) || outIdx < 0 || outIdx > 0xffffffff ||
+        seen.has(key) || !Number.isSafeInteger(coin.blockHeight) || coin.blockHeight < -1 ||
+        typeof coin.isCoinbase !== 'boolean' || typeof coin.sats !== 'bigint' ||
+        coin.sats < 0n || coin.sats > 2100000000000000n) throw new Error('Invalid or duplicate eCash UTXO.');
+    seen.add(key);
+    if (coin.token || coin.isCoinbase) excluded += coin.sats;
+    else if (coin.blockHeight === -1) pending += coin.sats;
+    else plain += coin.sats;
+  }
+  if (plain + pending + excluded > 2100000000000000n) throw new Error('Invalid eCash balance.');
+  return {confirmedSats:plain,pendingSats:pending,excludedSats:excluded};
+}
+
 export async function nativeActivity(client, address) {
   const script = addressScript(address);
   const [snapshot, history] = await Promise.all([client.address(address).utxos(), client.address(address).history(0, 10)]);

@@ -39,3 +39,18 @@ Zorkmid vendors the identical module and SDK for static/IPFS hosting. There is n
 runtime CDN. Run `node --test tests/ecash-etch.test.mjs` for fixture-only checks:
 transaction serialization, ForkID Schnorr verification, fee/change, token
 exclusion, stale funds, and ambiguous-broadcast behavior. Tests never broadcast.
+
+## Portal balance and XEC payment drafts
+
+The eCash Portal carries a loaded legacy mainnet Bitcoin-family P2PKH address
+into the matching `ecash:` CashAddr and queries Chronik for that script on
+eCash only. A loaded mainnet CashAddr is accepted directly. SegWit, Taproot,
+BTC P2SH and Bitcoin testnet identities are not mapped by this feature.
+Displayed total is the native value of returned UTXOs. Confirmed regular,
+pending regular and token/coinbase outputs are identified separately; token
+and coinbase amounts are not represented as confirmed regular funds.
+
+The Send XEC panel makes a payment-only BIP21 request from a validated
+mainnet recipient and exact XEC amount. Cashtab opens for review and chooses
+its own sending account. Chisel does not send a key, sign, or broadcast via
+this flow. It is separate from the native note-etching tool above.

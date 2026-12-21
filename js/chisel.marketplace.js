@@ -111,32 +111,58 @@
     return rows.filter(m=>(!token||token===m.tokenId)&&(!q||
       [m.title||"",m.message||"",m.tokenId,m.txid,m.day].join(" ").toLowerCase().includes(q)));
   }
-  // CashAddr checksum and standard 20-byte mainnet type (P2PKH or P2SH).
-  // This is validation of the public address only, not a signing or wallet engine.
+  // Public address codecs only. Never pull a key out of the active identity.
+  const cashAlphabet="qpzry9x8gf2tvdw0s3jn54khce6mua7l";
+  const cashGenerators=[0x98f2bc8e61n,0x79b76d99e2n,0xf33e5fb3c4n,0xae2eabe2a8n,0x1e4f43e470n];
+  function cashPolymod(data) {
+    let checksum=1n;
+    for(const n of [..."ecash"].map(c=>c.charCodeAt(0)&31).concat([0],data)){
+      const top=checksum>>35n;
+      checksum=((checksum&0x07ffffffffn)<<5n)^BigInt(n);
+      for(let i=0;i<5;i++)if((top>>BigInt(i))&1n)checksum^=cashGenerators[i];
+    }
+    return checksum;
+  }
   function normalizeEcashAddress(value) {
     const input=String(value||"").trim();
     if(input!==input.toLowerCase()&&input!==input.toUpperCase())throw Error("Use a valid eCash mainnet address.");
     const address=input.toLowerCase();
     if(!/^ecash:[qp][qpzry9x8gf2tvdw0s3jn54khce6mua7l]{41}$/.test(address))throw Error("Use a full ecash: mainnet address.");
-    const alphabet="qpzry9x8gf2tvdw0s3jn54khce6mua7l";
-    const data=[...address.slice(6)].map(c=>alphabet.indexOf(c));
+    const data=[...address.slice(6)].map(c=>cashAlphabet.indexOf(c));
     if((data[1]>>2)!==0||(data[33]&3)!==0)throw Error("Unsupported eCash address type or size.");
-    const generators=[0x98f2bc8e61n,0x79b76d99e2n,0xf33e5fb3c4n,0xae2eabe2a8n,0x1e4f43e470n];
-    let checksum=1n;
-    for(const n of [..."ecash"].map(c=>c.charCodeAt(0)&31).concat([0],data)){
-      const top=checksum>>35n;
-      checksum=((checksum&0x07ffffffffn)<<5n)^BigInt(n);
-      for(let i=0;i<5;i++)if((top>>BigInt(i))&1n)checksum^=generators[i];
-    }
-    if(checksum!==1n)throw Error("Invalid eCash address checksum.");
+    if(cashPolymod(data)!==1n)throw Error("Invalid eCash address checksum.");
     return address;
   }
-  function messageDraft(address,amount,message) {
+  async function linkedEcashAddress(currency,value) {
+    if(["ecash","xec"].includes(currency))return normalizeEcashAddress(value);
+    if(!["bitcoin","bsv","bitcoincash"].includes(currency) || !/^1[1-9A-HJ-NP-Za-km-z]{25,34}$/.test(value))
+      throw Error("Load a legacy Bitcoin mainnet P2PKH address (1…) or an eCash CashAddr.");
+    const bytes=await root.CHISEL.base58CheckDecode(value);
+    if(bytes.length!==21||bytes[0]!==0)throw Error("Use a legacy Bitcoin mainnet P2PKH address.");
+    const data=[];let pending=0,bits=0;
+    for(const byte of bytes){
+      pending=(pending<<8)|byte;bits+=8;
+      while(bits>=5){bits-=5;data.push((pending>>bits)&31);}
+      pending&=(1<<bits)-1;
+    }
+    if(bits)data.push(pending<<(5-bits));
+    const checksum=cashPolymod(data.concat(Array(8).fill(0)))^1n;
+    for(let i=7;i>=0;i--)data.push(Number((checksum>>BigInt(i*5))&31n));
+    return normalizeEcashAddress("ecash:"+data.map(n=>cashAlphabet[n]).join(""));
+  }
+  function paymentDraft(address,amount) {
     const recipient=normalizeEcashAddress(address), entered=String(amount||"").trim();
     if(!/^(0|[1-9]\d{0,13})(\.\d{1,2})?$/.test(entered))throw Error("Enter an XEC amount with no more than two decimal places.");
     const [whole,fraction=""]=entered.split(".");
     const sats=BigInt(whole)*100n+BigInt(fraction.padEnd(2,"0"));
-    if(sats<546n||sats>2100000000000000n)throw Error("The attached payment must be at least 5.46 XEC and within the native money range.");
+    if(sats<546n||sats>2100000000000000n)throw Error("The payment must be at least 5.46 XEC and within the native money range.");
+    const normalizedAmount=(sats/100n).toString()+"."+(sats%100n).toString().padStart(2,"0");
+    const uri=recipient+"?amount="+normalizedAmount;
+    return Object.freeze({recipient,amount:normalizedAmount,uri,cashtabUrl:"https://cashtab.com/#/send?bip21="+encodeURIComponent(uri)});
+  }
+  function messageDraft(address,amount,message) {
+    const payment=paymentDraft(address,amount);
+    const {recipient,amount:normalizedAmount}=payment;
     if(typeof message!=="string"||!message.trim())throw Error("Enter a public message.");
     const bytes=new TextEncoder().encode(message);
     if(bytes.length>215)throw Error("Message exceeds 215 UTF-8 bytes.");
@@ -146,8 +172,7 @@
     const push=bytes.length<=75?hex(bytes.length):"4c"+hex(bytes.length);
     const opReturnRaw="0400746162"+push+Array.from(bytes,hex).join("");
     if(opReturnRaw.length/2>222)throw Error("Native OP_RETURN exceeds 223 bytes including opcode.");
-    const normalizedAmount=(sats/100n).toString()+"."+(sats%100n).toString().padStart(2,"0");
-    const uri=recipient+"?amount="+normalizedAmount+"&op_return_raw="+opReturnRaw;
+    const uri=payment.uri+"&op_return_raw="+opReturnRaw;
     const encoded=encodeURIComponent(uri);
     return Object.freeze({recipient,amount:normalizedAmount,messageBytes:bytes.length,opReturnRaw,scriptHex:"6a"+opReturnRaw,uri,
       cashtabUrl:"https://cashtab.com/#/send?bip21="+encoded,walletUrl:"https://pay.e.cash/?bip21="+encoded});
@@ -207,7 +232,7 @@
     }).finally(()=>{messagesPending=null;});
     return messagesPending;
   }
-  root.CHISEL_ASSET_MARKET={indexAssets,series,iconUrl,indexMessages,indexMarkerSnapshot,messagesFor,ecosystemServices,normalizeEcashAddress,messageDraft,load,loadMessages,get dataset(){return cached;}};
+  root.CHISEL_ASSET_MARKET={indexAssets,series,iconUrl,indexMessages,indexMarkerSnapshot,messagesFor,ecosystemServices,normalizeEcashAddress,linkedEcashAddress,paymentDraft,messageDraft,load,loadMessages,get dataset(){return cached;}};
   if(!root.document)return;
   const doc=root.document, $=id=>doc.getElementById(id);
   const make=(tag,value,cls)=>{const node=doc.createElement(tag);if(value!==undefined&&value!==null)node.textContent=value;if(cls)node.className=cls;return node;};
@@ -239,7 +264,7 @@
   function stats(items){const box=make("div",null,"market-statgrid");for(const [name,value] of items)box.append(add(make("div",null,"market-stat"),make("span",name,"market-muted"),make("strong",value)));return box;}
   function tags(a){const box=make("div",null,"market-tags");box.append(tag(a.kind==="unknown"?"Type unindexed":a.kind));if(a.agora)box.append(tag("Agora sample"));if(a.drops)box.append(tag("Drop sample"));return box;}
   function showAsset(a){state.asset=a.id;state.view="gallery";draw();saveRoute(true);}
-  function showView(view){state.view=view;state.asset=null;draw();saveRoute(true);}
+  function showView(view){state.view=view;state.asset=null;if(!cached&&view!=="send")open();else draw();saveRoute(true);}
   function filterAssets(assets){
     const q=state.query.toLowerCase();
     return assets.filter(a=>(state.filter==="all"||state.filter==="agora"&&a.agora||state.filter==="drop"&&a.drops||a.kind===state.filter)&&
@@ -350,15 +375,104 @@
     u.searchParams.set("data",new URL("../"+m.rawPath,safeSnapshotUrl()).href);
     root.location.href=u.href;
   }
+  let balanceRead;
+  function xecBalance(address, refresh) {
+    if(!refresh && balanceRead?.address===address && Date.now()-balanceRead.started<30000)return balanceRead.promise;
+    let timeout;
+    const result=Promise.race([
+      import("./chisel.ecash.js?rev=20261221-xec-balance-v21087").then(mod =>
+        mod.nativeAddressBalance(mod.chronikClient(),address).then(value => ({
+          total:mod.formatXec(value.confirmedSats+value.pendingSats+value.excludedSats),
+          confirmed:mod.formatXec(value.confirmedSats),
+          pending:mod.formatXec(value.pendingSats),
+          excluded:mod.formatXec(value.excludedSats)
+        }))),
+      new Promise((_,reject)=>{timeout=setTimeout(()=>reject(Error("Balance check timed out.")),10000);})
+    ]).finally(()=>clearTimeout(timeout));
+    const reading={address,started:Date.now(),promise:result};
+    balanceRead=reading;
+    result.catch(()=>{if(balanceRead===reading)balanceRead=null;});
+    return result;
+  }
+  function accountControls(section, visible) {
+    const card=$("portalPersonalAccount"), source=$("portalPersonalAccountAddress");
+    const output=make("code",null,"market-id"), status=make("p","", "market-muted");
+    output.hidden=true;status.setAttribute("role","status");
+    const explorer=link("eCash address history");explorer.hidden=true;
+    const refresh=button("Refresh XEC balance",()=>sync(true));refresh.hidden=true;
+    section.append(output,status,add(make("div",null,"actions"),explorer,refresh));
+    let last=null, generation=0;
+    async function sync(force=false) {
+      const on=visible();
+      if(section.hidden!==!on)section.hidden=!on;
+      const active=card?.hidden===false?(card.dataset.currency||""):"";
+      const value=active?source?.textContent.trim():"";
+      const id=on?active+"|"+value:"";
+      if(!force&&id===last)return;
+      last=id;const ticket=++generation;
+      output.hidden=explorer.hidden=refresh.hidden=true;
+      output.textContent="";explorer.removeAttribute("href");
+      if(!on)return;
+      if(!value){status.textContent="Load your Chisel identity under Account to check its XEC balance.";return;}
+      let address;
+      try{address=await linkedEcashAddress(active,value);}
+      catch(error){if(ticket===generation)status.textContent=error.message;return;}
+      if(ticket!==generation)return;
+      output.textContent=address;output.hidden=false;
+      explorer.href="https://explorer.e.cash/address/"+encodeURIComponent(address);explorer.hidden=false;
+      status.textContent="Checking eCash balance…";
+      try{
+        const funds=await xecBalance(address,force);
+        if(ticket!==generation)return;
+        status.textContent=funds.total+" XEC total · "+funds.confirmed+" confirmed regular XEC"+
+          (funds.pending==="0.00"?"":" · "+funds.pending+" unconfirmed")+
+          (funds.excluded==="0.00"?"":" · "+funds.excluded+" in token or coinbase outputs");
+      }catch(_){if(ticket===generation)status.textContent="XEC balance unavailable. Try refreshing.";}
+      finally{if(ticket===generation)refresh.hidden=false;}
+    }
+    return sync;
+  }
+  let syncMarketAccount;
+  function marketAccount(){
+    const section=add(make("section",null,"market-panel"),make("h2","Your XEC address"));
+    panel.append(section);
+    syncMarketAccount=accountControls(section,()=>dialog.open&&section.isConnected);
+    syncMarketAccount();
+  }
+  function sendView(){
+    panel.append(title("Send XEC","Prepare a payment and review it in your own wallet."));
+    marketAccount();
+    const address=make("input"), amount=make("input");
+    address.type="text";address.placeholder="ecash:…";address.autocomplete="off";address.spellcheck=false;
+    amount.type="text";amount.placeholder="5.46";amount.inputMode="decimal";amount.autocomplete="off";
+    const preview=make("p","Enter the recipient and amount.","market-muted");preview.setAttribute("role","status");
+    const review=link("Review in Cashtab");review.hidden=true;review.referrerPolicy="no-referrer";
+    panel.append(add(make("section",null,"market-panel"),
+      add(make("div",null,"market-compose-fields"),control("Recipient eCash address",address),control("Amount in XEC",amount)),
+      preview,review,
+      make("p","Chisel does not choose the sending account, sign, or broadcast. In Cashtab, check the source, recipient, amount, and network fee before approving.","market-muted")));
+    function update(){
+      review.hidden=true;review.removeAttribute("href");
+      if(!address.value.trim()||!amount.value.trim()){preview.textContent="Enter the recipient and amount.";return;}
+      try{
+        const draft=paymentDraft(address.value,amount.value);
+        preview.textContent=draft.amount+" XEC to "+draft.recipient+" · network fee additional";
+        review.href=draft.cashtabUrl;review.hidden=false;
+      }catch(error){preview.textContent=error.message;}
+    }
+    for(const input of [address,amount])input.addEventListener("input",update);
+  }
   function ecosystemView(data){
     panel.append(title("eCash","Explore the ledger, its applications and public communications"));
     const shortcut=add(make("div",null,"market-ecosystem-nav"),
       button("Tokens & marketplace",()=>showView("gallery")),
       button("Messages",()=>{state.messageToken="";showView("messages");}),
       button("Compose a message",()=>showView("compose")),
+      button("Send XEC",()=>showView("send")),
       button("Distributions",()=>showView("distributions")),
       button("Interactions",()=>showView("interactions")));
     panel.append(shortcut);
+    marketAccount();
     const services=ecosystemServices(data.profile);
     const apps=add(make("section",null,"market-panel"),make("h2","Ecosystem applications"));
     if(!services.length)apps.append(make("p","The dated ledger profile has no service directory yet.","market-muted"));
@@ -484,29 +598,32 @@
     panel.append(dated,drops,voices);
   }
   function draw(){
-    if(!dialog?.open||!cached)return;
+    if(!dialog?.open||(!cached&&state.view!=="send"))return;
     if(resize){resize.disconnect();resize=null;}
     for(const b of $("marketTabs").querySelectorAll("button"))b.setAttribute("aria-pressed",String(b.dataset.view===state.view||(state.view==="compose"&&b.dataset.view==="messages")));
     panel.replaceChildren();
+    syncMarketAccount=null;
+    if(state.view==="send"){sendView();return;}
     if(state.asset){const a=cached.assets.find(a=>a.id===state.asset);if(a){assetDetail(cached,a);return;}state.asset=null;}
     if(state.view==="ecosystem")ecosystemView(cached);else if(state.view==="compose")composeView();else if(state.view==="distributions")distributions(cached);else if(state.view==="interactions")interactionView(cached);else if(state.view==="messages")messagesView(cached);else createGallery(cached);
   }
   async function open(){
     if(!dialog)return;
     if(!dialog.open){focusBefore=doc.activeElement;dialog.showModal();saveRoute(true);}
-    if(cached){draw();return;}
+    if(cached || state.view==="send"){draw();return;}
     const ticket=++request;panel.replaceChildren(make("p","Loading published eCash data…"));
     try{await load();if(dialog.open&&ticket===request)draw();}
     catch(error){if(dialog.open&&ticket===request)panel.replaceChildren(make("h1","Marketplace unavailable"),make("p",error.message||"Could not load the public snapshot."),button("Retry",open));}
   }
   function close(){
     if(dialog?.open)dialog.close();
+    syncMarketAccount?.();
     request++;if(resize){resize.disconnect();resize=null;}saveRoute(false);
     if(focusBefore?.focus)focusBefore.focus();
   }
   function bind(){
     dialog=$("chiselMarketplace");if(!dialog)return;panel=$("marketContent");
-    for(const [view,name] of [["ecosystem","Ecosystem"],["gallery","Tokens"],["distributions","Distributions"],["interactions","Interactions"],["messages","Messages"]]){
+    for(const [view,name] of [["ecosystem","Ecosystem"],["gallery","Tokens"],["distributions","Distributions"],["interactions","Interactions"],["messages","Messages"],["send","Send XEC"]]){
       const b=button(name,()=>showView(view));b.dataset.view=view;$("marketTabs").append(b);
     }
     $("marketClose").addEventListener("click",close);
@@ -514,15 +631,29 @@
     for(const trigger of doc.querySelectorAll("[data-open-marketplace]"))trigger.addEventListener("click",()=>{
       const menu=$("appMenu");if(menu)menu.open=false;
       const view=trigger.dataset.marketView;
-      if(["ecosystem","gallery","distributions","interactions","messages"].includes(view)){
+      if(["ecosystem","gallery","distributions","interactions","messages","send"].includes(view)){
         state.view=view;state.asset=null;state.messageToken="";
       }
       open();
     });
     if(new URL(root.location.href).searchParams.get("ecosystem")==="ecash") $("marketClose").textContent="Return to eCash records";
+    const inline=$("portalXecAccount");
+    const syncInline=inline&&accountControls(inline,()=>{
+      if(doc.body.dataset.mode!=="portal")return false;
+      const scope=root.CHISEL_ECOSYSTEM?.active();
+      if(scope)return scope.id==="ecash";
+      const checked=doc.querySelectorAll(".portalSourceFilterGrid input:checked");
+      return checked.length===1&&checked[0].id==="portalFilterEcash";
+    });
+    const sync=()=>{syncInline?.();syncMarketAccount?.();};
+    const account=$("portalPersonalAccount");
+    if(account)new MutationObserver(sync).observe(account,{subtree:true,childList:true,characterData:true,attributes:true,attributeFilter:["hidden","data-currency"]});
+    doc.addEventListener("change",e=>{if(e.target.closest?.(".portalSourceFilterGrid"))sync();});
+    doc.addEventListener("click",e=>{if(e.target.closest?.(".portalSourceFilterActions"))setTimeout(sync,0);});
+    root.addEventListener("chisel:mode",sync);sync();
     const query=new URL(root.location.href).searchParams;
     if(query.get("app")==="marketplace"){
-      if(["ecosystem","gallery","distributions","interactions","messages","compose"].includes(query.get("marketView")))state.view=query.get("marketView");
+      if(["ecosystem","gallery","distributions","interactions","messages","compose","send"].includes(query.get("marketView")))state.view=query.get("marketView");
       if(TOKEN.test(query.get("messageToken")||""))state.messageToken=query.get("messageToken");
       if(query.get("asset")==="native"||TOKEN.test(query.get("asset")||""))state.asset=query.get("asset");
       open();

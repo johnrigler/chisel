@@ -2570,7 +2570,7 @@
       setInterval(tick, 1000);
     })();
   </script>
-  <script src="js/chisel.version.js?rev=20261220-ecosystem-link-v21086"></script>
+  <script src="js/chisel.version.js?rev=20261221-xec-balance-v21087"></script>
   <main inert>
     <section class="panel">
       <div class="modeNav" aria-label="Chisel modes">
@@ -3231,6 +3231,11 @@
             <button class="secondaryButton" type="button" data-mode-target="send">ADD RECORD</button>
             <a id="portalPersonalAccountExplorer" class="secondaryButton" href="#">VERIFY ADDRESS</a>
           </div>
+        </section>
+
+        <section class="panel" id="portalXecAccount" aria-label="Your eCash address and balance" hidden>
+          <h2>Your XEC address</h2>
+          <div class="actions"><button class="secondaryButton" type="button" data-open-marketplace data-market-view="send">Send XEC</button></div>
         </section>
 
         <section class="panel portalStreamPanel">
@@ -4048,6 +4053,6 @@
       <footer class="market-muted"><a href="https://johnrigler.github.io/chisel_2026/ledger-registry/#ecash-mainnet/home" target="_blank" rel="noopener noreferrer">eCash ledger register</a></footer>
     </div>
   </dialog>
-  <script src="js/chisel.marketplace.js?rev=20261220-ecosystem-v21085"></script>
+  <script src="js/chisel.marketplace.js?rev=20261221-xec-balance-v21087"></script>
 </body>
 </html>

@@ -77,3 +77,19 @@ test('XEC units and endpoint restrictions are explicit', () => {
   assert.equal(endpointUrl('https://chronik.e.cash/'), 'https://chronik.e.cash');
   for (const url of ['http://example.com', 'https://key@example.com', 'https://example.com?a=1', 'file:///tmp/a']) assert.throws(() => endpointUrl(url));
 });
+
+test('address balance counts confirmed, pending and excluded sats separately', async () => {
+  const {nativeAddressBalance} = await import('../js/chisel.ecash.js');
+  const testCoins = snapshot(
+    coin(12345n, 'aa'.repeat(32), {blockHeight:123}),
+    coin(42n, 'bb'.repeat(32), {blockHeight:-1}),
+    coin(546n, 'cc'.repeat(32), {blockHeight:123, token:{atoms:99n}}),
+    coin(5000n, 'dd'.repeat(32), {blockHeight:123, isCoinbase:true})
+  );
+  const client = {address(a){assert.equal(a,ADDRESS);return {utxos:async()=>testCoins};}};
+  assert.deepEqual(await nativeAddressBalance(client,ADDRESS),{confirmedSats:12345n,pendingSats:42n,excludedSats:5546n});
+  testCoins.utxos.push(testCoins.utxos[0]);
+  await assert.rejects(nativeAddressBalance(client,ADDRESS),/duplicate/);
+  testCoins.outputScript = '00';
+  await assert.rejects(nativeAddressBalance(client,ADDRESS),/different address script/);
+});
