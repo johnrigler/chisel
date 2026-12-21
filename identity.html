@@ -2,6 +2,7 @@
 <html lang="en">
 <head>
 <meta charset="utf-8">
+<meta name="referrer" content="no-referrer">
 <meta name="viewport" content="width=device-width,initial-scale=1">
 <title data-chisel-release-title="Identity">Chisel Identity</title>
 <style>
@@ -46,6 +47,16 @@ code { overflow-wrap: anywhere; color: #c5f467; }
 .challenge { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; }
 .challenge label { display: grid; gap: 5px; }
 .hidden { display: none !important; }
+#assetRows { display: grid; gap: 8px; min-width: 0; }
+.asset-row { display: grid; gap: 6px; border: 1px solid #2c3642; padding: 12px; border-radius: 8px; min-width: 0; }
+.asset-heading { display: flex; flex-wrap: wrap; justify-content: space-between; gap: 6px 12px; }
+.asset-balance { color: #c5f467; overflow-wrap: anywhere; }
+.asset-path, .asset-provider { font-size: .82rem; overflow-wrap: anywhere; }
+#indexControls { display: flex; gap: 8px; align-items: center; }
+#addressIndex { width: 100%; min-width: 0; }
+#importFormat label { display: block; }
+a { color: #a5b4fc; }
+
 @media (max-width:600px) {
   .words { grid-template-columns: repeat(2, minmax(0,1fr)); }
   .challenge { grid-template-columns: 1fr; }
@@ -107,12 +118,16 @@ code { overflow-wrap: anywhere; color: #c5f467; }
     <label for="addressNetwork">Address format</label>
     <select id="addressNetwork">
       <option value="litecoin">Litecoin (LTC)</option>
-      <option value="bitcoin">Bitcoin / BSV / BCH (legacy format)</option>
+      <option value="bitcoin">Bitcoin (BTC)</option>
+      <option value="bsv">Bitcoin SV (BSV; preview)</option>
+      <option value="bitcoincash">Bitcoin Cash (BCH; preview)</option>
+      <option value="ecash">eCash (XEC; preview)</option>
       <option value="mvc">MVC / SPACE (Bitcoin-compatible path)</option>
       <option value="digibyte">DigiByte (DGB)</option>
       <option value="dogecoin">Dogecoin (DOGE)</option>
       <option value="ravencoin">Ravencoin (RVN)</option>
       <option value="polygon">Polygon / EVM</option>
+      <option value="ethereum">Ethereum (ETH; preview)</option>
     </select>
     <div id="derivationControls">
       <label for="derivationMode">Mnemonic derivation</label>
@@ -121,7 +136,18 @@ code { overflow-wrap: anywhere; color: #c5f467; }
         <option value="legacy">Existing Chisel identity (fixed Bitcoin path)</option>
       </select>
       <label for="addressIndex">Address index</label>
-      <input id="addressIndex" type="number" min="0" max="2147483647" step="1" value="0">
+      <div id="indexControls">
+        <button id="previousIndex" type="button" aria-label="Previous address index">−</button>
+        <input id="addressIndex" type="number" min="0" max="2147483647" step="1" value="0">
+        <button id="nextIndex" type="button" aria-label="Next address index">+</button>
+      </div>
+    </div>
+    <div id="importFormat" class="hidden">
+      <label for="keyCompression">Imported public key format</label>
+      <select id="keyCompression">
+        <option value="compressed">Compressed</option>
+        <option value="uncompressed">Uncompressed (older legacy wallets)</option>
+      </select>
     </div>
     <p class="muted" id="keyModeHelp"></p>
     <p class="muted">Derivation: <code id="derivedPath"></code></p>
@@ -146,11 +172,21 @@ code { overflow-wrap: anywhere; color: #c5f467; }
     </div>
     <div class="actions">
       <button id="continue" class="primary" type="button">OPEN CHISEL WITH THIS IDENTITY</button>
+      <a id="assetLink" class="navButton hidden" href="#assetOverview">VIEW CURRENCY ACCOUNTS</a>
     </div>
+  </section>
+  <section id="assetOverview" class="panel hidden">
+    <h2>Currency accounts</h2>
+    <p id="assetMode" class="muted"></p>
+    <p class="muted">Mainnet native balances for these exact addresses, not whole wallet totals. Checking sends public addresses to the configured ledger providers; it never sends recovery words or private keys.</p>
+    <div class="actions"><button id="assetCheck" type="button">CHECK BALANCES</button></div>
+    <p id="assetStatus" class="muted" role="status"></p>
+    <div id="assetRows"></div>
+    <p class="muted">Zcash derivation and shielded accounts are not configured. Tokens, additional account/change paths, and other address types are not scanned.</p>
   </section>
 </main>
 
-<script src="js/chisel.version.js?rev=20261221-portal-scope-v21088"></script>
+<script src="js/chisel.version.js?rev=20261221-identity-assets-v21089"></script>
 <script src="vendor/ethers-6.6.0.umd.min.js"></script>
 <script src="js/chisel.js?rev=20261017-security1"></script>
 <script src="js/chisel.sign.js?rev=20261209-shared-keys-v2982"></script>
@@ -159,7 +195,9 @@ code { overflow-wrap: anywhere; color: #c5f467; }
 <script src="js/chisel.secp256k1.noble.js?20261017-security1"></script>
 <script src="js/chisel.sign.backend.js?20261017-security1"></script>
 <script src="js/chisel.identity.js?rev=20261209-signature-v2983"></script>
-<script src="js/chisel.wallet.js?rev=20261212-pathfinder-v29109"></script>
+<script src="js/chisel.wallet.js?rev=20261221-identity-assets-v21089"></script>
+<script src="js/chisel.networks.js?rev=20261209-shared-keys-v2982"></script>
+<script src="js/chisel.identity.accounts.js?rev=20261221-identity-assets-v21089"></script>
 <script>
 (() => {
   "use strict";
@@ -209,6 +247,31 @@ code { overflow-wrap: anywhere; color: #c5f467; }
   let currentPrivateKey = "";
   let currentIdentity = "";
   let currentPublicKey = "";
+  const assetLink=document.getElementById("assetLink");
+  const keyCompression=document.getElementById("keyCompression");
+  const importFormat=document.getElementById("importFormat");
+  const previousIndex=document.getElementById("previousIndex");
+  const nextIndex=document.getElementById("nextIndex");
+  let accountOverview=null;
+  function clearAccounts(){
+    if(accountOverview)accountOverview.clear();
+    assetLink.classList.add("hidden");
+  }
+  function renderAccounts(derived){
+    if(hasSignRequest||requestParams.get("return")||typeof CHISEL_IDENTITY_ACCOUNTS==="undefined")return;
+    const A=CHISEL_IDENTITY_ACCOUNTS;
+    if(!accountOverview)accountOverview=A.mount(document.getElementById("assetOverview"),document.getElementById("assetRows"),document.getElementById("assetCheck"),document.getElementById("assetStatus"));
+    try{
+      const bip44=currentSource==="mnemonic"&&derivationMode.value!=="legacy";
+      const rows=bip44?A.rowsForPublicKeys(wallet.publicKeysForMnemonic(currentPhrase,A.networks.map(n=>n.id),{index:addressIndex.value,passphrase:currentPassphrase})):
+        A.rowsForKey(derived.publicKey,derived.path,currentCompression);
+      document.getElementById("assetMode").textContent=bip44?
+        "BIP44 · account 0 · external chain (change 0) · address index "+addressIndex.value+". Currency-specific paths; each row corresponds to the same index in Ian Coleman's BIP39 tool.":
+        derived.path?"Existing Chisel fixed-path identity: every address is a representation of the same derived public key.":
+        "Imported single key: every address represents the same key. A private key alone does not contain a seed or sibling derivation paths.";
+      accountOverview.setRows(rows);assetLink.classList.remove("hidden");
+    }catch{clearAccounts();}
+  }
   let challengeIndexes = [];
   let challengeStage = false;
 
@@ -225,7 +288,7 @@ code { overflow-wrap: anywhere; color: #c5f467; }
     addressError.classList.add("hidden");
     if (!currentPublicKey) return;
     try {
-      publicAddressOut.textContent = addressFromPublicKey(currentPublicKey,addressNetwork.value);
+      publicAddressOut.textContent = addressNetwork.value==="ecash"&&typeof CHISEL_IDENTITY_ACCOUNTS!=="undefined"?CHISEL_IDENTITY_ACCOUNTS.cashAddress(currentPublicKey):addressFromPublicKey(currentPublicKey,addressNetwork.value);
       if (currentPrivateKey) {
         const d=wallet.fromPrivateKey(currentPrivateKey,currentCompression,addressNetwork.value);
         convertedWif.value=d.wif || d.privateKey;
@@ -249,7 +312,7 @@ code { overflow-wrap: anywhere; color: #c5f467; }
         wallet.fromPrivateKey(importedPrivateKey,currentCompression,addressNetwork.value);
       showIdentity(d,false);
     } catch(error) {
-      currentPrivateKey="";currentPublicKey="";currentIdentity="";
+      clearAccounts();currentPrivateKey="";currentPublicKey="";currentIdentity="";
       publicAddressOut.textContent="";convertedWif.value="";identityOut.textContent="";
       derivedPath.textContent="";continueButton.disabled=true;
       addressError.textContent=error.message||String(error);addressError.classList.remove("hidden");
@@ -259,6 +322,17 @@ code { overflow-wrap: anywhere; color: #c5f467; }
   addressNetwork.addEventListener("change",refreshSelection);
   derivationMode.addEventListener("change",refreshSelection);
   addressIndex.addEventListener("input",refreshSelection);
+  function moveIndex(delta){
+    const i=Number(addressIndex.value);
+    if(addressIndex.disabled||!Number.isSafeInteger(i)||i+delta<0||i+delta>2147483647)return;
+    addressIndex.value=String(i+delta);refreshSelection();
+  }
+  previousIndex.addEventListener("click",()=>moveIndex(-1));
+  nextIndex.addEventListener("click",()=>moveIndex(1));
+  keyCompression.addEventListener("change",()=>{
+    if(currentSource!=="wif")return;
+    currentCompression=keyCompression.value==="compressed";refreshSelection();
+  });
   showConvertedWif.addEventListener("change",()=>{
     convertedWif.type=showConvertedWif.checked?"text":"password";
   });
@@ -277,6 +351,10 @@ code { overflow-wrap: anywhere; color: #c5f467; }
     if(currentSource==="wif") derivationControls.classList.add("hidden");
     else derivationControls.classList.remove("hidden");
     addressIndex.disabled=derivationMode.value==="legacy";
+    previousIndex.disabled=addressIndex.disabled||Number(addressIndex.value)<=0;
+    nextIndex.disabled=addressIndex.disabled||Number(addressIndex.value)>=2147483647;
+    if(currentSource==="wif"){importFormat.classList.remove("hidden");keyCompression.value=currentCompression?"compressed":"uncompressed";}
+    else importFormat.classList.add("hidden");
     derivedPath.textContent=derived.path||"Imported single key (no derivation path)";
     keyModeHelp.textContent=currentSource==="wif"?"Changing currencies preserves the same private key and compression.":
       derivationMode.value==="legacy"?"Fixed-path recovery: changing currency changes only the representation.":
@@ -296,9 +374,12 @@ code { overflow-wrap: anywhere; color: #c5f467; }
       continueButton.textContent = "SIGN & RETURN";
     } else {
       signRequest.classList.add("hidden");
-      continueButton.textContent = requestParams.get("return") ? "RETURN WITH THIS IDENTITY" : addressNetwork.value === "polygon" ? "OPEN POLYGON SEND WITH THIS IDENTITY" : "OPEN CHISEL WITH THIS IDENTITY";
+      const supported=["litecoin","bitcoin","digibyte","ravencoin","polygon"].includes(addressNetwork.value);
+      continueButton.textContent = requestParams.get("return") ? "RETURN WITH THIS IDENTITY" : addressNetwork.value === "polygon" ? "OPEN POLYGON SEND WITH THIS IDENTITY" : supported ? "OPEN CHISEL WITH THIS IDENTITY" : "ADDRESS PREVIEW ONLY";
+      continueButton.disabled=!supported&&!requestParams.get("return");
     }
     result.classList.remove("hidden");
+    renderAccounts(derived);
     if(scroll) result.scrollIntoView({ behavior: "smooth", block: "start" });
   }
 
@@ -369,12 +450,14 @@ code { overflow-wrap: anywhere; color: #c5f467; }
     generated.classList.remove("hidden");
     recovery.classList.add("hidden");
     result.classList.add("hidden");
+    clearAccounts();currentSource="";currentPrivateKey="";currentPublicKey="";currentIdentity="";importedPrivateKey="";currentPassphrase="";
   });
 
   recover.addEventListener("click", () => {
     recovery.classList.remove("hidden");
     generated.classList.add("hidden");
     result.classList.add("hidden");
+    clearAccounts();currentSource="";currentPrivateKey="";currentPublicKey="";currentIdentity="";importedPrivateKey="";currentPassphrase="";
     phrase.focus();
   });
 

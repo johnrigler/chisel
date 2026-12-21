@@ -1,0 +1,126 @@
+import assert from 'node:assert/strict';
+import {readFile} from 'node:fs/promises';
+import {createRequire} from 'node:module';
+import vm from 'node:vm';
+import test from 'node:test';
+const require=createRequire(import.meta.url);
+const ethers=require('../vendor/ethers-6.6.0.umd.min.js');
+const sources=await Promise.all(['js/chisel.sign.js','js/chisel.wallet.js','js/chisel.identity.accounts.js'].map(p=>readFile(new URL('../'+p,import.meta.url),'utf8')));
+const phrase='abandon abandon abandon abandon abandon abandon abandon abandon abandon abandon abandon about';
+const scalar='0'.repeat(63)+'1';
+function fixture(fetch=()=>{throw Error('unexpected request');}){
+  const context=vm.createContext({ethers,fetch,setTimeout,clearTimeout,AbortController});
+  for(const s of sources)vm.runInContext(s,context);
+  return {W:context.CHISEL_WALLET,A:context.CHISEL_IDENTITY_ACCOUNTS};
+}
+test('same index uses exact Ian Coleman-style paths and only returns public data',()=>{
+  const {W,A}=fixture();
+  const paths={bitcoin:0,litecoin:2,digibyte:20,dogecoin:3,ravencoin:175,bsv:236,bitcoincash:145,ecash:899,mvc:0,polygon:60,ethereum:60};
+  for(const index of [0,1,2]){
+    const children=W.publicKeysForMnemonic(phrase,A.networks.map(n=>n.id),{index});
+    const rows=A.rowsForPublicKeys(children);
+    for(const child of children){
+      assert.equal(child.path,"m/44'/"+paths[child.network]+"'/0'/0/"+index);
+      assert.equal(child.publicKey,W.derive(phrase,child.network,{index}).publicKey);
+      assert.deepEqual(Object.keys(child).sort(),['network','path','publicKey']);
+    }
+    for(const row of rows){
+      const child=children.find(x=>x.network===row.id);
+      assert.equal(row.path,child.path);
+      assert.equal(row.address,row.id==='ecash'?A.cashAddress(child.publicKey):W.addressFromPublicKey(child.publicKey,row.id));
+    }
+    const byId=id=>rows.find(r=>r.id===id);
+    assert.notEqual(byId('digibyte').address,byId('dogecoin').address);
+    assert.equal(byId('polygon').address,byId('ethereum').address);
+    assert.equal(byId('bitcoin').address,byId('mvc').address);
+    assert.doesNotMatch(JSON.stringify(rows),/privateKey|publicKey|abandon|passphrase/);
+  }
+});
+test('single imported scalar retains one identity and separate public addresses on each ledger',()=>{
+  const {W,A}=fixture(), d=W.fromPrivateKey(scalar,true,'digibyte');
+  const rows=A.rowsForKey(d.publicKey,undefined,true), byId=id=>rows.find(r=>r.id===id);
+  assert.equal(byId('bitcoin').address,'1BgGZ9tcN4rm9KBzDn7KprQz87SZ26SAMH');
+  assert.equal(byId('ecash').address,'ecash:qp63uahgrxged4z5jswyt5dn5v3lzsem6cacy2kzvq');
+  assert.equal(byId('digibyte').address,byId('dogecoin').address);
+  assert.notEqual(byId('digibyte').id,byId('dogecoin').id);
+  assert.equal(byId('bitcoin').address,byId('bsv').address);
+  assert.equal(byId('bitcoin').address,byId('bitcoincash').address);
+  assert.equal(byId('polygon').address,byId('ethereum').address);
+  assert.ok(rows.every(r=>r.path.includes('no path')));
+  assert.notEqual(A.rowsForKey(d.publicKey,undefined,false)[0].address,rows[0].address);
+  assert.throws(()=>A.rowsForKey('0x'+scalar),/public key/);
+  const fixed=W.derive(phrase,'digibyte',{legacy:true});
+  assert.ok(A.rowsForKey(fixed.publicKey,fixed.path,true).every(r=>r.path==="m/44'/0'/0'/0/0"));
+});
+test('identical DGB and DOGE address queries different providers, exact units, no secrets',async()=>{
+  const calls=[], {W,A}=fixture(async(url,options)=>{
+    calls.push({url,options});
+    const address=decodeURIComponent(url.split('/').at(-1)==='balance'?url.split('/').at(-2):url.split('/').at(-1));
+    const data=url.includes('digiexplorer')?{address,chain_stats:{funded_txo_sum:400000000,spent_txo_sum:100000000},mempool_stats:{funded_txo_sum:0,spent_txo_sum:100000000}}:{address,balance:500000000,unconfirmed_balance:100000000,final_balance:600000000};
+    return {ok:true,json:async()=>data};
+  });
+  const key=W.fromPrivateKey(scalar,true,'digibyte'),address=key.address;
+  assert.equal((await A.readBalance('digibyte',address)).total,'2.00000000');
+  assert.equal((await A.readBalance('dogecoin',address)).total,'6.00000000');
+  assert.equal(calls.length,2);
+  assert.ok(calls.every(c=>c.url.includes(address)&&c.options.credentials==='omit'&&c.options.referrerPolicy==='no-referrer'&&!c.options.body));
+  assert.ok(!JSON.stringify(calls).includes(scalar));
+  await assert.rejects(A.readBalance('dogecoin',scalar));
+  assert.equal(calls.length,2);
+});
+test('failure and malformed balances are errors; valid empty balance is zero',async()=>{
+  let result={ok:false,status:503};
+  const {W,A}=fixture(async()=>result);
+  const address=W.fromPrivateKey(scalar,true,'bitcoin').address;
+  await assert.rejects(A.readBalance('bitcoin',address),/503/);
+  result={ok:true,json:async()=>({address,chain_stats:{funded_txo_sum:0,spent_txo_sum:0}})};
+  await assert.rejects(A.readBalance('bitcoin',address));
+  result={ok:true,json:async()=>({address,chain_stats:{funded_txo_sum:0,spent_txo_sum:0},mempool_stats:{funded_txo_sum:0,spent_txo_sum:0}})};
+  assert.equal((await A.readBalance('bitcoin',address)).total,'0.00000000');
+  await assert.rejects(A.readBalance('mvc',address),/No balance reader/);
+});
+test('EVM chains are independently verified and native balances retain full integer precision',async()=>{
+  const calls=[];
+  const {W,A}=fixture(async(url,options)=>{
+    const body=JSON.parse(options.body);calls.push({url,body});
+    return {ok:true,json:async()=>({id:1,result:body.method==='eth_chainId'?(url.includes('polygon')?'0x89':'0x1'):'0x1000000000000001'})};
+  });
+  const addr=W.fromPrivateKey(scalar,true,'polygon').address;
+  const p=await A.readBalance('polygon',addr),e=await A.readBalance('ethereum',addr);
+  assert.equal(p.confirmed,'1.152921504606846977');
+  assert.equal(e.confirmed,p.confirmed);
+  assert.equal(calls.length,4);
+  assert.ok(calls.every(c=>['eth_chainId','eth_getBalance'].includes(c.body.method)));
+  assert.ok(!JSON.stringify(calls).includes(scalar));
+});
+
+test('normal identity form drives overview from the same recovery, index and compression without extra secret entry',async()=>{
+  const html=await readFile(new URL('../identity.html',import.meta.url),'utf8');
+  const script=html.match(/<script>\s*([\s\S]*?)<\/script>/)[1],nodes=new Map(),renders=[];
+  const document={getElementById(id){
+    if(!nodes.has(id))nodes.set(id,{value:id==='addressNetwork'?'digibyte':id==='addressIndex'?'0':'',classList:{add(){},remove(){}},addEventListener(event,fn){this[event]=fn;},scrollIntoView(){}});
+    return nodes.get(id);
+  }};
+  const context=vm.createContext({ethers,document,location:{search:''},URLSearchParams,CHISEL:{shortIdentity:x=>x},alert:message=>assert.fail(message)});
+  for(const s of sources)vm.runInContext(s,context);
+  const original=context.CHISEL_IDENTITY_ACCOUNTS;
+  context.CHISEL_IDENTITY_ACCOUNTS={...original,mount:()=>({setRows:rows=>renders.push(rows),clear:()=>renders.push([])})};
+  vm.runInContext(script,context);
+  nodes.get('importWif').value=scalar;
+  nodes.get('importWifUse').click();
+  assert.equal(nodes.get('importWif').value,'');
+  assert.equal(renders.at(-1).find(r=>r.id==='digibyte').address,nodes.get('publicAddress').textContent);
+  nodes.get('keyCompression').value='uncompressed';nodes.get('keyCompression').change();
+  assert.equal(renders.at(-1).find(r=>r.id==='digibyte').address,nodes.get('publicAddress').textContent);
+  nodes.get('phrase').value=phrase;nodes.get('recoverUse').click();
+  assert.equal(nodes.get('phrase').value,'');
+  for(let i=0;i<3;i++){
+    const row=renders.at(-1).find(r=>r.id==='digibyte');
+    assert.equal(row.path,"m/44'/20'/0'/0/"+i);
+    assert.equal(row.path,nodes.get('derivedPath').textContent);
+    assert.equal(row.address,nodes.get('publicAddress').textContent);
+    nodes.get('nextIndex').click();
+  }
+  nodes.get('derivationMode').value='legacy';nodes.get('derivationMode').change();
+  assert.ok(renders.at(-1).every(r=>r.path==="m/44'/0'/0'/0/0"));
+});

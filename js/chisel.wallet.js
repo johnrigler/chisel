@@ -5,7 +5,8 @@
   const formats = Object.freeze({
     bitcoin:[0,0,128], mvc:[0,0,128], litecoin:[2,48,176],
     digibyte:[20,30,128], dogecoin:[3,30,158], ravencoin:[175,60,128],
-    polygon:[60,null,null]
+    polygon:[60,null,null], ethereum:[60,null,null],
+    bsv:[236,0,128], bitcoincash:[145,0,128], ecash:[899,0,128]
   });
   function format(network) {
     if (!Object.prototype.hasOwnProperty.call(formats,network)) throw new Error("Unknown address format.");
@@ -42,6 +43,18 @@
     const path=pathFor(network,options.index,options.legacy);
     const node=E.HDNodeWallet.fromPhrase(clean,String(options.passphrase||""),path);
     return Object.assign(fromPrivateKey(node.privateKey,true,network),{phrase:clean,path});
+  }
+  // One BIP39 master per overview; export only public children and exact paths.
+  function publicKeysForMnemonic(phrase,networks,options={}) {
+    const clean=String(phrase||"").trim().toLowerCase().replace(/\s+/g," ");
+    const mnemonic=E.Mnemonic.fromPhrase(clean,String(options.passphrase||""));
+    const master=E.HDNodeWallet.fromSeed(mnemonic.computeSeed());
+    const keys=new Map();
+    return networks.map(network=>{
+      const path=pathFor(network,options.index,options.legacy);
+      if(!keys.has(path))keys.set(path,master.derivePath(path).publicKey);
+      return {network,path,publicKey:keys.get(path)};
+    });
   }
   function importKey(input,network) {
     const key=K.decode(input,checksum);
@@ -138,5 +151,5 @@
     await tick();
     return {found:false,checked,total};
   }
-  root.CHISEL_WALLET=Object.freeze({pathFor,addressFromPublicKey,fromPrivateKey,derive,importKey,bitcoinAddress,bitcoinTarget,findBitcoinPath});
+  root.CHISEL_WALLET=Object.freeze({pathFor,addressFromPublicKey,fromPrivateKey,derive,publicKeysForMnemonic,importKey,bitcoinAddress,bitcoinTarget,findBitcoinPath});
 })(typeof window!=="undefined"?window:globalThis);

@@ -8,3 +8,11 @@ Reference: [Ian Coleman BIP39](https://iancoleman.io/bip39/) and [offline releas
 - MVC preview deliberately uses Bitcoin-compatible path and encoding. Other MVC wallets may differ. MVC signing and balance integration remain separate.
 - All supplied fixtures are disposable public test material, never fund them. Run node --test tests/wallet-compatibility.test.mjs tests/identity-address-formats.test.mjs tests/version-release.test.mjs.
 - Send already uses CHISEL.keys.accountFromKey for cross-currency WIF normalization.
+
+## Currency accounts overview
+
+One identity screen owns the seed or imported key. The read-only overview receives public keys/paths, never the seed, passphrase or private keys. It derives the same BIP44 account 0 / change 0 / selected index as the identity selector, using coin types BTC 0, LTC 2, DOGE 3, DGB 20, ETH/POL 60, BCH 145, RVN 175, BSV 236 and XEC 899. MVC deliberately follows Chisel's compatibility path (coin type 0); Polygon deliberately uses the Ethereum path. These are specific paths, not an exhaustive wallet search. Older fork wallets can use the BTC path or imported WIF instead.
+
+Fixed-path and imported WIF modes represent one scalar across address formats; the imported compression selector is shared by the identity and overview. XEC is displayed as mainnet CashAddr. The overview checks native mainnet balances only on an explicit user click. Public address queries can correlate activity; a hosted JavaScript origin is not equivalent to an audited offline tool. No new secret storage or identity handoff is introduced. Existing explicit handoff behavior is unchanged.
+
+Balance provider failures show unavailable, never zero. MVC balance and Zcash derivation are not configured. Tokens, alternative scripts and arbitrary additional account/change branches are not enumerated. 
