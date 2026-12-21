@@ -64,3 +64,39 @@ test('both Portal presentations share the scoped filter and exact lookup cannot 
   const sw=read('service-worker.js');
   assert.match(sw,/chisel\.ecosystem\.js\?rev=/);
 });
+
+test('Zcash and eCash are independent homes; Zcash has no configured identity adapter',()=>{
+  const z=api.profile('zcash'), x=api.profile('ecash');
+  assert.equal(z.planned,true);
+  assert.equal(api.forRow({coin:'ZEC'}).id,'zcash');
+  assert.equal(api.forRow({coin:'XEC'}).id,'ecash');
+  assert.equal(api.matches({coin:'xec'},z),false);
+  assert.equal(api.matches({coin:'zec'},x),false);
+  assert.equal(api.loadedAccountForScope(z,{currency:'zcash',ticker:'ZEC',address:'example'}),null);
+});
+
+test('dedicated account display accepts only a matching loaded public account',()=>{
+  const dgb={currency:'digibyte',ticker:'DGB',address:'D-explicitly-loaded'};
+  const ltc={currency:'litecoin',ticker:'LTC',address:'L-explicitly-loaded'};
+  const polygon={currency:'evm',ticker:'POL',address:'0x-example'};
+  assert.equal(api.loadedAccountForScope(null,dgb),null);
+  assert.equal(api.loadedAccountForScope(api.profile('digibyte'),dgb),dgb);
+  assert.equal(api.loadedAccountForScope(api.profile('digibyte'),ltc),null);
+  assert.equal(api.loadedAccountForScope(api.profile('litecoin'),dgb),null);
+  assert.equal(api.loadedAccountForScope(api.profile('polygon'),polygon),polygon);
+  assert.equal(api.loadedAccountForScope(api.profile('ethereum'),polygon),null);
+  assert.equal(api.loadedAccountForScope(api.profile('bitcoin'),{currency:'bsv',ticker:'BSV',address:'shared'}),null);
+});
+
+test('multi-currency shell hides wallet and isolated panels; filtering XEC alone is not an ecosystem home',()=>{
+  const html=read('index.html'), market=read('js/chisel.marketplace.js'), portal=read('js/chisel.portal.js');
+  assert.match(html,/id="portalHeaderScope"[^>]*>Multi-currency/);
+  assert.match(html,/body\[data-mode="portal"\] #headerIdentity,\s*body\[data-mode="portal"\] #headerAddressQrButton\s*\{\s*display:none !important/);
+  assert.match(html,/body:not\(\[data-ecosystem="mvc"\]\) #portalMvcDiscovery/);
+  assert.match(html,/body:not\(\[data-ecosystem="bsv"\]\) #portalCustodianPanel/);
+  assert.match(html,/id="portalDgbTools"[^>]*hidden/);
+  assert.match(html,/id="portalZcashUnavailable"[^>]*hidden/);
+  assert.match(market,/return root\.CHISEL_ECOSYSTEM\?\.active\(\)\?\.id==="ecash";/);
+  assert.doesNotMatch(market,/checked\.length===1&&checked\[0\]\.id==="portalFilterEcash"/);
+  assert.doesNotMatch(portal,/loadPersonalAccountStream\(state\.personalAccount,\s*\{filterResults:false/);
+});

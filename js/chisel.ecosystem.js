@@ -17,7 +17,8 @@
     {id:"litecoin", name:"Litecoin", ticker:"LTC", coin:"litecoin", about:"Browse Litecoin public content and Thunderwords.", links:[["Explorer","https://blockchair.com/litecoin"]]},
     {id:"digibyte", name:"DigiByte", ticker:"DGB", coin:"digibyte", about:"Browse DigiByte public records and Chisel's address-based Thunderwords.", links:[]},
     {id:"ravencoin", name:"Ravencoin", ticker:"RVN", coin:"ravencoin", about:"Browse Ravencoin public records and Chisel's address-based Thunderwords.", links:[]},
-    {id:"dogecoin", name:"Dogecoin", ticker:"DOGE", coin:"dogecoin", about:"Browse Dogecoin public content and Thunderwords.", links:[]}
+    {id:"dogecoin", name:"Dogecoin", ticker:"DOGE", coin:"dogecoin", about:"Browse Dogecoin public content and Thunderwords.", links:[]},
+    {id:"zcash", name:"Zcash", ticker:"ZEC", coin:"zcash", about:"Dedicated Zcash home, separate from eCash (XEC).", links:[], planned:true}
   ];
   const byId = new Map(profiles.map(p => [p.id, p]));
   const profile = id => byId.get(id) || null;
@@ -34,7 +35,8 @@
   }
   function forRow(row) {
     if (!row || !root.CHISEL_PORTAL_STORE) return null;
-    const coin = root.CHISEL_PORTAL_STORE.canonicalCoinForRow(row);
+    const rawCoin = root.CHISEL_PORTAL_STORE.canonicalCoinForRow(row);
+    const coin = rawCoin === "zec" ? "zcash" : rawCoin;
     const chain = coin === "evm" ? evmChain(row) : null;
     return profiles.find(p => p.coin === coin && (coin !== "evm" || p.chain === chain)) || null;
   }
@@ -62,7 +64,20 @@
       link.textContent = p.name + " home";
     } else link.removeAttribute("href");
   }
-  const api = {profiles, profile, fromUrl, active, forRow, matches, homeUrl, homeForRow, updateRecordLink};
+  // The active Send network and generated addresses are not evidence of the
+  // public identity explicitly loaded for this ecosystem.
+  function loadedAccountForScope(scope, account) {
+    if (!scope || scope.planned || !account || !account.address) return null;
+    const currency = String(account.currency || "").toLowerCase();
+    const ticker = String(account.ticker || "").toUpperCase();
+    if (scope.coin === "evm") {
+      const network = currency === "polygon" || (currency === "evm" && ticker === "POL") ? "polygon"
+        : currency === "ethereum" || (currency === "evm" && ticker === "ETH") ? "ethereum" : "";
+      return network === scope.id ? account : null;
+    }
+    return currency === scope.coin && ticker === scope.ticker ? account : null;
+  }
+  const api = {profiles, profile, fromUrl, active, forRow, matches, homeUrl, homeForRow, updateRecordLink, loadedAccountForScope};
   root.CHISEL_ECOSYSTEM = Object.freeze(api);
 
   function bind() {
@@ -76,6 +91,8 @@
       select.value = scope?.id || "";
       select.addEventListener("change", () => root.location.assign(homeUrl(select.value, root.location.href)));
     }
+    const header = doc.getElementById("portalHeaderScope");
+    if (header) header.textContent = scope ? scope.name + " · " + scope.ticker : "Multi-currency";
     const panel = doc.getElementById("portalEcosystemHome");
     if (!panel || !scope) return;
     doc.body.dataset.ecosystem = scope.id;
@@ -91,9 +108,51 @@
     }
     doc.getElementById("portalEcosystemEcashTools").hidden = scope.id !== "ecash";
     doc.getElementById("portalEcosystemPolygonTools").hidden = scope.id !== "polygon";
+    const dgb = doc.getElementById("portalDgbTools");
+    if (dgb) dgb.hidden = scope.id !== "digibyte";
+    const planned = doc.getElementById("portalZcashUnavailable");
+    if (planned) planned.hidden = !scope.planned;
+    const builder = doc.getElementById("portalAddressBuilder");
+    if (builder && scope.id === "digibyte") {
+      // Move the existing tool, retaining its single implementation and IDs.
+      dgb?.append(builder);
+      const lookup = doc.getElementById("portalAddressLookup");
+      if (lookup) dgb?.append(lookup);
+      builder.open = true;
+      doc.getElementById("portalDgbAddressBuilder")?.addEventListener("click", () => {
+        builder.open = true;
+        builder.scrollIntoView({block:"nearest"});
+        doc.getElementById("portalMacPhrase")?.focus();
+      });
+    }
+    const accountPanel = doc.getElementById("portalScopeAccount");
+    const card = doc.getElementById("portalPersonalAccount");
+    if (accountPanel && card && scope.id !== "ecash" && !scope.planned) {
+      const output = doc.getElementById("portalScopeAccountAddress");
+      const status = doc.getElementById("portalScopeAccountStatus");
+      const title = doc.getElementById("portalScopeAccountTitle");
+      title.textContent = scope.name + " public identity";
+      accountPanel.hidden = false;
+      const syncAccount = () => {
+        const loaded = !card.hidden && loadedAccountForScope(scope, {
+          currency:card.dataset.currency,
+          ticker:doc.getElementById("portalPersonalAccountCoin")?.textContent.trim(),
+          address:doc.getElementById("portalPersonalAccountAddress")?.textContent.trim()
+        });
+        output.textContent = loaded ? loaded.address : "";
+        output.hidden = !loaded;
+        status.textContent = loaded ? "Loaded public account" : "No matching " + scope.ticker + " public account loaded.";
+      };
+      new root.MutationObserver(syncAccount).observe(card, {subtree:true,childList:true,characterData:true,attributes:true,attributeFilter:["hidden","data-currency"]});
+      doc.getElementById("portalScopeAccountMenu")?.addEventListener("click", () => {
+        const menu = doc.getElementById("appMenu");
+        if (menu) menu.open = true;
+      });
+      syncAccount();
+    }
     const filterTitle = doc.getElementById("portalSourceFilterTitle");
     if (filterTitle) filterTitle.textContent = scope.name + " sources";
-    const sources = scope.coin === "evm" ? ["evmGomez", "evmJethro", "evmChisel", "evmPolygonThunderword", "other"] : [scope.coin, "other"];
+    const sources = scope.coin === "evm" ? ["evmGomez", "evmJethro", "evmChisel", "evmPolygonThunderword", "other"] : scope.planned ? ["other"] : [scope.coin, "other"];
     for (const input of doc.querySelectorAll(".portalSourceFilterGrid input")) {
       const id = input.id.slice("portalFilter".length);
       input.closest("label").hidden = !sources.includes(id.charAt(0).toLowerCase() + id.slice(1));

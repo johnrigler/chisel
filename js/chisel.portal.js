@@ -9215,7 +9215,8 @@
       streamList.clear();
       list.classList.add("muted");
       list.textContent = gallery ? "" : portalContentOnly ? "No matching content in loaded records. Select All transactions in the Currencies filter to include payments and unclassified records." : "◷ Looking for matching ThunderWords…";
-      setText("#portalExplorerCount", gallery ? "No image previews yet · "+filteredRows.length.toLocaleString()+" matching records" : "◷ 0 shown · " + state.portalRows.length + " loaded");
+      const scope = window.CHISEL_ECOSYSTEM?.active();
+      setText("#portalExplorerCount", gallery ? "No image previews yet · "+filteredRows.length.toLocaleString()+" matching records" : scope ? "0 matching " + scope.ticker + " records" : "◷ 0 shown · " + state.portalRows.length + " loaded");
       if (gallery) galleryWindowRows([]);
       renderPortalPageControls(displayRows);
       schedulePortalDiscovery();
@@ -11039,6 +11040,10 @@
     const api = getThunderwords();
     if (!api) throw new Error("CHISEL_THUNDERWORDS is not loaded.");
     const select = $("#portalThunderwordSelect");
+    if (window.CHISEL_ECOSYSTEM?.active()?.id === "digibyte") {
+      const selected = api.getIndex(select && select.value ? select.value : DEFAULT_THUNDERWORD_INDEX);
+      return normalizeCoinName(selected?.coin || selected?.ticker) === "digibyte" ? selected : api.getIndex(DEFAULT_THUNDERWORD_INDEX);
+    }
     return api.getIndex(select && select.value ? select.value : DEFAULT_THUNDERWORD_INDEX);
   }
 
@@ -11050,14 +11055,15 @@
     const existing = select.value || DEFAULT_THUNDERWORD_INDEX;
     select.innerHTML = "";
 
-    api.listIndexes().forEach(function (entry) {
+    const dgbHome = window.CHISEL_ECOSYSTEM?.active()?.id === "digibyte";
+    api.listIndexes().filter(entry => !dgbHome || normalizeCoinName(entry.coin || entry.ticker) === "digibyte").forEach(function (entry) {
       const option = document.createElement("option");
       option.value = entry.name;
       option.textContent = entry.label || (entry.ticker || entry.coin || entry.name) + " explorer profile";
       select.appendChild(option);
     });
 
-    select.value = api.registry[existing] ? existing : DEFAULT_THUNDERWORD_INDEX;
+    select.value = dgbHome ? (Array.from(select.options).some(option => option.value === existing) ? existing : DEFAULT_THUNDERWORD_INDEX) : (api.registry[existing] ? existing : DEFAULT_THUNDERWORD_INDEX);
     updateThunderwordInfo();
   }
 
@@ -11218,6 +11224,7 @@
   }
 
 function getPortalFirstCharacter() {
+    if (window.CHISEL_ECOSYSTEM?.active()?.id === "digibyte") return "D";
     const entry = state.currentIndex || (function () { try { return getSelectedIndex(); } catch (error) { return null; } })();
     if (entry && entry.address) return String(entry.address).charAt(0) || "D";
     return "D";
@@ -11866,12 +11873,16 @@ function getPortalFirstCharacter() {
     const fallback = clean.accountOnly ? null : inferIndexForAddress(clean.address,state.currentIndex || getSelectedIndex());
     const entry = clean.accountOnly ? null : (clean.coin ? indexEntryForCoin(clean.coin,fallback) : fallback);
 
-    if ($("#portalThunderwordAddress")) $("#portalThunderwordAddress").value = clean.accountOnly ? "" : clean.address;
-    if ($("#portalSpendableAddress")) $("#portalSpendableAddress").value = clean.accountOnly ? "" : clean.address;
+    const scoped = window.CHISEL_ECOSYSTEM?.active();
+    const matchesScope = !scoped || !!window.CHISEL_ECOSYSTEM.loadedAccountForScope(scoped, {
+      currency:clean.coin, ticker:clean.ticker || tickerForCoin(clean.coin), address:clean.address
+    });
+    if ($("#portalThunderwordAddress") && matchesScope) $("#portalThunderwordAddress").value = clean.accountOnly ? "" : clean.address;
+    if ($("#portalSpendableAddress") && matchesScope) $("#portalSpendableAddress").value = clean.accountOnly ? "" : clean.address;
     if ($("#portalSpendableNote") && !$("#portalSpendableNote").value) {
       $("#portalSpendableNote").value = clean.label;
     }
-    if ($("#portalThunderwordSelect") && entry && entry.name) {
+    if ($("#portalThunderwordSelect") && matchesScope && entry && entry.name) {
       $("#portalThunderwordSelect").value = entry.name;
     }
 
@@ -12141,6 +12152,10 @@ function getPortalFirstCharacter() {
     if (!account) return;
 
     populatePersonalAccountFields(account);
+    const scope = window.CHISEL_ECOSYSTEM?.active();
+    if (scope && !window.CHISEL_ECOSYSTEM.loadedAccountForScope(scope, {
+      currency:account.coin, ticker:account.ticker || tickerForCoin(account.coin), address:account.address
+    })) return;
     if (account.accountOnly) {
       // Keep the new public identity without guessing a history adapter from
       // its address (BTC and BSV addresses may be byte-for-byte identical).
@@ -12347,7 +12362,7 @@ function getPortalFirstCharacter() {
       if (!portalFiltersReady) applyPortalFilterConfig();
       if (!recordBootPending) restoreRecentFeed();
     }
-    renderEmptyTransactionList(state.personalAccount ? "Restoring your account stream…" : "Loading bundled static dataset; live ledger searches can add newer records after first paint.");
+    renderEmptyTransactionList("Loading bundled static dataset; live ledger searches can add newer records after first paint.");
     // Starter data is loaded when Portal or an explicit duplicate lookup needs it.
 
     if (loadTx) loadTx.onclick = async function () {
@@ -12417,6 +12432,13 @@ function getPortalFirstCharacter() {
       const account = state.personalAccount || loadPersonalAccount();
       if (!account) {
         setStatus("No public personal account has been loaded into Chisel yet.",true);
+        return;
+      }
+      const scope = window.CHISEL_ECOSYSTEM?.active();
+      if (scope && !window.CHISEL_ECOSYSTEM.loadedAccountForScope(scope, {
+        currency:account.coin, ticker:account.ticker || tickerForCoin(account.coin), address:account.address
+      })) {
+        setStatus("The loaded identity is on another network. Open the matching currency home before refreshing its history.",true);
         return;
       }
       loadPersonalAccountStream(account,{ filterResults:true, noReloadIfCurrent:false, captureReturnView:true }).catch(function (error) {
@@ -12673,16 +12695,9 @@ function getPortalFirstCharacter() {
       });
       recordCatalogConfig.then(function () {
       initializePortalInteractions();
-      // A saved public identity is the homepage. The generic indexes remain
-      // available through explicit navigation, never as an automatic takeover.
-      if (!window.CHISEL_ECOSYSTEM?.active() && state.personalAccount && !state.urlMainThunderwordRequest && !(recordView && recordView.active())) {
-        loadPersonalAccountStream(state.personalAccount, {
-          filterResults:false, noReloadIfCurrent:false,
-          captureReturnView:false, source:"remembered", updateUrl:false
-        }).catch(function (error) {
-          setStatus("Your account could not refresh: " + (error.message || String(error)) + ". Public identity remains saved.",true);
-        });
-      }
+      // A saved public address remains in the identity menu and its cached
+      // records may merge into the feed. Opening Portal must not activate an
+      // address stream or implicitly select that address's currency.
       if (state.urlMainThunderwordRequest) {
         loadMainThunderwordFromUrl().catch(function (error) {
           setStatus("Main thunderword URL could not load: " + (error.message || String(error)), true);
@@ -12716,9 +12731,7 @@ function getPortalFirstCharacter() {
       startEvmContractPolling();
       startIndexedChiselPolling();
       if (configBool("autoSearchLedgersAfterStatic", true)) maybeAutoLoadConversationStreams();
-      if (!window.CHISEL_ECOSYSTEM?.active() && state.personalAccount && !state.urlMainThunderwordRequest && !(recordView && recordView.active())) {
-        loadPersonalAccountStream(state.personalAccount, {filterResults:false, noReloadIfCurrent:false, captureReturnView:false, updateUrl:false}).catch(function () {});
-      }
+
       startLiveLedgerPolling();
       });
     }

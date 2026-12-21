@@ -640,10 +640,7 @@
     const inline=$("portalXecAccount");
     const syncInline=inline&&accountControls(inline,()=>{
       if(doc.body.dataset.mode!=="portal")return false;
-      const scope=root.CHISEL_ECOSYSTEM?.active();
-      if(scope)return scope.id==="ecash";
-      const checked=doc.querySelectorAll(".portalSourceFilterGrid input:checked");
-      return checked.length===1&&checked[0].id==="portalFilterEcash";
+      return root.CHISEL_ECOSYSTEM?.active()?.id==="ecash";
     });
     const sync=()=>{syncInline?.();syncMarketAccount?.();};
     const account=$("portalPersonalAccount");

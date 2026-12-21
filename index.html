@@ -1134,8 +1134,30 @@
     .portalEcosystemHead h2 { margin:0; }
     #portalEcosystemSelect { max-width:100%; }
     a.portalStreamCoin { text-decoration:underline; text-underline-offset:2px; }
-    body[data-ecosystem]:not([data-ecosystem="mvc"]) #portalMvcDiscovery,
-    body[data-ecosystem]:not([data-ecosystem="bsv"]) #portalBsvScanPanel { display:none; }
+    body:not([data-ecosystem="mvc"]) #portalMvcDiscovery,
+    body:not([data-ecosystem="bsv"]) #portalBsvScanPanel,
+    body:not([data-ecosystem="bsv"]) #portalCustodianPanel,
+    body:not([data-ecosystem="digibyte"]) #portalDgbTools,
+    body[data-ecosystem]:not([data-ecosystem="digibyte"]) #portalAddressBuilder,
+    body[data-ecosystem]:not([data-ecosystem="digibyte"]) #portalAddressLookup { display:none !important; }
+    #portalScopeAccount { padding:12px; background:#0a0f14; border:1px solid #344150; border-radius:9px; display:grid; gap:7px; }
+    #portalScopeAccountAddress { overflow-wrap:anywhere; }
+    #portalScopeAccount [hidden] { display:none !important; }
+    #portalHeaderScope { display:none; margin-left:auto; min-width:0; text-align:right; font-size:12px; font-weight:700; color:#b8c7d6; }
+    body[data-mode="portal"] #portalHeaderScope { display:block; }
+    body[data-mode="portal"] #headerIdentity,
+    body[data-mode="portal"] #headerAddressQrButton { display:none !important; }
+    body:not([data-mode="portal"]) #portalEcosystemNav { display:none; }
+    #portalEcosystemNav { display:flex; align-items:center; gap:8px; min-width:0; flex-wrap:wrap; }
+    #portalEcosystemNav label { padding:0; }
+    #portalEcosystemSelect { width:auto; min-width:0; }
+    #portalDgbTools { border-left:3px solid #59a7ed; padding-left:12px; display:grid; gap:8px; }
+    #portalZcashUnavailable { border-left:3px solid #e7b84b; padding-left:12px; }
+    @media(max-width:600px) {
+      #portalHeaderScope {font-size:11px; overflow-wrap:anywhere;}
+      #portalEcosystemNav {flex-basis:100%;}
+      #portalEcosystemSelect {flex:1;}
+    }
 
     .portalStreamCoin {
       display: inline-block;
@@ -2482,6 +2504,7 @@
       <div class="topBar">
         <a class="headerIcon" id="headerParentLink" aria-label="Go to GitHub Pages home" title="Go to GitHub Pages home" referrerpolicy="no-referrer" hidden>←</a>
         <div class="headerBrand"><h1>Chisel</h1><p id="version" class="muted">chisel v2.9.68</p></div>
+        <span id="portalHeaderScope" aria-label="Portal browsing scope">Multi-currency</span>
         <div class="headerIdentity" id="headerIdentity" title="Current public identity; open menu for account actions">
           <label class="headerCurrencyLabel" for="headerCurrency">Currency</label>
           <select id="headerCurrency" aria-label="Choose active Send currency">
@@ -2505,7 +2528,6 @@
           <summary aria-label="Open application menu" title="Menu">☰</summary>
           <div class="appMenuContents">
             <strong>Navigation</strong>
-            <a class="modeButton" href="?ecosystem=ecash">eCash home</a>
             <button class="modeButton" type="button" data-mode-target="examples">Examples</button>
             <button class="modeButton" type="button" data-mode-target="tools">Tools</button>
             <button class="modeButton" type="button" data-mode-target="polygon">Polygon</button>
@@ -2570,18 +2592,19 @@
       setInterval(tick, 1000);
     })();
   </script>
-  <script src="js/chisel.version.js?rev=20261221-xec-balance-v21087"></script>
+  <script src="js/chisel.version.js?rev=20261221-portal-scope-v21088"></script>
   <main inert>
     <section class="panel">
       <div class="modeNav" aria-label="Chisel modes">
         <button class="modeButton active" type="button" data-mode-target="portal">Portal</button>
-        <label class="inlineOption compactOption" for="portalEcosystemSelect">
-          <select id="portalEcosystemSelect" aria-label="Currency ecosystem"><option value="">All ecosystems</option></select>
-        </label>
         <button class="modeButton" type="button" data-mode-target="send">Send</button>
         <button class="modeButton" type="button" data-mode-target="review">Review</button>
         <a class="modeButton" href="archives.html" style="display:inline-flex;align-items:center;text-decoration:none">Archives</a>
         <button class="modeButton" type="button" data-mode-target="about">About</button>
+      </div>
+      <div id="portalEcosystemNav">
+        <label for="portalEcosystemSelect">Currency home</label>
+        <select id="portalEcosystemSelect" aria-label="Open a currency home"><option value="">Multi-currency explorer</option></select>
       </div>
       <div class="compactHint" id="modeHint">Portal is the home screen. Explore public ledger records without signing in.</div>
     </section>
@@ -3125,9 +3148,24 @@
         <section id="portalEcosystemHome" class="panel" aria-labelledby="portalEcosystemTitle" hidden>
           <div class="actions portalEcosystemHead">
             <h2 id="portalEcosystemTitle"></h2>
-            <a id="portalAllEcosystems" class="secondaryButton" href="?">All ecosystems</a>
+            <a id="portalAllEcosystems" class="secondaryButton" href="?">← Multi-currency explorer</a>
           </div>
-          <p class="muted">This view shows records from this network in Chisel's loaded catalogs.</p>
+          <p id="portalEcosystemAbout"></p>
+          <section id="portalScopeAccount" hidden aria-label="Currency-specific public identity">
+            <strong id="portalScopeAccountTitle"></strong>
+            <code id="portalScopeAccountAddress" hidden></code>
+            <p id="portalScopeAccountStatus" class="muted"></p>
+            <button id="portalScopeAccountMenu" class="secondaryButton" type="button">Manage loaded identity</button>
+          </section>
+          <section id="portalDgbTools" hidden aria-label="DigiByte address-based publishing">
+            <h3>Thunderwords</h3>
+            <p>Read and construct word addresses using the MacDougall address encoding.</p>
+            <div class="actions">
+              <button id="portalDgbAddressBuilder" class="secondaryButton" type="button">Build word address</button>
+              <a class="secondaryButton" href="https://github.com/johnrigler/unspendable" target="_blank" rel="noopener noreferrer">unspendable ↗</a>
+            </div>
+          </section>
+          <p id="portalZcashUnavailable" class="muted" hidden>Zcash archival coverage and account tools have not been configured. No balance or transaction support is implied.</p>
           <div class="actions" id="portalEcosystemEcashTools" hidden aria-label="eCash viewers">
             <button class="secondaryButton" type="button" data-open-marketplace data-market-view="ecosystem">Apps</button>
             <button class="secondaryButton" type="button" data-open-marketplace data-market-view="messages">Messages</button>
@@ -3137,10 +3175,7 @@
           </div>
           <button id="portalEcosystemPolygonTools" class="secondaryButton" type="button" data-mode-target="polygon" hidden>Polygon workbench</button>
           <nav class="actions" id="portalEcosystemLinks" aria-label="Ecosystem resources"></nav>
-          <details>
-            <summary>About this ecosystem</summary>
-            <p id="portalEcosystemAbout"></p>
-          </details>
+
         </section>
       <section class="portalExplorerShell">
         <section class="panel portalDetailGrid portalLegacyViewport" aria-hidden="true">
@@ -3446,7 +3481,7 @@
         </div>
       </details>
 
-      <details class="panel portalDrawer" open>
+      <details id="portalAddressLookup" class="panel portalDrawer">
         <summary>Address / rabbit-trail lookup</summary>
         <div class="portalIndexBar portalAddressSearchBar">
           <div>
@@ -3465,7 +3500,7 @@
         </div>
       </details>
 
-      <details class="panel portalDrawer">
+      <details id="portalAddressBuilder" class="panel portalDrawer">
         <summary>Build address helper</summary>
         <div class="portalIndexBar">
           <div>
@@ -4003,8 +4038,8 @@
   <script src="js/chisel.metaid.js?rev=20261219-cache-read-v21069"></script>
   <script src="js/chisel.portal.gallery.js?rev=20261219-gallery-scroll-v21076"></script>
   <script src="js/chisel.portal.html.js?rev=20261219-ledger-html-v21079"></script>
-  <script src="js/chisel.ecosystem.js?rev=20261220-ecosystem-v21085"></script>
-  <script src="js/chisel.portal.js?rev=20261220-ecosystem-link-v21086"></script>
+  <script src="js/chisel.ecosystem.js?rev=20261221-portal-scope-v21088"></script>
+  <script src="js/chisel.portal.js?rev=20261221-portal-scope-v21088"></script>
   <script src="js/chisel.record-preview.js?rev=20261031-publication-v2813"></script>
   <script src="js/chisel.portal.publication.js?rev=20261118-send-confirm-v2851"></script>
   <script src="fixtures/etch/etch-fixtures.js?rev=20261212-chain-context-v29111"></script>
@@ -4053,6 +4088,6 @@
       <footer class="market-muted"><a href="https://johnrigler.github.io/chisel_2026/ledger-registry/#ecash-mainnet/home" target="_blank" rel="noopener noreferrer">eCash ledger register</a></footer>
     </div>
   </dialog>
-  <script src="js/chisel.marketplace.js?rev=20261221-xec-balance-v21087"></script>
+  <script src="js/chisel.marketplace.js?rev=20261221-portal-scope-v21088"></script>
 </body>
 </html>
