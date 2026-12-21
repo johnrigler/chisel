@@ -4,7 +4,7 @@ import {readFileSync} from 'node:fs';
 import vm from 'node:vm';
 
 const read = p => readFileSync(new URL('../'+p,import.meta.url),'utf8');
-const context = vm.createContext({URL,location:{href:'https://example.org/ipfs/bafy/chisel/?ecosystem=ecash'}});
+const context = vm.createContext({URL,URLSearchParams,location:{href:'https://example.org/ipfs/bafy/chisel/?ecosystem=ecash'}});
 context.window=context;
 vm.runInContext(read('js/chisel.portal.store.js'),context);
 vm.runInContext(read('js/chisel.ecosystem.js'),context);
@@ -99,4 +99,14 @@ test('multi-currency shell hides wallet and isolated panels; filtering XEC alone
   assert.match(market,/return root\.CHISEL_ECOSYSTEM\?\.active\(\)\?\.id==="ecash";/);
   assert.doesNotMatch(market,/checked\.length===1&&checked\[0\]\.id==="portalFilterEcash"/);
   assert.doesNotMatch(portal,/loadPersonalAccountStream\(state\.personalAccount,\s*\{filterResults:false/);
+});
+
+test('Bitcoin history link uses only a loaded Bitcoin mainnet account',()=>{
+  const base='https://example.org/chisel/index.html?mode=send&source=old#draft';
+  const address='1BgGZ9tcN4rm9KBzDn7KprQz87SZ26SAMH';
+  assert.equal(api.bitcoinHistoryUrl({currency:'bitcoin',ticker:'BTC',address},base),
+    'https://example.org/chisel/bitcoin.html#address='+address);
+  assert.equal(api.bitcoinHistoryUrl({currency:'bsv',ticker:'BSV',address},base),'');
+  assert.equal(api.bitcoinHistoryUrl({currency:'bitcoinTestnet4',ticker:'tBTC4',address},base),'');
+  assert.equal(api.bitcoinHistoryUrl({currency:'bitcoin',ticker:'BTC',address:'javascript:alert(1)'},base),'');
 });

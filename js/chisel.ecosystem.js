@@ -13,7 +13,7 @@
       ["PolygonScan","https://polygonscan.com/"]]},
     {id:"ethereum", name:"Ethereum", ticker:"ETH", coin:"evm", chain:1, about:"Explore loaded Ethereum mainnet records. Only records identified as chain ID 1 appear here; Chisel's current Polygon catalogs are not Ethereum indexes. Coverage may be empty.", links:[
       ["Etherscan","https://etherscan.io/"]]},
-    {id:"bitcoin", name:"Bitcoin", ticker:"BTC", coin:"bitcoin", about:"Browse Bitcoin mainnet content, OP_RETURN records and Thunderwords.", links:[["Explorer","https://mempool.space/"]]},
+    {id:"bitcoin", name:"Bitcoin", ticker:"BTC", coin:"bitcoin", about:"Browse Bitcoin mainnet content, OP_RETURN records and Thunderwords.", links:[["Chisel address explorer","bitcoin.html"],["Mempool.space","https://mempool.space/"]]},
     {id:"litecoin", name:"Litecoin", ticker:"LTC", coin:"litecoin", about:"Browse Litecoin public content and Thunderwords.", links:[["Explorer","https://blockchair.com/litecoin"]]},
     {id:"digibyte", name:"DigiByte", ticker:"DGB", coin:"digibyte", about:"Browse DigiByte public records and Chisel's address-based Thunderwords.", links:[]},
     {id:"ravencoin", name:"Ravencoin", ticker:"RVN", coin:"ravencoin", about:"Browse Ravencoin public records and Chisel's address-based Thunderwords.", links:[]},
@@ -77,7 +77,39 @@
     }
     return currency === scope.coin && ticker === scope.ticker ? account : null;
   }
-  const api = {profiles, profile, fromUrl, active, forRow, matches, homeUrl, homeForRow, updateRecordLink, loadedAccountForScope};
+  function bitcoinHistoryUrl(account,base) {
+    if(!loadedAccountForScope(profile("bitcoin"),account))return "";
+    const value=String(account.address).trim();
+    const legacy=/^[13][a-km-zA-HJ-NP-Z1-9]{25,34}$/;
+    const segwit=/^bc1[ac-hj-np-z02-9]{11,87}$/i;
+    if(!legacy.test(value)&&(!segwit.test(value)||(value!==value.toLowerCase()&&value!==value.toUpperCase())))return "";
+    const url=new URL("bitcoin.html",base);
+    url.hash=new URLSearchParams({address:segwit.test(value)?value.toLowerCase():value});
+    return url.href;
+  }
+  function bindBitcoinHistory(doc,scope){
+    const header=doc.getElementById("headerBitcoinHistory"), local=doc.getElementById("portalScopeBitcoinHistory");
+    if(!header||!local)return;
+    const card=doc.getElementById("portalPersonalAccount");
+    const update=()=>{
+      const shown=card&&!card.hidden?{currency:card.dataset.currency,
+        ticker:doc.getElementById("portalPersonalAccountCoin")?.textContent.trim(),
+        address:doc.getElementById("portalPersonalAccountAddress")?.textContent.trim()}:null;
+      const sending=doc.body.dataset.mode==="send"?root.CHISEL_SEND_IDENTITY?.():null;
+      const href=[sending,shown,root.CHISEL_ACTIVE_ACCOUNT].map(a=>bitcoinHistoryUrl(a,root.location.href)).find(Boolean);
+      for(const link of [header,local]){
+        const visible=href&&(link===header||scope?.id==="bitcoin");
+        link.hidden=!visible;
+        if(visible)link.href=href;
+        else link.removeAttribute("href");
+      }
+    };
+    if(card)new root.MutationObserver(update).observe(card,{childList:true,subtree:true,characterData:true,attributes:true,attributeFilter:["hidden","data-currency"]});
+    root.addEventListener("chisel:active-account",update);
+    root.addEventListener("chisel:mode",update);
+    update();
+  }
+  const api = {profiles, profile, fromUrl, active, forRow, matches, homeUrl, homeForRow, updateRecordLink, loadedAccountForScope, bitcoinHistoryUrl};
   root.CHISEL_ECOSYSTEM = Object.freeze(api);
 
   function bind() {
@@ -93,6 +125,7 @@
     }
     const header = doc.getElementById("portalHeaderScope");
     if (header) header.textContent = scope ? scope.name + " · " + scope.ticker : "Multi-currency";
+    bindBitcoinHistory(doc,scope);
     const panel = doc.getElementById("portalEcosystemHome");
     if (!panel || !scope) return;
     doc.body.dataset.ecosystem = scope.id;

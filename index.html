@@ -2320,6 +2320,7 @@
     .headerIdentityBalance { white-space:nowrap; font-size:11px; color:#91a4b7; }
     .headerIcon { flex:0 0 auto; width:34px; height:34px; display:grid; place-items:center; text-decoration:none; font-size:20px; background:#1d2630; color:#e6edf3; border:1px solid #344150; border-radius:9px; }
     #headerParentLink[hidden] { display:none !important; }
+    #headerBitcoinHistory[hidden], #portalScopeBitcoinHistory[hidden] { display:none !important; }
     #shareDebugJson[hidden], #sendFileProxyDebugCounts[hidden] { display:none !important; }
     #headerParentLink:focus-visible { outline:2px solid #8baded; outline-offset:2px; }
     button.headerIcon { padding:0; cursor:pointer; font-weight:700; letter-spacing:0; }
@@ -2553,6 +2554,7 @@
             <textarea id="aiContextPreview" class="aiContextPreview" aria-label="Work Mode context for manual copying" readonly hidden rows="8"></textarea>
             <strong>Identity and pages</strong>
             <div id="identityMenuMount"></div>
+            <a id="headerBitcoinHistory" hidden>Open your Bitcoin history</a>
             <strong>FileProxy</strong>
             <div id="portalFileProxyHealth" role="status" style="font-size:12px;color:#91a4b7">FileProxy: checking…</div>
             <label class="menuCheck"><input type="checkbox" id="fileProxyDiagnostics"> Save non-sensitive Send diagnostics (opt-in)</label>
@@ -2594,7 +2596,7 @@
       setInterval(tick, 1000);
     })();
   </script>
-  <script src="js/chisel.version.js?rev=20261221-send-diagnostic-v21094"></script>
+  <script src="js/chisel.version.js?rev=20261221-btc-explorer-v21095"></script>
   <main inert>
     <section class="panel">
       <div class="modeNav" aria-label="Chisel modes">
@@ -3166,6 +3168,7 @@
             <strong id="portalScopeAccountTitle"></strong>
             <code id="portalScopeAccountAddress" hidden></code>
             <p id="portalScopeAccountStatus" class="muted"></p>
+            <a id="portalScopeBitcoinHistory" class="secondaryButton" hidden>Open your Bitcoin history</a>
             <button id="portalScopeAccountMenu" class="secondaryButton" type="button">Manage loaded identity</button>
           </section>
           <section id="portalDgbTools" hidden aria-label="DigiByte address-based publishing">
@@ -4053,7 +4056,7 @@
   <script src="js/chisel.metaid.js?rev=20261219-cache-read-v21069"></script>
   <script src="js/chisel.portal.gallery.js?rev=20261219-gallery-scroll-v21076"></script>
   <script src="js/chisel.portal.html.js?rev=20261219-ledger-html-v21079"></script>
-  <script src="js/chisel.ecosystem.js?rev=20261221-portal-scope-v21088"></script>
+  <script src="js/chisel.ecosystem.js?rev=20261221-btc-explorer-v21095"></script>
   <script src="js/chisel.portal.js?rev=20261221-portal-scope-v21088"></script>
   <script src="js/chisel.record-preview.js?rev=20261031-publication-v2813"></script>
   <script src="js/chisel.portal.publication.js?rev=20261118-send-confirm-v2851"></script>

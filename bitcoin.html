@@ -1,0 +1,46 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width,initial-scale=1">
+  <meta name="referrer" content="no-referrer">
+  <meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'self'; style-src 'self'; connect-src https://mempool.space https://blockstream.info; img-src 'self'; base-uri 'none'; form-action 'none'; object-src 'none'">
+  <title>Bitcoin Explorer · Chisel</title>
+  <link rel="stylesheet" href="chisel.bitcoin-view.css?rev=20261221-v21095">
+  <script defer src="js/chisel.portal.payload.js?rev=20261218-xec-chat-backfill-publish-v21057"></script>
+  <script defer src="js/chisel.portal.store.js?rev=20261214-archive-reference-v21031"></script>
+  <script defer src="js/chisel.portal.record.js?rev=20261220-cache-readback-v21084"></script>
+  <script defer src="js/chisel.bitcoin-view.js?rev=20261221-v21095"></script>
+</head>
+<body>
+  <header class="top"><a class="brand" href="index.html?ecosystem=bitcoin">← Chisel</a><span>Bitcoin Explorer</span></header>
+  <main>
+    <section class="intro">
+      <p class="eyebrow">BITCOIN MAINNET · READ ONLY</p>
+      <h1 id="view-title">Bitcoin Explorer</h1>
+      <form id="lookup">
+        <label for="query">Public address or transaction ID</label>
+        <div class="lookup-row"><input id="query" maxlength="128" autocomplete="off" autocapitalize="none" spellcheck="false" required placeholder="Paste an address or TXID"><button type="submit">Look up</button></div>
+      </form>
+      <p class="hint">Reads public Bitcoin data from <a href="https://mempool.space/docs/api/rest" rel="noreferrer">Mempool.space</a> or <a href="https://github.com/Blockstream/esplora/blob/master/API.md" rel="noreferrer">Blockstream</a>. No wallet connection, signing, or publishing.</p>
+    </section>
+    <p id="status" role="status" aria-live="polite"></p>
+    <section id="address-panel" class="card" hidden aria-label="Bitcoin address summary">
+      <div class="summary-head"><code id="address-value"></code></div>
+      <dl id="address-totals" class="totals"></dl>
+    </section>
+    <section id="latest-link" class="card featured" hidden aria-labelledby="latest-title">
+      <p class="eyebrow">FROM THIS ADDRESS</p><h2 id="latest-title">Latest YouTube post found</h2>
+      <p id="latest-links" class="payload-links"></p>
+      <p id="latest-note" class="hint"></p>
+    </section>
+    <section id="transactions" hidden aria-labelledby="transactions-title">
+      <div class="section-head"><h2 id="transactions-title">Transactions</h2><div class="view-actions"><button id="copy-link" type="button">Copy link</button><button id="refresh-view" type="button">Refresh</button></div></div>
+      <div id="transaction-list"></div>
+      <button type="button" id="older" hidden>Load older confirmed transactions</button>
+    </section>
+    <p id="sources" class="hint"></p>
+    <footer>Links come from on-chain text. Chisel does not verify their destination or load remote previews.</footer>
+  </main>
+</body>
+</html>
