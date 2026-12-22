@@ -92,11 +92,12 @@
     field.type="text";field.placeholder="0x…";field.maxLength=42;field.autocomplete="off";field.spellcheck=false;field.setAttribute("aria-label","Public EVM address");
     submit.type="submit";refresh.type="button";refresh.hidden=true;form.append(field,submit,refresh);
     const note=make("p","Read-only public RPC and Blockscout. Token quantities are indexed; prices are estimates, not swap quotes.","evm-holdings-note");
-    host.append(title,form,note,status,output);if(!manual) {field.hidden=true;submit.hidden=true;}
+    const investigate=make("a","Investigate an ERC-20 token");investigate.href="token.html?chain="+chainId;
+    host.append(title,form,investigate,note,status,output);if(!manual) {field.hidden=true;submit.hidden=true;}
     let running=null,selected="";
     function row(item) {
       const div=make("div",null,"evm-holdings-row"),left=make("div"),right=make("div",null,"evm-holdings-quantity"),a=make("a",item.name+(item.symbol?" ("+item.symbol+")":""));
-      a.href=chain.explorer+"/token/"+item.contract;a.target="_blank";a.rel="noopener noreferrer";left.append(a,make("small",item.type+" · "+item.contract+(item.tokenId?" · #"+item.tokenId:"")));
+      a.href=item.type==="ERC-20"?"token.html?chain="+chainId+"&token="+item.contract:chain.explorer+"/token/"+item.contract;if(item.type!=="ERC-20"){a.target="_blank";a.rel="noopener noreferrer";}left.append(a,make("small",item.type+" · "+item.contract+(item.tokenId?" · #"+item.tokenId:"")));
       right.append(make("strong",item.quantity===null?item.raw+" raw units":item.quantity),make("small",item.suspicious?"Suspicious metadata":usd(item.usd)));
       div.append(left,right);return div;
     }
@@ -137,5 +138,5 @@
     status.textContent=manual?"Enter or load a public EVM address.":"Select an address above.";
     return {setAddress};
   }
-  root.CHISEL_EVM_HOLDINGS=Object.freeze({chains,address,units,price,estimate,normalizeHoldings,inventory,mount});
+  root.CHISEL_EVM_HOLDINGS=Object.freeze({chains,address,units,price,estimate,normalizeHoldings,inventory,mount,read});
 })(typeof window==="undefined"?globalThis:window);

@@ -1,0 +1,35 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width,initial-scale=1">
+  <meta name="referrer" content="no-referrer">
+  <meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'self'; style-src 'self'; connect-src https://polygon.blockscout.com https://eth.blockscout.com https://polygon-bor-rpc.publicnode.com https://ethereum-rpc.publicnode.com; base-uri 'none'; form-action 'none'; object-src 'none'">
+  <title data-chisel-release-title="Token Investigation">Chisel Token Investigation</title>
+  <link rel="stylesheet" href="chisel.bitcoin-view.css?rev=20261221-bitcoin-pow-v21100">
+  <link rel="stylesheet" href="chisel.touch.css?rev=20261221-touch-v21099">
+  <link rel="stylesheet" href="chisel.evm-activity.css?rev=20261222-active-holders-v21112">
+  <script defer src="js/chisel.version.js?rev=20261222-active-holders-v21112"></script>
+  <script defer src="js/chisel.evm.holdings.js?rev=20261222-active-holders-v21112"></script>
+  <script defer src="js/chisel.evm.activity.js?rev=20261222-active-holders-v21112"></script>
+</head>
+<body>
+  <header class="top"><a id="token-back" class="brand" href="index.html?ecosystem=polygon">← Chisel</a><span>Token investigation</span></header>
+  <main>
+    <section class="intro">
+      <h1 id="token-title">Active Holders</h1>
+      <form id="token-search">
+        <label for="token-chain">Network</label>
+        <select id="token-chain"><option value="137">Polygon</option><option value="1">Ethereum</option></select>
+        <label for="token-contract">ERC-20 contract address</label>
+        <div class="lookup-row"><input id="token-contract" maxlength="42" autocomplete="off" autocapitalize="none" spellcheck="false" required placeholder="0x…"><button type="submit">Investigate</button></div>
+      </form>
+      <p class="hint">Find wallets that initiated successful token calls or signed a transaction moving their own tokens. Receiving an airdrop alone does not count. Automation and relayed smart wallets may be indistinguishable or missed; activity does not establish human interest or consent.</p>
+      <div class="token-actions"><button id="token-refresh" type="button" hidden>Refresh</button><a id="token-explorer" target="_blank" rel="noopener noreferrer" hidden>Blockscout token</a></div>
+    </section>
+    <p id="token-status" role="status" aria-live="polite">Choose a token to investigate.</p>
+    <div id="token-results"></div>
+    <button id="token-older" type="button" hidden>Scan older activity</button>
+  </main>
+</body>
+</html>
