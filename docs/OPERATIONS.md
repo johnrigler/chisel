@@ -582,3 +582,24 @@ reload does not discard it. Broadcast remains one reviewed POST to Mempool;
 no automatic retry or broadcast provider switching. Native OP_RETURN and
 signing format unchanged. Mocked regressions and the release/cache checks
 pass; live provider availability and browser deployment require readback.
+
+## Live transaction confirmation monitoring (2026-12-21)
+
+Release 2.11.5 separates broadcast acceptance, byte readback, mempool reports,
+block inclusion and confirmation count. Portal reads public metadata only for
+pending or shallow recent records, at most three per foreground poll, with
+provider-aware bounded retries and a shared one-minute tip cache. It stops
+automatic checks at the display-policy depth (6 UTXO confirmations or 64
+Polygon confirmations); these are not finality guarantees. A missing or failed
+provider result does not imply that a transaction was dropped or reverted.
+An explicit live mempool report after inclusion removes the stale block link.
+Saved or historical records retain their native custody and cached metadata;
+a confirmation transition updates the recent display summary and sends a
+fresh public-interest hydration hint for independently verified FileProxy
+capture. No per-tip rewrite of immutable native transaction JSON or automatic
+broadcast occurs. Bitcoin/Litecoin/Digibyte use Esplora-style status reads,
+Polygon uses validated chain/receipt RPC, eCash uses the bundled Chronik
+client, BSV uses WhatsOnChain and Ravencoin uses the configured read-only
+transaction proxy. MVC and DOGE display available source metadata but need
+dedicated live-status adapters. Tests mock all external reads; live provider
+behavior, server capture and Pages deployment remain to be checked.

@@ -7472,7 +7472,7 @@
 
   function portalDisplayStamp(row) {
     return JSON.stringify([bsvThumbnailForRow(row), row.raw, row.summary, row.publication, row.index, row.localPath,
-      row.rawSourceUrl, row.rawReadSource, row.fileProxySaveState, row.fileProxyInterestState, row.rawCacheSavedAt, row.blockTime, row.confirmed, row.ledgerObserved, row.loadError, row.dateLookupError,
+      row.rawSourceUrl, row.rawReadSource, row.fileProxySaveState, row.fileProxyInterestState, row.rawCacheSavedAt, row.blockTime, row.confirmed, confirmationLabel(row), row.ledgerObserved, row.loadError, row.dateLookupError,
       getPortalAnnotation(row), row.notepadStatus, state.personalAccount, !!state.pendingHydration[row.key],
       !!state.pendingDateLookup[row.key], !!state.attemptedFinanceLookup[row.key],
       rowExplorerUrl(row), portalRecordUrl(row), buzzArchivedImages(row).map(({row,asset})=>[asset.path,row.staticBaseUrl,row.staticRemoteBaseUrls]),
@@ -7681,7 +7681,7 @@
     const meta = document.createElement("p");
     meta.className = "muted";
     meta.textContent = [
-      summary.blockHeight ? "block " + summary.blockHeight : "",
+      confirmationLabel(row) || (summary.blockHeight ? "block " + summary.blockHeight : ""),
       window.CHISEL_PORTAL_DISCOVERY ? window.CHISEL_PORTAL_DISCOVERY.recordLabel(summary) : "",
       jsonPayloads.map(function (payload) { return "JSON payload · output " + payload.output; }).join(" · "),
       row.localPath ? "local " + row.localPath : ""
@@ -8300,11 +8300,11 @@
     if (!["bitcoin","litecoin","digibyte","ravencoin","dogecoin","ecash","bsv","mvc","evm","litecointestnet","bsvtestnet"].includes(coin) || !TXID_RE.test(txid)) return;
     const chainId = coin === "evm" ? Number(row.raw?.chainId || row.raw?.tx?.chainId || row.index?.chainId || row.summary?.chainId) : 0;
     if (coin === "evm" && (!Number.isSafeInteger(chainId) || chainId <= 0)) return;
-    const opened = interest === "open";
+    const opened = interest === "open" || interest === "confirmation";
     // Reinspect a previously processed record when the opened archive is
     // visibly incomplete. The server independently confirms the defect.
     const inspect = opened && archiveInspectionForRow(row)?.state==="repair-needed";
-    const base = getFileProxyUrl(), key = base + ":" + coin + ":" + chainId + ":" + txid + (inspect ? ":inspect" : opened ? ":open" : "");
+    const base = getFileProxyUrl(), key = base + ":" + coin + ":" + chainId + ":" + txid + (inspect ? ":inspect" : interest === "confirmation" ? ":confirmation" : opened ? ":open" : "");
     if (!base) return;
     const previous = hydrationHints.get(key);
     if (previous && (previous.pending || previous.accepted || previous.attempts >= 3 || previous.retryAfter > Date.now())) {
@@ -8748,9 +8748,7 @@
     item.dataset.key = row.key;
     if (ledgerState) {
       item.dataset.ledgerState = ledgerState;
-      item.setAttribute("aria-label", row.publication
-        ? (ledgerState === "seen" ? "Transaction observed by ledger" : "Transaction awaiting ledger read")
-        : (ledgerState === "seen" ? "Transaction confirmed by ledger read" : "Saved transaction; not yet confirmed by ledger read"));
+      item.setAttribute("aria-label", confirmationLabel(row) || (ledgerState === "seen" ? "Transaction observed by ledger" : "Saved transaction; block status not yet confirmed"));
     } else {
       delete item.dataset.ledgerState;
       item.removeAttribute("aria-label");
@@ -8866,6 +8864,14 @@
       urlLine.appendChild(makeRecordLink(target));
       titleWrap.appendChild(urlLine);
     });
+    const statusLabel = confirmationLabel(row);
+    const inclusion = window.CHISEL_PORTAL_CONFIRMATIONS?.current(row);
+    if(statusLabel && (row.confirmationStatus || row.publication || row.recentPolygon || inclusion?.state==="mempool")) {
+      const statusLine=document.createElement("span");
+      statusLine.className="portalStreamPreviewLabel portalConfirmationLabel";
+      statusLine.textContent=statusLabel;
+      titleWrap.appendChild(statusLine);
+    }
     const controls = makeSelectionControls(row);
     if (appendCollapsedMediaMetadata(titleWrap, row)) item.classList.add("hasMediaMetadata");
     const taggedFormats = new Set();
@@ -10972,8 +10978,75 @@
     liveBlockTimer=window.setInterval(function () { scheduledPortalJob("block-heads",refreshLiveBlockHeads); },60000);
   }
 
+  // Confirmation monitoring is independent of the raw-byte publication
+  // tracker. Only public identifiers are sent; immutable cache bytes are not
+  // edited for every tip change.
+  let confirmationMonitor=null, confirmationTimer=null, chronikStatusClient=null;
+  function confirmationLabel(row) {
+    return window.CHISEL_PORTAL_CONFIRMATIONS?.label(row) || "";
+  }
+  function updateConfirmation(row,previous,status) {
+    if(state.portalRowKeys[row.key]!==row) return;
+    if(!status.error&&!status.notFound&&["included","mempool"].includes(status.state)) {
+      const patch={confirmationState:status.state,confirmationCount:status.confirmations,
+        confirmationCheckedAt:status.checkedAt};
+      if(status.state==="included"&&status.blockHeight!=null)patch.blockHeight=status.blockHeight;
+      if(status.state==="included"&&status.blockTime!=null)Object.assign(patch,{blockTime:status.blockTime,blockTimeEstimated:false});
+      if(status.state==="mempool"&&previous.state==="included")Object.assign(patch,{blockHeight:undefined,blockTime:0,blockTimeEstimated:false});
+      const changed=Object.keys(patch).some(k=>k!=="confirmationCheckedAt"&&row.summary?.[k]!==patch[k]);
+      if(changed){
+        row.summary=Object.assign({},row.summary,patch);
+        row.confirmed=status.state==="included";
+        if(status.state==="mempool"&&previous.state==="included"){delete row.blockHeight;row.blockTime=0;}
+        else if(status.blockTime!=null)row.blockTime=status.blockTime;
+        invalidatePortalRowCache(row);
+        state.portalSortPending=true;
+        scheduleRecentPortalSnapshot();
+      }
+      if(status.state==="included"&&(previous.state!=="included"||
+          (status.blockHeight!=null&&status.blockHeight!==previous.blockHeight))){
+        // The server independently verifies and enriches the public identity.
+        // A hint is not an acknowledgement of archive publication.
+        contributeHydrationHint(row,"confirmation");
+      }
+    }
+    requestPortalRender();
+  }
+  function pollPortalConfirmations() {
+    if(document.hidden || document.body.dataset.mode!=="portal" || !confirmationMonitor)return;
+    const active=recordView?.currentRow();
+    const visible=Object.keys(state.visiblePortalRowKeys).map(key=>state.portalRowKeys[key]).filter(Boolean);
+    const pending=state.portalRows.filter(row=>row.publication||row.recentPolygon||
+      row.confirmationStatus?.state==="mempool"||
+      (row.confirmationStatus?.state==="included"&&row.confirmationStatus.confirmations!=null&&
+        row.confirmationStatus.confirmations<window.CHISEL_PORTAL_CONFIRMATIONS.depth(window.CHISEL_PORTAL_CONFIRMATIONS.network(row,canonicalCoinForRow(row))))||
+      (row.discoverySource==="live-search"&&(row.confirmed===false||row.raw?.status?.confirmed===false)));
+    return confirmationMonitor.poll([active,...pending,...visible].filter(Boolean));
+  }
+  function startConfirmationPolling(){
+    const api=window.CHISEL_PORTAL_CONFIRMATIONS;
+    if(!api||confirmationMonitor)return;
+    const readers=api.createReaders({
+      polygon:readRecentPolygon,
+      chronik:()=>chronikStatusClient||(chronikStatusClient=import("./chisel.ecash.js").then(m=>m.chronikClient()).catch(error=>{chronikStatusClient=null;throw error;})),
+      legacy:async(coin,id)=>{
+        if(coin==="bsv"||coin==="bsvTestnet"){
+          const base="https://api.whatsonchain.com/v1/bsv/"+(coin==="bsv"?"main":"test");
+          return liveBlockJson(base+"/tx/hash/"+id);
+        }
+        const entry=getCoinIndexByCoinName(coin);
+        const result=await getThunderwords().fetchTransaction(entry,id);
+        return result.json;
+      }
+    });
+    confirmationMonitor=api.createMonitor({readers,coin:canonicalCoinForRow,update:updateConfirmation});
+    window.setTimeout(()=>scheduledPortalJob("confirmations",pollPortalConfirmations),1500);
+    confirmationTimer=window.setInterval(()=>scheduledPortalJob("confirmations",pollPortalConfirmations),15000);
+  }
+
   function startLiveLedgerPolling() {
     startLiveBlockPolling();
+    startConfirmationPolling();
     if (state.liveLedgerTimer) window.clearInterval(state.liveLedgerTimer);
     state.liveLedgerTimer = null;
     if (!configBool("liveLedgerRefresh", true)) return;
@@ -12315,6 +12388,7 @@ function getPortalFirstCharacter() {
     try { qualifiedRecordBoot = !!window.CHISEL_PORTAL_RECORD.parseRoute(window.location.href)?.coin; } catch (_) {}
     let recordBootPending = qualifiedRecordBoot;
     const recordController = initializeRecordView();
+    startConfirmationPolling();
     const finishInitialRecord = qualifiedRecordBoot ? window.chiselBeginActivity?.("reading linked transaction…") : null;
     let initialRecordRead;
     try { initialRecordRead = recordController.bind(); }

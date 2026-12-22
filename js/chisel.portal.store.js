@@ -265,7 +265,7 @@
         ["txid", "title", "primaryUrl", "cleanText", "originalText", "opReturnText", "opReturnUrls", "mediaCards",
           "lines", "imageLines", "imageChordLines", "ipfsCount", "imageCount", "imageAssetPath",
           "imageMime", "imageBytes", "imageWidth", "imageHeight", "imageAssetId", "artifactId",
-          "artifactAddress", "blockHeight", "blockTime", "blockTimeEstimated", "ledgerFinance",
+          "artifactAddress", "blockHeight", "blockTime", "blockTimeEstimated", "confirmationCount", "confirmationState", "confirmationCheckedAt", "ledgerFinance",
           "recordKind", "files", "metadata", "parentInputs", "evmWords", "evmReceivers", "evmAmounts", "contractName", "contractAddress", "from", "to", "explorerUrl", "functionName", "methodId"].forEach(function (field) {
           if (row.summary && row.summary[field] !== undefined) summary[field] = row.summary[field];
         });

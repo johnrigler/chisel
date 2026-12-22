@@ -52,6 +52,9 @@
     return Number.isSafeInteger(height) && encodeBlock(height) === value ? height : null;
   }
   function blockHeight(row) {
+    const live=row.confirmationStatus;
+    if(live?.state==="mempool")return null;
+    if(live?.state==="included"&&Number.isSafeInteger(live.blockHeight))return live.blockHeight;
     const tx = row.raw && (row.raw.tx || row.raw) || {};
     const value = row.summary?.blockHeight ?? row.blockHeight ?? tx.status?.block_height ?? tx.blockHeight ?? tx.block_height ?? tx.blockNumber;
     if (value == null || value === "") return null;
@@ -438,7 +441,7 @@
       const page = get("portalRecordPage");
       if (page) page.classList.toggle("isAwaitingLedger", root.CHISEL_PORTAL_STORE.ledgerDisplayState(row) === "awaiting-ledger");
       const url = recordUrl(row, root.location.href, source);
-      const signature = [row, row.raw, row.summary, row.loadError, row.publication && row.publication.ledgerState,
+      const signature = [row, row.raw, row.summary, row.loadError, row.publication && row.publication.ledgerState, root.CHISEL_PORTAL_CONFIRMATIONS?.label(row),
         row.ledgerObserved, row.annotationRevision, row.archiveVerifiedUrl, row.fileProxySaveState, row.fileProxyInterestState, row.localPath, state.fileProxyAvailable];
       if (content && (force || !lastRender || signature.some(function (value, i) { return value !== lastRender[i]; }))) {
         try { deps.render(content, row); }

@@ -5,7 +5,7 @@ import test from "node:test";
 import vm from "node:vm";
 
 const files = ["js/chisel.js", "js/chisel.thunderwords.js", "js/chisel.portal.static-data.js", "js/chisel.portal.payload.js", "js/chisel.portal.json.js",
-  "js/chisel.portal.queue.js", "js/chisel.portal.view.js", "js/chisel.portal.store.js", "js/chisel.portal.notes.js", "js/chisel.portal.note-function.js", "js/chisel.portal.record.js", "js/chisel.ecosystem.js", "js/chisel.portal.js"];
+  "js/chisel.portal.queue.js", "js/chisel.portal.view.js", "js/chisel.portal.store.js", "js/chisel.portal.confirmations.js", "js/chisel.portal.notes.js", "js/chisel.portal.note-function.js", "js/chisel.portal.record.js", "js/chisel.ecosystem.js", "js/chisel.portal.js"];
 const sources = await Promise.all(files.map(async file => [file, await readFile(new URL("../" + file, import.meta.url), "utf8")]));
 const txid = "ab".repeat(32), dataUrl = "https://records.example/chisel-data/transactions/litecoin/" + txid + ".json";
 const raw = {txid, vin: [], vout: [{value: 0, scriptpubkey: "6a0754657374696e67"}]};
@@ -549,7 +549,7 @@ test("unverified saved rows are navy; ledger-observed rows become black without 
   assert.equal(row.ledgerObserved, undefined);
   assert.equal(item.classList.contains("isAwaitingLedger"), true);
   assert.equal(item.dataset.ledgerState, "awaiting-ledger");
-  assert.match(item.getAttribute("aria-label"), /not yet confirmed/);
+  assert.match(item.getAttribute("aria-label"), /block status unknown|not yet confirmed/i);
   row.ledgerObserved = true; // the store/ledger adapter tests cover who may establish this flag
   refreshStream(f);
   assert.equal(list.children[0], item);
@@ -992,4 +992,20 @@ test("MVC home renders only MVC rows, network badge links to that home, and Back
   f.nodes.get("portalRecordBack").onclick();
   assert.equal(f.nodes.get("portalListView").hidden,false);
   assert.equal(new URL(f.context.location.href).searchParams.get("ecosystem"),"mvc");
+});
+
+test("confirmation metadata updates the existing record and preserves immutable raw bytes", async () => {
+  const f=streamFixture(),row=f.portal.state.portalRows[0],list=f.nodes.get("portalTransactionList"),item=list.children[0];
+  const rawBytes=row.raw;
+  row.confirmationStatus={state:"mempool",confirmations:0,checkedAt:1};
+  refreshStream(f);
+  assert.match(item.textContent,/0 confirmations/);
+  row.confirmationStatus={state:"included",blockHeight:1234,confirmations:2,checkedAt:2};
+  refreshStream(f);
+  assert.equal(list.children[0],item);
+  assert.match(item.textContent,/Block 1,234.*2 confirmations/);
+  assert.equal(f.record.blockHeight(row),1234);
+  assert.equal(row.raw,rawBytes);
+  row.confirmationStatus={state:"mempool",confirmations:0,checkedAt:3};
+  assert.equal(f.record.blockHeight(row),null);
 });
