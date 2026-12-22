@@ -260,6 +260,27 @@ Prefer deterministic formats, checksums, explicit versioning, bundled fixtures, 
 
 If recovery requires knowledge that exists only in one developer's memory, the architecture is incomplete.
 
+### The disappearance test (2026-12-22)
+
+**Chisel itself should be expendable; the information published through it should not be.**
+
+A Web3 initiative may invest considerable effort in distributing tokens, building a community, or offering a novel communication service. If its application or operator disappears, the activity may leave ledger traces while the meaning, context, and useful access paths are lost. Distribution and transaction counts alone do not establish adoption, sustained participation, or durable value.
+
+The distinction is between an application ecosystem and a persistent medium. A token transfer can remain independently inspectable even when the original initiative is no longer active. A hosted messaging service, by contrast, is not permanent merely because it uses wallet addresses. The announced [XMTP hosted-network shutdown and migration to independent backends](https://blog.xmtp.org/self-hosted-xmtp/) is a concrete example of why those guarantees must be separated.
+
+A URL embedded in an ERC-20 token name, symbol, or other metadata can leave a useful discovery clue: a future explorer may be able to read the string even if no dedicated application remains. It is only a pointer, however. Neither the address nor the displayed token name authenticates the operator, proves the destination safe, or makes the website permanent; token metadata itself may also change. Preserve the exact observed metadata and provenance, treat external links as untrusted, avoid automatic opening or execution, and distinguish immutable content references from ordinary mutable URLs. Prefer native ledger bytes for essential meaning and independently replicated, content-addressed artifacts for material that is too large to embed.
+
+For a durable Chisel publication, ask:
+
+- Can an independent reader locate, decode and verify the native ledger record without Chisel, its author, FileProxy, a specific explorer, or an application account?
+- Are its encoding, version, identifiers and necessary context publicly specified, with reproducible examples?
+- If external content is referenced, is it preserved by independent custodians? A content hash or IPFS CID identifies content; it does not guarantee that anyone still holds the bytes.
+- Can indexes, views and metadata be rebuilt or exported? Is loss of a delivery channel clearly distinguished from loss of the underlying publication?
+
+For messaging, retain a ledger-native public path and keep private or live transports optional and replaceable. Do not place private conversation plaintext on a public ledger. For token analysis, distinguish distribution from signed follow-up activity and voluntary engagement; passive possession, automation, or absent indexed evidence cannot establish human adoption or its absence.
+
+Treat a service as a convenience, not the owner of the artifact. The architecture succeeds when someone can meaningfully recover and use the important material years later, even if the original software, community, or maintainer is gone. This is a recovery objective, not a guarantee that a chain or storage system will retain data indefinitely.
+
 ## 24. Security-sensitive code should be boring
 
 Cryptographic and transaction code is not the place for cleverness.
