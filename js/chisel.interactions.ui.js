@@ -3,6 +3,7 @@
   function create(options) {
     const doc = options.document || root.document, client = options.client, api = root.CHISEL_INTERACTIONS;
     const commentViews = new Set(), commentsByContainer = new WeakMap(), verifications = new Map();
+    const quickViews = new Set(), quickByContainer = new WeakMap(), quickProofs = new Map();
     let timer = null, running = false, started = false;
     function element(tag, className, text) {
       const node = doc.createElement(tag);
@@ -40,6 +41,8 @@
         const card = element("article", "portalHistoryEntry"); card.dataset.interactionId = payload.id;
         const top = element("div", "portalHistoryMeta");
         const kind = element("span", "portalHistoryKind", {visit: "Arrived", select: "Selected", engage: "Engaged", comment: "Comment"}[payload.kind]);
+        const quickCode = api.quickNoteCode(payload);
+        if (quickCode) kind.textContent = "Quick note";
         if (payload.action === "open_media") kind.textContent = "Opened media";
         if (payload.action === "run_function") kind.textContent = "Run requested";
         if (payload.action === "function_drawn") kind.textContent = "Drew function";
@@ -48,7 +51,7 @@
           const open = button(payload.title || "Open record", function () { options.open(payload.subject); });
           open.className = "portalHistoryRecord"; card.appendChild(open);
         } else if (!fullComments) card.appendChild(element("strong", "", payload.title || "Chisel"));
-        const synopsis = element("p", fullComments ? "portalCommentText" : "portalHistorySynopsis", payload.kind === "comment" ? payload.comment : payload.synopsis);
+        const synopsis = element("p", fullComments ? "portalCommentText" : "portalHistorySynopsis", payload.kind === "comment" ? (quickCode ? api.QUICK_CODES[quickCode] : payload.comment) : payload.synopsis);
         if (synopsis.textContent) card.appendChild(synopsis);
         const author = element("p", "portalHistoryAuthor", entry.document.proof ? "Verifying signature…" : (payload.session === client.session ? "You" : "Visitor") + (payload.kind === "comment" ? " · unsigned" : "")); card.appendChild(author);
         if (payload.kind === "comment") {
@@ -317,11 +320,88 @@
           (state.storageAvailable ? "Local history" : "History in this tab") + (pending ? " · " + pending + " pending" : "") + (error ? " · " + error : "");
         status.title = state.error;
       }
+      for (const view of Array.from(quickViews)) {
+        if (view.container.isConnected !== false) view.mounted = true;
+        if (view.mounted && view.container.isConnected === false) { quickViews.delete(view); continue; }
+        view.paint();
+      }
       for (const view of Array.from(commentViews)) {
         if (view.container.isConnected !== false) view.mounted = true;
         if (view.mounted && view.container.isConnected === false) { commentViews.delete(view); continue; }
         view.paint();
       }
+    }
+    function quickNotes(container, record) {
+      const key = api.subjectKey(record.subject);
+      let view = quickByContainer.get(container);
+      if (view && view.key === key) { view.record = record; quickViews.add(view); view.paint(); return; }
+      if (view) quickViews.delete(view);
+      container.replaceChildren();
+      view = {key: key, record: record, container: container, filter: {subject: key, kind: "comment"}, busy: false, error: ""};
+      const control = element("div", "portalQuickNotes");
+      control.setAttribute("role", "group");
+      control.setAttribute("aria-label", "Quick notes (public reactions)");
+      const status = element("span", "portalQuickNoteStatus");
+      status.setAttribute("role", "status");
+      const labels = {"1": "Interested — I don't understand it yet", "2": "Interested — I understand it"};
+      const buttons = {};
+      for (const code of Object.keys(labels)) {
+        const mark = api.QUICK_CODES[code];
+        const node = button(mark, async function () {
+          if (view.busy || node.getAttribute("aria-pressed") === "true") return;
+          view.busy = true; view.error = ""; view.paint();
+          try { await client.quickNote(view.record, code); }
+          catch (error) { view.error = error.message || String(error); }
+          finally { view.busy = false; view.paint(); }
+        });
+        node.className += " portalQuickNoteButton";
+        node.setAttribute("aria-label", labels[code]);
+        buttons[code] = node; control.appendChild(node);
+      }
+      const older = button("Older notes", function () { client.refresh(view.filter, true, true); });
+      older.className += " portalQuickNoteOlder";
+      older.hidden = true;
+      control.appendChild(status); control.appendChild(older);
+      container.appendChild(control);
+      view.paint = function () {
+        const feed = client.feed(view.filter), counts = {"1": 0, "2": 0};
+        const identity = client.currentIdentity(), seen = new Set();
+        let mine = null, myCode = "";
+        for (const entry of feed.items) {
+          const document = entry.document, payload = document.payload, code = api.quickNoteCode(payload);
+          if (!code) continue;
+          // Never identify an unverified signed note as belonging to an identity.
+          const proofKey = JSON.stringify(document);
+          let proof = quickProofs.get(proofKey);
+          if (!proof) {
+            proof = {result: null}; quickProofs.set(proofKey, proof);
+            verification(document).then(function (result) { proof.result = result; paint(); });
+          }
+          const result = proof.result;
+          if (!result || result.status === "invalid") continue;
+          const owner = result.status === "verified" ? result.identity : "anonymous:" + payload.session;
+          if (seen.has(owner)) continue;
+          seen.add(owner); counts[code]++;
+          if (!mine && (identity ? result.status === "verified" && result.identity === identity :
+              result.status === "anonymous" && payload.session === client.session)) {
+            mine = entry; myCode = code;
+          }
+        }
+        for (const code of Object.keys(buttons)) {
+          const node = buttons[code], active = code === myCode;
+          node.textContent = api.QUICK_CODES[code] + (counts[code] ? " " + counts[code] : "");
+          node.title = labels[code] + " · " + counts[code] + " loaded" + (feed.hasMore ? " (more history may exist)" : "");
+          node.setAttribute("aria-pressed", String(active));
+          node.disabled = view.busy;
+        }
+        status.textContent = view.error || (view.busy ? "Saving…" : mine ?
+          (mine.seq === null ? (client.state.storageAvailable ? "Saved locally · pending FileProxy" : "Pending in this tab") : "Your note saved to FileProxy") :
+          feed.error ? "Shared notes unavailable" : !feed.loaded && feed.busy ? "Reading notes…" : "");
+        older.hidden = !feed.loaded || !feed.hasMore;
+        older.disabled = feed.busy || !!feed.error;
+      };
+      quickByContainer.set(container, view); quickViews.add(view);
+      view.paint(); client.refresh(view.filter);
     }
     function comments(container, record) {
       let view = commentsByContainer.get(container);
@@ -387,7 +467,7 @@
       try {
         await client.flush(force); await client.refresh({}, false, force);
         const filters = new Map();
-        for (const view of commentViews) if (view.container.isConnected !== false) filters.set(view.key, view.filter);
+        for (const view of [...commentViews, ...quickViews]) if (view.container.isConnected !== false) filters.set(view.key, view.filter);
         for (const filter of filters.values()) await client.refresh(filter, false, force);
       } catch (error) { client.state.error = error.message || String(error); paint(); }
       finally { running = false; }
@@ -425,12 +505,13 @@
       panel.hidden = false;
       setupViewingNow();
       client.subscribe(paint); paint();
+      root.addEventListener("chisel:identity-accounts", paint);
       const enabled = doc.getElementById("portalInteractionEnabled");
       enabled.checked = client.state.enabled;
       enabled.onchange = function () { client.setEnabled(enabled.checked); };
       doc.getElementById("portalInteractionExport").onclick = function () { download(client.exportData(), "chisel-interaction-history.json"); };
       doc.getElementById("portalInteractionClear").onclick = function () {
-        verifications.clear(); lastSelected = null; localCleared = true;
+        verifications.clear(); quickProofs.clear(); lastSelected = null; localCleared = true;
         try { root.localStorage.removeItem(SELECTED_KEY); } catch (_) {}
         client.clearLocal(); paint();
       };
@@ -440,7 +521,7 @@
       root.addEventListener("pagehide", function () { if (timer) root.clearInterval(timer); timer = null; client.flush(); });
       root.addEventListener("pageshow", function () { if (started && !timer) timer = root.setInterval(function () { tick(false); }, 15000); });
     }
-    return {start: start, comments: comments, refresh: tick, paint: paint, rememberSelection: rememberSelection};
+    return {start: start, comments: comments, quickNotes: quickNotes, refresh: tick, paint: paint, rememberSelection: rememberSelection};
   }
   root.CHISEL_INTERACTIONS_UI = {create: create};
 })(window);

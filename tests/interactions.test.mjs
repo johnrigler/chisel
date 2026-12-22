@@ -6,7 +6,7 @@ import vm from "node:vm";
 
 const context = vm.createContext({crypto: webcrypto, Uint8Array, TextEncoder, TextDecoder, URL, URLSearchParams, console});
 context.window = context;
-for (const file of ["js/chisel.js", "js/chisel.sign.js", "vendor/noble-secp256k1-3.2.0.browser.js", "js/chisel.secp256k1.js", "js/chisel.secp256k1.noble.js", "js/chisel.sign.backend.js", "js/chisel.identity.js", "js/chisel.portal.view.js", "js/chisel.interactions.js", "js/chisel.interactions.ui.js"]) {
+for (const file of ["js/chisel.js", "js/chisel.sign.js", "vendor/noble-secp256k1-3.2.0.browser.js", "js/chisel.secp256k1.js", "js/chisel.secp256k1.noble.js", "js/chisel.sign.backend.js", "js/chisel.identity.js", "js/chisel.portal.view.js", "js/chisel.interactions.js", "js/chisel.quick-notes.js", "js/chisel.interactions.ui.js"]) {
   vm.runInContext(await readFile(new URL("../" + file, import.meta.url), "utf8"), context, {filename: file});
 }
 const A = context.CHISEL_INTERACTIONS, C = context.CHISEL;
@@ -344,4 +344,89 @@ test("MVC and Bitcoin Testnet4 are distinct supported interaction subjects", () 
   for (const coin of ["mvc","bitcoinTestnet4","bitcoin","bsv"]) {
     assert.equal(A.subjectKey({coin,txid,sourceId:"",chainId:"",dataUrl:""}),coin+":"+txid);
   }
+});
+
+test("one-button quick notes use the existing signed journal and remain explicit when passive logging is off", async () => {
+  const signer = A.createCommentSigner({privateKey: () => key, crypto: C}), f = fixture({signer: () => signer});
+  f.client.setEnabled(false);
+  const mark = await f.client.quickNote(record, "1");
+  await f.client.flush(); await flush();
+  assert.equal(mark.payload.action, "quick-note-v1"); assert.equal(mark.payload.comment, "1");
+  assert.equal(mark.payload.subject.txid, subject.txid); assert.equal(mark.payload.subject.dataUrl, "");
+  assert.equal(mark.payload.synopsis, ""); assert.equal(mark.payload.url, "");
+  assert.equal((await A.verifyDocument(mark)).identity, f.client.currentIdentity());
+  assert.equal(f.server.entries.length, 1); assert.equal(f.client.state.outbox.length, 0);
+  assert.throws(() => f.client.quickNote(record, "3"), /Invalid quick note/);
+  const reader = fixture({server:f.server, start:1000, signer:() => signer});
+  const filter = {subject:A.subjectKey(subject), kind:"comment"};
+  await reader.client.refresh(filter,false,true);
+  assert.equal(A.quickNoteCode(reader.client.feed(filter).items[0].document.payload),"1");
+});
+
+test("the actual record viewer mounts quick notes and exposes two phone-sized reaction controls", async () => {
+  assert.match(portalSource, /interactionView\.quickNotes\(view\.parts\.quickNotes\.node, describeInteractionRecord\(row\)\)/);
+  const html = await readFile(new URL("../index.html",import.meta.url),"utf8");
+  assert.match(html,/\.portalQuickNoteButton\s*\{[^}]*min-height:44px/);
+  const signer = A.createCommentSigner({privateKey:() => key,crypto:C}), f=uiFixture({signer:() => signer});
+  const target = f.doc.createElement("div"); f.doc.body.appendChild(target);
+  f.view.quickNotes(target,record);
+  const buttons=walk(target).filter(node=>node.classList.contains("portalQuickNoteButton"));
+  assert.equal(buttons.length,2);
+  await buttons[0].onclick(); await f.client.flush(); await flush();
+  for (let i=0;i<40&&buttons[0].getAttribute("aria-pressed")!=="true";i++) await new Promise(resolve=>setTimeout(resolve,5));
+  assert.equal(buttons[0].getAttribute("aria-pressed"),"true"); assert.match(target.textContent,/saved to FileProxy/);
+  await buttons[0].onclick(); assert.equal(f.server.entries.length,1);
+  await buttons[1].onclick(); await f.client.flush(); await flush();
+  for (let i=0;i<40&&buttons[1].getAttribute("aria-pressed")!=="true";i++) await new Promise(resolve=>setTimeout(resolve,5));
+  assert.equal(buttons[1].getAttribute("aria-pressed"),"true");
+  assert.equal(buttons[0].getAttribute("aria-pressed"),"false");
+  assert.equal(f.server.entries.length,2);
+});
+
+test("quick notes keep anonymous/offline marks pending without pretending they were saved to FileProxy", async () => {
+  const f=uiFixture({request:async()=>{throw new Error("offline");}});
+  const target=f.doc.createElement("div"); f.doc.body.appendChild(target); f.view.quickNotes(target,record);
+  const first=findClass(target,"portalQuickNoteButton");
+  await first.onclick(); await f.client.flush(); await flush();
+  assert.match(target.textContent,/pending FileProxy/);
+  assert.equal(f.client.state.outbox.length,1);
+  assert.equal(f.client.state.outbox[0].document.payload.author,null);
+  const next=fixture({storage:f.storage,start:100});
+  await next.client.flush(true);
+  assert.equal(next.server.entries[0].document.payload.comment,"1");
+});
+
+test("McDougall quick-note codec groups currency and block, encodes deltas and packs six-bit symbols", () => {
+  const Q=context.CHISEL_QUICK_NOTES;
+  const notes=[
+    {coin:"mvc",chainId:"",block:202062,position:37,code:"1"},
+    {coin:"mvc",chainId:"",block:202062,position:38,code:"2"},
+    {coin:"mvc",chainId:"",block:202063,position:0,code:"1"},
+    {coin:"bitcoin",chainId:"",block:900000,position:40,code:"2"},
+    {coin:"evm",chainId:"137",block:100000,position:0,code:"1"}
+  ];
+  assert.equal(Q.expression(notes.slice(0,2)),"R1xMVCw3154Ev25v1y1v2");
+  const packed=Q.pack(notes);
+  assert.equal(Buffer.from(packed).toString("base64").replace(/z+$/,""),Q.expression(notes));
+  assert.deepEqual(json(Q.unpack(packed)),json(Q.parse(Q.expression(notes))));
+  assert.deepEqual(json(Q.unpack(Q.pack(notes.slice().reverse()))),json(Q.unpack(packed)));
+  assert.throws(()=>Q.pack([notes[0],notes[0]]),/Duplicate/);
+  assert.throws(()=>Q.parse("R1xMVCw3154Ev25v1ycv2"),/delta/);
+  assert.throws(()=>Q.parse("R1xMVCw03154Ev25v1"),/integer/);
+  assert.throws(()=>Q.unpack(new Uint8Array([0,1])),/length/);
+});
+
+test("weekly preparation includes only acknowledged notes from one verified identity, uses latest mark and defers unresolved positions", async () => {
+  const signer=A.createCommentSigner({privateKey:()=>key,crypto:C}), f=fixture({signer:()=>signer});
+  const mvc={...record,subject:{...subject,coin:"mvc"}};
+  await f.client.quickNote(mvc,"1"); await f.client.quickNote(mvc,"2");
+  await f.client.flush(); await flush();
+  const Q=context.CHISEL_QUICK_NOTES, options={identity:f.client.currentIdentity(),from:"2026-11-01T00:00:00Z",to:"2026-11-08T00:00:00Z"};
+  const incomplete=await Q.prepare(f.server.entries,{...options,resolve:async()=>null});
+  assert.equal(incomplete.bytes,null); assert.equal(incomplete.unresolved.length,1);
+  const result=await Q.prepare(f.server.entries,{...options,resolve:async s=>({verified:true,txid:s.txid,blockHash:"12".repeat(32),block:202062,position:37})});
+  assert.equal(result.located.length,1); assert.equal(result.unresolved.length,0);
+  assert.equal(Q.unpack(result.bytes)[0].code,"2");
+  const pending={...f.server.entries[0],seq:null};
+  assert.equal((await Q.prepare([pending],{...options,resolve:async()=>null})).located.length,0);
 });

@@ -7548,6 +7548,17 @@
       }
     }, true);
     updatePortalDetailPart(view, "header", stamp + !!(options && options.recordPage), function (target) { appendPortalInlineHeader(target, row, options); }, true);
+    // Quick reactions belong to the persistent record detail, independently
+    // of the larger (currently dormant) free-form comments section.
+    if (interactionView && typeof interactionView.quickNotes === "function") {
+      if (!view.parts.quickNotes) {
+        const notes = document.createElement("div");
+        notes.dataset.portalPart = "quickNotes"; container.appendChild(notes);
+        view.parts.quickNotes = {node: notes};
+      }
+      try { interactionView.quickNotes(view.parts.quickNotes.node, describeInteractionRecord(row)); }
+      catch (_) { /* Unsupported records must not interrupt the viewer. */ }
+    }
     const powRecord = proofOfWorkForRow(row);
     const htmlFiles = powRecord ? [] : htmlFilesForRow(row);
     updatePortalDetailPart(view, "ledgerHtml", htmlFiles, function (target) {

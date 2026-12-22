@@ -1,5 +1,9 @@
 # Interaction history and comments
 
+The one-tap ? and ! controls reuse the signed comment journal with the
+quick-note-v1 action. See [Quick notes and the weekly Bitcoin packet](QUICK_NOTES.md)
+for capture, verified ownership, compact R1 encoding and the publication handoff.
+
 Chisel records four kinds of deliberate interaction through the configured
 FileProxy API: `visit`, `select`, `engage`, and `comment`. Page arrival and mode
 changes are visits. Expanding or opening a record selects it. Opening linked

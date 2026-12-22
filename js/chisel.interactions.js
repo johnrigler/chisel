@@ -1,6 +1,14 @@
 (function (root) {
   "use strict";
   const SCHEMA = "chisel-interaction-v1", COMMENT_TYPE = "chisel-comment-v1", STORAGE = "chisel.interactions.v1";
+  // A quick note is a deliberately compact subtype of the existing signed
+  // comment envelope. Older FileProxy instances already accept this subtype.
+  const QUICK_ACTION = "quick-note-v1";
+  const QUICK_CODES = Object.freeze({"1": "?", "2": "!"});
+  function quickNoteCode(payload) {
+    return payload && payload.kind === "comment" && payload.action === QUICK_ACTION &&
+      Object.prototype.hasOwnProperty.call(QUICK_CODES, payload.comment) ? payload.comment : "";
+  }
   const KINDS = ["visit", "select", "engage", "comment"], MODES = ["portal", "send", "review", "examples", "tools"];
   const COINS = ["litecoin", "litecoinTestnet", "digibyte", "ravencoin", "bitcoin", "bitcoinTestnet4", "mvc", "bsv", "bsvTestnet", "dogecoin", "ecash", "evm"];
   const KEYS = ["schema", "id", "session", "kind", "at", "mode", "action", "subject", "title", "synopsis", "url", "comment", "author"];
@@ -55,6 +63,7 @@
   }
   function createCommentSigner(deps) {
     return Object.freeze({available: function () { return !!deps.privateKey(); },
+      identity: function () { const key = deps.privateKey(); return key ? deps.crypto.identityFromPrivateKey(key) : ""; },
       sign: async function (value) {
         const payload = normalizePayload(value), C = deps.crypto, key = deps.privateKey();
         if (!key) throw new Error("Load an identity to sign this comment.");
@@ -221,7 +230,18 @@
       flush().catch(function (error) { fail(error, source); });
       return document;
     }
-    return {state: state, session: session, record: record, refresh: refresh, flush: flush, feed: getFeed,
+    function currentIdentity() {
+      const signer = deps.signer && deps.signer();
+      return signer && signer.available() && typeof signer.identity === "function" ? signer.identity() : "";
+    }
+    function quickNote(item, code) {
+      if (!item || !item.subject || typeof code !== "string" || !Object.prototype.hasOwnProperty.call(QUICK_CODES, code)) throw new Error("Invalid quick note.");
+      // The transaction identity is sufficient; do not duplicate its prose,
+      // media URL, or annotation in a one-symbol message.
+      const subject = Object.assign({}, item.subject, {dataUrl: ""});
+      return record("comment", {subject: subject}, {action: QUICK_ACTION, comment: code});
+    }
+    return {state: state, session: session, record: record, quickNote: quickNote, currentIdentity: currentIdentity, refresh: refresh, flush: flush, feed: getFeed,
       subscribe: function (callback) { listeners.add(callback); return function () { listeners.delete(callback); }; },
       setEnabled: function (enabled) { state.enabled = !!enabled; save(); notify(); },
       clearLocal: function () { state.entries = []; state.outbox = []; feeds.clear(); save(); notify(); },
@@ -231,6 +251,6 @@
         return {schema: "chisel-interaction-history-v1", exportedAt: now(), entries: Array.from(entries.values()).sort(order), outbox: state.outbox};
       }};
   }
-  root.CHISEL_INTERACTIONS = {SCHEMA: SCHEMA, COMMENT_TYPE: COMMENT_TYPE, subjectKey: subjectKey, normalizePayload: normalizePayload,
+  root.CHISEL_INTERACTIONS = {SCHEMA: SCHEMA, COMMENT_TYPE: COMMENT_TYPE, QUICK_ACTION: QUICK_ACTION, QUICK_CODES: QUICK_CODES, quickNoteCode: quickNoteCode, subjectKey: subjectKey, normalizePayload: normalizePayload,
     publicUrl: publicUrl, verifyDocument: verifyDocument, createCommentSigner: createCommentSigner, createClient: createClient};
 })(window);
