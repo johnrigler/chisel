@@ -4,7 +4,7 @@
   const holdings=root.CHISEL_EVM_HOLDINGS;
   const {chains,address,units,read}=holdings;
   const zero="0x"+"0".repeat(40), hash=v=>typeof v==="string"&&/^0x[0-9a-f]{64}$/i.test(v)?v.toLowerCase():"";
-  const text=v=>typeof v==="string"?v.replace(/[\u0000-\u001f\u007f\u202a-\u202e\u2066-\u2069]/g," ").trim().slice(0,160):"";
+  const text=v=>typeof v==="string"?v.replace(/[\u0000-\u001f\u007f-\u009f\u061c\u200b-\u200f\u202a-\u202e\u2060-\u2069\ufeff]/g," ").trim().slice(0,160):"";
   const party=v=>address(v?.hash), wallet=v=>Boolean(party(v)&&party(v)!==zero&&(v.is_contract===false||v.proxy_type==="eip7702"));
   const time=v=>typeof v==="string"&&Number.isFinite(Date.parse(v))?v:"";
   function successful(tx){return tx?.status==="ok"&&tx.result==="success"&&Number.isSafeInteger(tx.block_number)&&tx.block_number>0&&wallet(tx.from)&&hash(tx.hash);}
@@ -92,10 +92,12 @@
     const directBase=chain.explorer+"/api/v2/addresses/"+contract+"/transactions?filter=to";
     const rows=new Map(),txCache=new Map(),seenEvents=new Set(),seenCalls=new Set();
     let directCursor=null,transferCursor=null,directDone=false,transferDone=false,meta=null,rounds=0,oldestCall="",oldestTransfer="";
-    async function load(signal,onProgress=()=>{}){
+    async function load(signal,onProgress=()=>{},onMetadata=()=>{}){
       if(!meta){
-        meta=await read(tokenBase,signal);
-        if(address(meta.address_hash)!==contract||meta.type!=="ERC-20")throw Error("Expected an ERC-20 token contract.");
+        const token=await read(tokenBase,signal);
+        if(address(token.address_hash)!==contract||token.type!=="ERC-20")throw Error("Expected an ERC-20 token contract.");
+        if(signal.aborted)throw Error("Cancelled.");
+        meta=token;onMetadata(meta,new Date().toISOString());
       }
       if(signal.aborted)throw Error("Cancelled.");
       if(rounds>=10||directDone&&transferDone)return snapshot();
@@ -143,7 +145,7 @@
     return {load,snapshot};
   }
   function mount(doc){
-    const form=doc.getElementById("token-search"),chainSelect=doc.getElementById("token-chain"),field=doc.getElementById("token-contract"),title=doc.getElementById("token-title"),status=doc.getElementById("token-status"),output=doc.getElementById("token-results"),older=doc.getElementById("token-older"),refresh=doc.getElementById("token-refresh"),back=doc.getElementById("token-back"),explorer=doc.getElementById("token-explorer");
+    const form=doc.getElementById("token-search"),chainSelect=doc.getElementById("token-chain"),field=doc.getElementById("token-contract"),title=doc.getElementById("token-title"),status=doc.getElementById("token-status"),output=doc.getElementById("token-results"),older=doc.getElementById("token-older"),refresh=doc.getElementById("token-refresh"),back=doc.getElementById("token-back"),explorer=doc.getElementById("token-explorer"),transfersLink=doc.getElementById("token-transfer-history"),metadata=doc.getElementById("token-metadata");
     const make=(tag,value,cls)=>{const n=doc.createElement(tag);if(value!=null)n.textContent=value;if(cls)n.className=cls;return n;};
     let scan=null,controller=null,contract="",chainId=137;
     function link(label,url){const a=make("a",label);a.href=url;a.target="_blank";a.rel="noopener noreferrer";return a;}
@@ -187,7 +189,7 @@
       if(!scan||controller)return;
       const target=scan,request=controller=new AbortController();
       older.disabled=true;refresh.disabled=true;status.textContent="Reading token transactions…";
-      try{const result=await target.load(request.signal,r=>{if(target===scan&&!request.signal.aborted)render(r,true);});if(target===scan&&!request.signal.aborted)render(result);}
+      try{const result=await target.load(request.signal,r=>{if(target===scan&&!request.signal.aborted)render(r,true);},(token,checkedAt)=>{if(target!==scan||request.signal.aborted)return;metadata.replaceChildren(make("h2","Token metadata"),holdings.metadataPanel(doc,holdings.analyzeMetadata(token),{chainId,contract,source:"Blockscout token contract",checkedAt}));metadata.hidden=false;});if(target===scan&&!request.signal.aborted)render(result);}
       catch(error){if(target===scan&&!request.signal.aborted){status.textContent="Could not complete the lookup: "+(error.message==="Expected an ERC-20 token contract."?error.message:"provider unavailable. Retry.");older.hidden=false;}}
       finally{if(controller===request){controller=null;older.disabled=false;refresh.disabled=false;}}
     }
@@ -197,7 +199,7 @@
       controller?.abort();controller=null;contract=a;chainId=id;field.value=a;scan=createScan(id,a);
       const route=new URL(root.location.href);route.searchParams.set("chain",String(id));route.searchParams.set("token",a);root.history.replaceState(null,"",route.href);
       back.href="index.html?ecosystem="+(id===137?"polygon":"ethereum");
-      explorer.href=chains[id].explorer+"/token/"+a;explorer.hidden=false;
+      explorer.href=chains[id].explorer+"/token/"+a;explorer.hidden=false;transfersLink.href=explorer.href+"?tab=token_transfers";transfersLink.hidden=false;metadata.replaceChildren();metadata.hidden=true;
       title.textContent=chains[id].name+" · Active Holders";output.replaceChildren();older.hidden=true;refresh.hidden=false;next();
     }
     form.addEventListener("submit",e=>{e.preventDefault();start();});

@@ -11,8 +11,8 @@ const tokens=[
   {value:"38308034194839974",token:{address_hash:contract2,name:"Bridged WAVAX",symbol:"WAVAX",type:"ERC-20",decimals:"18",exchange_rate:"3.88"}},
   {value:"1",token_id:"7",token:{address_hash:contract3,name:"Visit example.com to claim",type:"ERC-1155",decimals:null,exchange_rate:"9999"}}
 ];
-function api(fetch){
-  const context=vm.createContext({fetch,AbortController,TextDecoder,setTimeout,clearTimeout,URL,URLSearchParams});
+function api(fetch,navigator){
+  const context=vm.createContext({fetch,navigator,AbortController,TextDecoder,setTimeout,clearTimeout,URL,URLSearchParams});
   vm.runInContext(source,context);return context.CHISEL_EVM_HOLDINGS;
 }
 test("exact unit conversion, no rounding and unknown quote stays unknown",()=>{
@@ -70,4 +70,38 @@ test("shared browser module is wired into both ecosystem and standalone Polygon 
   assert.match(history,/holdings\?\.setAddress\(account,\{force:true\}\)/);
   assert.match(sw,/chisel\.evm\.holdings\.js\?rev=/);
   assert.doesNotMatch(source,/innerHTML|eth_send|eth_sign|requestAccounts/);
+});
+
+test("metadata separates observed URL text, promotion terms, and provider reputation",()=>{
+  const v=api(),meta=v.analyzeMetadata({name:"! AETH [WWW.3ETH.EU] Visit To claim Reward",symbol:"AETH"});
+  assert.deepEqual([...meta.urls],["WWW.3ETH.EU"]);
+  assert.deepEqual([...meta.terms],["visit","claim","reward"]);
+  assert.equal(meta.hasUrl,true);assert.equal(meta.reputationFlag,false);
+  assert.equal(meta.suspicious,true);
+  const neutral=v.analyzeMetadata({name:"Black Agnus",symbol:"FTW"});
+  assert.equal(neutral.suspicious,false);
+  const flagged=v.analyzeMetadata({name:"Coin",symbol:"C",reputation:"spam"});
+  assert.equal(flagged.hasUrl,false);assert.equal(flagged.reputationFlag,true);
+  assert.deepEqual([...flagged.reasons],["Provider reputation flag"]);
+  const long=v.analyzeMetadata({name:"A".repeat(17000)+"www.example.com"});
+  assert.ok(long.scanLimited);assert.equal(long.fields.name.length,17015);
+});
+test("metadata panel uses text only and explicit clipboard copy of exact evidence",async()=>{
+  let copied=null;const v=api(undefined,{clipboard:{writeText:async t=>{copied=t;}}});
+  const raw='  <img src="https://example.com"> \u202e\n Claim  ';
+  const meta=v.analyzeMetadata({name:raw,symbol:"coin"});
+  class El{
+    constructor(tag){this.tag=tag;this.children=[];this.textContent="";this.events={};this.attributes={};}
+    append(...nodes){this.children.push(...nodes);}
+    setAttribute(k,value){this.attributes[k]=value;}
+    addEventListener(k,fn){this.events[k]=fn;}
+  }
+  const panel=v.metadataPanel({createElement:tag=>new El(tag)},meta,{chainId:137,contract:contract1,source:"Blockscout",checkedAt:"2026-12-22T07:00:00Z"});
+  const flatten=n=>[n,...n.children.flatMap(flatten)],nodes=flatten(panel);
+  assert.ok(nodes.every(n=>!["a","img","iframe","script"].includes(n.tag)&&!n.href&&!n.src));
+  assert.ok(nodes.some(n=>n.textContent.includes("\\u202e")));
+  assert.equal(copied,null);
+  await nodes.find(n=>n.tag==="button").events.click();
+  const data=JSON.parse(copied);assert.equal(data.fields.name,raw);assert.equal(data.contract,contract1);assert.equal(data.chainId,137);
+  assert.ok(data.hiddenCharacters);assert.ok(nodes.some(n=>n.textContent==="Copied metadata and analysis."));
 });

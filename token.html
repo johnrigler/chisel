@@ -9,9 +9,10 @@
   <link rel="stylesheet" href="chisel.bitcoin-view.css?rev=20261221-bitcoin-pow-v21100">
   <link rel="stylesheet" href="chisel.touch.css?rev=20261221-touch-v21099">
   <link rel="stylesheet" href="chisel.evm-activity.css?rev=20261222-active-holders-v21112">
-  <script defer src="js/chisel.version.js?rev=20261222-disappearance-test-v21113"></script>
-  <script defer src="js/chisel.evm.holdings.js?rev=20261222-active-holders-v21112"></script>
-  <script defer src="js/chisel.evm.activity.js?rev=20261222-active-holders-v21112"></script>
+  <link rel="stylesheet" href="chisel.evm-holdings.css?rev=20261222-token-metadata-v21114">
+  <script defer src="js/chisel.version.js?rev=20261222-token-metadata-v21114"></script>
+  <script defer src="js/chisel.evm.holdings.js?rev=20261222-token-metadata-v21114"></script>
+  <script defer src="js/chisel.evm.activity.js?rev=20261222-token-metadata-v21114"></script>
 </head>
 <body>
   <header class="top"><a id="token-back" class="brand" href="index.html?ecosystem=polygon">← Chisel</a><span>Token investigation</span></header>
@@ -25,9 +26,10 @@
         <div class="lookup-row"><input id="token-contract" maxlength="42" autocomplete="off" autocapitalize="none" spellcheck="false" required placeholder="0x…"><button type="submit">Investigate</button></div>
       </form>
       <p class="hint">Find wallets that initiated successful token calls or signed a transaction moving their own tokens. Receiving an airdrop alone does not count. Automation and relayed smart wallets may be indistinguishable or missed; activity does not establish human interest or consent.</p>
-      <div class="token-actions"><button id="token-refresh" type="button" hidden>Refresh</button><a id="token-explorer" target="_blank" rel="noopener noreferrer" hidden>Blockscout token</a></div>
+      <div class="token-actions"><button id="token-refresh" type="button" hidden>Refresh</button><a id="token-explorer" target="_blank" rel="noopener noreferrer" hidden>Blockscout token</a><a id="token-transfer-history" target="_blank" rel="noopener noreferrer" hidden>All transfer events on Blockscout</a></div>
     </section>
     <p id="token-status" role="status" aria-live="polite">Choose a token to investigate.</p>
+    <section id="token-metadata" hidden aria-label="Token metadata"></section>
     <div id="token-results"></div>
     <button id="token-older" type="button" hidden>Scan older activity</button>
   </main>

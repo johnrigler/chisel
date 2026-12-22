@@ -12,3 +12,15 @@
 .evm-holdings-quantity{text-align:right;font-variant-numeric:tabular-nums}
 .evm-holdings-group{margin:.75rem 0}
 .evm-holdings-group summary{cursor:pointer;padding:.5rem 0;font-weight:600}
+
+/* Metadata evidence is selectable plain text; never activate embedded links. */
+.evm-meta-row{grid-column:1/-1;min-width:0}
+.evm-meta-row>summary{font-size:.85rem;font-weight:500}
+.evm-token-metadata{display:grid;gap:.55rem;min-width:0;max-width:100%;padding:.7rem;border:1px solid #8886;border-radius:.5rem;overflow-wrap:anywhere}
+.evm-token-metadata p,.evm-token-metadata ul{margin:0}
+.evm-token-metadata .evm-meta-indicators{font-weight:600}
+.evm-token-metadata .evm-meta-note,.evm-token-metadata small{font-size:.83rem;opacity:.85}
+.evm-meta-field{min-width:0}
+.evm-meta-field pre{font:inherit;font-family:monospace;font-size:.9rem;white-space:pre-wrap;overflow-wrap:anywhere;word-break:break-word;margin:.15rem 0 0}
+.evm-meta-urls{padding-inline-start:1.25rem;font-family:monospace;font-size:.85rem;overflow-wrap:anywhere;word-break:break-word}
+.evm-token-metadata button{justify-self:start;min-height:44px}

@@ -27,7 +27,62 @@
     if(quantity===null||rate===null)return null;
     const n=Number(quantity)*rate;return Number.isFinite(n)?n:null;
   }
-  const clean = v => typeof v==="string" ? v.replace(/[\u0000-\u001f\u007f\u202a-\u202e\u2066-\u2069]/g," ").trim().slice(0,180) : "";
+  const clean = v => typeof v==="string" ? v.replace(/[\u0000-\u001f\u007f-\u009f\u061c\u200b-\u200f\u202a-\u202e\u2060-\u2069\ufeff]/g," ").trim().slice(0,180) : "";
+  // Metadata is untrusted text, never an external navigation target. Keep exact
+  // strings separately from bounded, escaped display and heuristic recognition.
+  const metadataLimit=16384, metadataDisplayLimit=2048;
+  const rawText=v=>typeof v==="string"?v:null;
+  const invisible=/[\u0000-\u001f\u007f-\u009f\u061c\u200b-\u200f\u202a-\u202e\u2060-\u2069\ufeff]/;
+  const displayText=v=>JSON.stringify(v).replace(/[\u007f-\u009f\u061c\u200b-\u200f\u202a-\u202e\u2060-\u2069\ufeff]/g,c=>"\\u"+c.charCodeAt(0).toString(16).padStart(4,"0"));
+  function analyzeMetadata(token){
+    const fields={name:rawText(token?.name),symbol:rawText(token?.symbol),reputation:rawText(token?.reputation)};
+    const source=[fields.name,fields.symbol].map(v=>(v??"").slice(0,metadataLimit)).join("\n");
+    const urls=[...new Set((source.match(/(?:https?:\/\/|www\.)[^\s<>"'()[\]{}\\]+|(?<![a-z0-9-])(?:[a-z0-9-]+\.)+(?:com|net|org|io|xyz|site|app|vip|pw|us|cc|lol|lat|art|eu|bar|co|finance)\b(?:\/[^\s<>"'()[\]{}\\]*)?/gi)||[]).map(v=>v.replace(/[.,;!?]+$/,"")))].filter(Boolean);
+    const terms=[...new Set((source.match(/\b(?:claim|airdrop|giveaway|voucher|reward|verify|visit|bonus)\b/gi)||[]).map(v=>v.toLowerCase()))];
+    const hasUrl=urls.length>0||/https?:|www\./i.test(source);
+    const reputationFlag=/^(?:scam|spam|malicious)$/i.test((fields.reputation??"").trim());
+    const hiddenCharacters=[fields.name,fields.symbol].some(v=>invisible.test(v??""));
+    const scanLimited=[fields.name,fields.symbol].some(v=>(v?.length??0)>metadataLimit);
+    const reasons=[];
+    if(hasUrl)reasons.push("URL-like text");
+    if(terms.length)reasons.push("Claim / promotion terms");
+    if(hiddenCharacters)reasons.push("Control or invisible characters");
+    if(reputationFlag)reasons.push("Provider reputation flag");
+    if(scanLimited)reasons.push("Metadata exceeds analysis limit");
+    return {fields,urls,terms,hasUrl,reputationFlag,hiddenCharacters,scanLimited,reasons,suspicious:reasons.length>0};
+  }
+  function metadataPanel(doc,analysis,context){
+    const make=(tag,value,cls)=>{const el=doc.createElement(tag);if(value!=null)el.textContent=value;if(cls)el.className=cls;return el;};
+    const box=make("div",null,"evm-token-metadata"),{fields,urls,terms,reasons}=analysis;
+    box.append(make("p",reasons.length?reasons.join(" · "):"No matching heuristic indicators.","evm-meta-indicators"));
+    box.append(make("p","These are observations, not proof of fraud or legitimacy. External destinations are not opened or fetched.","evm-meta-note"));
+    const field=(label,raw)=>{
+      const display=typeof raw==="string"&&raw.length>metadataDisplayLimit?displayText(raw.slice(0,metadataDisplayLimit))+" … (display shortened; copy for complete text)":displayText(raw);
+      const line=make("div",null,"evm-meta-field");line.append(make("small",label),make("pre",display));box.append(line);
+    };
+    field("Name as observed",fields.name);field("Symbol as observed",fields.symbol);
+    field("Provider reputation (not independently verified)",fields.reputation);
+    if(urls.length){
+      box.append(make("small","URL-like strings (untrusted; not clickable)"));
+      const list=make("ul",null,"evm-meta-urls");
+      for(const url of urls.slice(0,30))list.append(make("li",displayText(url.slice(0,metadataDisplayLimit))+(url.length>metadataDisplayLimit?" …":"")));
+      box.append(list);
+      if(urls.length>30)box.append(make("p","Showing 30 of "+urls.length+" candidates; copy for the entire extracted list.","evm-meta-note"));
+    }
+    if(terms.length)box.append(make("p","Matched terms: "+terms.join(", "),"evm-meta-note"));
+    if(analysis.scanLimited)box.append(make("p","Only the first "+metadataLimit+" characters of each field were analyzed. The original strings are retained in the copy.","evm-meta-note"));
+    box.append(make("small",context.source+" · "+context.checkedAt+" · indexed, mutable metadata"));
+    const copy=make("button","Copy metadata record"),status=make("small","");
+    copy.type="button";status.setAttribute("role","status");
+    copy.addEventListener("click",async()=>{
+      try{
+        if(!root.navigator?.clipboard)throw Error("Clipboard unavailable");
+        await root.navigator.clipboard.writeText(JSON.stringify({chainId:Number(context.chainId),contract:context.contract,source:context.source,checkedAt:context.checkedAt,...analysis},null,2).replace(/[\u007f-\u009f\u061c\u200b-\u200f\u202a-\u202e\u2060-\u2069\ufeff]/g,c=>"\\u"+c.charCodeAt(0).toString(16).padStart(4,"0")));
+        status.textContent="Copied metadata and analysis.";
+      }catch{status.textContent="Clipboard unavailable; select and copy the displayed text.";}
+    });
+    box.append(copy,status);return box;
+  }
   function normalizeHoldings(items) {
     if(!Array.isArray(items))throw Error("Unexpected inventory response.");
     const holdings=[],seen=new Set();let skipped=0;
@@ -41,9 +96,8 @@
       if(seen.has(id)){skipped++;continue;}seen.add(id);
       const quantity=fungible?units(item.value,token.decimals):raw.toString(), rate=fungible?price(token.exchange_rate):null;
       const name=clean(token.name)||"Unnamed token",symbol=clean(token.symbol);
-      const suspicious=/\b(?:claim|airdrop|giveaway|voucher|reward|verify|visit|bonus)\b|https?:|www\.|(?:[a-z0-9-]+\.)+(?:com|net|org|io|xyz|site|app|vip|pw|us|cc|lol|lat|art|eu|bar|co)\b/i.test(name+" "+symbol)
-        || /^(?:scam|spam|malicious)$/i.test(String(token.reputation||""));
-      holdings.push({contract,type,name,symbol,tokenId,quantity,raw:raw.toString(),rate,usd:suspicious?null:estimate(quantity,rate),suspicious});
+      const metadata=analyzeMetadata(token),suspicious=metadata.suspicious;
+      holdings.push({contract,type,name,symbol,tokenId,quantity,raw:raw.toString(),rate,usd:suspicious?null:estimate(quantity,rate),suspicious,metadata});
     }
     holdings.sort((a,b)=>Number(a.suspicious)-Number(b.suspicious)||(b.usd??-1)-(a.usd??-1)||a.name.localeCompare(b.name));
     return {holdings,skipped};
@@ -95,11 +149,15 @@
     const investigate=make("a","Investigate an ERC-20 token");investigate.href="token.html?chain="+chainId;
     host.append(title,form,investigate,note,status,output);if(!manual) {field.hidden=true;submit.hidden=true;}
     let running=null,selected="";
-    function row(item) {
+    function row(item,checkedAt) {
       const div=make("div",null,"evm-holdings-row"),left=make("div"),right=make("div",null,"evm-holdings-quantity"),a=make("a",item.name+(item.symbol?" ("+item.symbol+")":""));
       a.href=item.type==="ERC-20"?"token.html?chain="+chainId+"&token="+item.contract:chain.explorer+"/token/"+item.contract;if(item.type!=="ERC-20"){a.target="_blank";a.rel="noopener noreferrer";}left.append(a,make("small",item.type+" · "+item.contract+(item.tokenId?" · #"+item.tokenId:"")));
-      right.append(make("strong",item.quantity===null?item.raw+" raw units":item.quantity),make("small",item.suspicious?"Suspicious metadata":usd(item.usd)));
-      div.append(left,right);return div;
+      right.append(make("strong",item.quantity===null?item.raw+" raw units":item.quantity),make("small",item.suspicious?"Metadata flagged":usd(item.usd)));
+      div.append(left,right);
+      if(item.suspicious){
+        const details=make("details",null,"evm-meta-row");details.append(make("summary","Analyze metadata"),metadataPanel(doc,item.metadata,{chainId,contract:item.contract,source:"Blockscout token balances",checkedAt}));div.append(details);
+      }
+      return div;
     }
     function render(data) {
       const native=data.native, valid=data.holdings.filter(x=>!x.suspicious&&x.type==="ERC-20"),other=data.holdings.filter(x=>!x.suspicious&&x.type!=="ERC-20"),flagged=data.holdings.filter(x=>x.suspicious);
@@ -108,14 +166,14 @@
       summary.append(make("div","Known estimated value: "+(known.length&&Number.isFinite(total)?usd(total):"Unavailable")),make("strong",(native.quantity??"Unavailable")+" "+chain.symbol),make("small",native.source+" · "+usd(native.usd)));
       output.replaceChildren(summary);
       if(data.tokenStatus==="unavailable") {output.append(make("p","Token discovery unavailable. This is not an empty wallet.","evm-holdings-note"));return;}
-      output.append(make("p",data.holdings.length+" indexed holdings"+(data.skipped?" · "+data.skipped+" unreadable or duplicate rows":"")+". Unpriced and suspicious assets are not included in the estimate.","evm-holdings-note"));
+      output.append(make("p",data.holdings.length+" indexed holdings"+(data.skipped?" · "+data.skipped+" unreadable or duplicate rows":"")+". Unpriced and flagged assets are not included in the estimate.","evm-holdings-note"));
       const section=(label,items,collapse=false)=>{
         if(!items.length)return;
         const box=make(collapse?"details":"section",null,"evm-holdings-group");
         box.append(make(collapse?"summary":"h4",label+" ("+items.length+")"));
-        for(const item of items)box.append(row(item));output.append(box);
+        for(const item of items)box.append(row(item,data.checkedAt));output.append(box);
       };
-      section("ERC-20 tokens",valid);section("Other token holdings",other,true);section("Suspicious metadata / possible spam",flagged,true);
+      section("ERC-20 tokens",valid);section("Other token holdings",other,true);section("Flagged metadata / possible spam",flagged,true);
       if(!data.holdings.length&&!data.skipped)output.append(make("p","No nonzero indexed token holdings found."));
     }
     async function setAddress(value,{force=false}={}) {
@@ -138,5 +196,5 @@
     status.textContent=manual?"Enter or load a public EVM address.":"Select an address above.";
     return {setAddress};
   }
-  root.CHISEL_EVM_HOLDINGS=Object.freeze({chains,address,units,price,estimate,normalizeHoldings,inventory,mount,read});
+  root.CHISEL_EVM_HOLDINGS=Object.freeze({chains,address,units,price,estimate,normalizeHoldings,analyzeMetadata,metadataPanel,inventory,mount,read});
 })(typeof window==="undefined"?globalThis:window);

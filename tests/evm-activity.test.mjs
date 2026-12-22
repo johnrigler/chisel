@@ -82,3 +82,19 @@ test('holdings link to internal investigation; static page uses strict read-only
   assert.match(sw,/\.\/token\.html/);
   assert.doesNotMatch(read('js/chisel.evm.activity.js'),/innerHTML|eth_send|eth_sign|requestAccounts/);
 });
+
+test('metadata stays available if activity indexes fail and invalid metadata is never cached',async()=>{
+  const requested=[];
+  const a=api(async(url)=>{
+    requested.push(url);
+    if(url.includes('/transactions?')||url.endsWith('/transfers'))throw Error('unavailable');
+    return new Response(JSON.stringify({address_hash:contract,type:'ERC-20',name:'Visit example.com'}));
+  });
+  const scan=a.createScan(137,contract);let observed;
+  await assert.rejects(scan.load(new AbortController().signal,()=>{},(meta,at)=>{observed={meta,at};}));
+  assert.equal(observed.meta.name,'Visit example.com');
+  assert.ok(Number.isFinite(Date.parse(observed.at)));
+  const b=api(async()=>new Response(JSON.stringify({address_hash:contract,type:'ERC-721'})));
+  const invalid=b.createScan(137,contract);
+  for(let i=0;i<2;i++)await assert.rejects(invalid.load(new AbortController().signal,()=>{},()=>assert.fail('Invalid metadata should not render')),/Expected an ERC-20 token contract/);
+});
