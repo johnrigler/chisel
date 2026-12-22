@@ -158,6 +158,9 @@
         doc.getElementById("portalMacPhrase")?.focus();
       });
     }
+    const inventoryHost = doc.getElementById("portalScopeEvmHoldings");
+    const inventory = scope.coin === "evm" ? root.CHISEL_EVM_HOLDINGS?.mount(inventoryHost,scope.chain) : null;
+    let lastInventoryIdentity = "";
     const accountPanel = doc.getElementById("portalScopeAccount");
     const card = doc.getElementById("portalPersonalAccount");
     if (accountPanel && card && scope.id !== "ecash" && !scope.planned) {
@@ -175,6 +178,11 @@
         output.textContent = loaded ? loaded.address : "";
         output.hidden = !loaded;
         status.textContent = loaded ? "Loaded public account" : "No matching " + scope.ticker + " public account loaded.";
+        const inventoryIdentity = loaded ? root.CHISEL_EVM_HOLDINGS?.address(loaded.address) || "" : "";
+        if (inventory && inventoryIdentity !== lastInventoryIdentity) {
+          lastInventoryIdentity = inventoryIdentity;
+          inventory.setAddress(inventoryIdentity);
+        }
       };
       new root.MutationObserver(syncAccount).observe(card, {subtree:true,childList:true,characterData:true,attributes:true,attributeFilter:["hidden","data-currency"]});
       doc.getElementById("portalScopeAccountMenu")?.addEventListener("click", () => {

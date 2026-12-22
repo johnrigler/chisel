@@ -1,0 +1,14 @@
+/* Shared, compact account inventory for ecosystem and address views. */
+.evm-holdings {margin:1rem 0;min-width:0}
+.evm-holdings h3,.evm-holdings h4{margin:.55rem 0;font-size:1rem}
+.evm-holdings-controls{display:flex;gap:.5rem;align-items:center;flex-wrap:wrap}
+.evm-holdings-controls input{flex:1;min-width:0;max-width:100%;padding:.65rem;font:inherit}
+.evm-holdings-controls button{min-height:44px}
+.evm-holdings-note,.evm-holdings-status,.evm-holdings small{font-size:.83rem;opacity:.8}
+.evm-holdings-summary{padding:.75rem;border:1px solid currentColor;border-radius:.65rem;display:grid;gap:.25rem}
+.evm-holdings-summary strong{font-size:1.3rem;overflow-wrap:anywhere}
+.evm-holdings-row{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,40%);gap:.6rem;padding:.7rem 0;border-bottom:1px solid rgba(127,127,127,.3)}
+.evm-holdings-row>div{display:grid;gap:.18rem;min-width:0;overflow-wrap:anywhere}
+.evm-holdings-quantity{text-align:right;font-variant-numeric:tabular-nums}
+.evm-holdings-group{margin:.75rem 0}
+.evm-holdings-group summary{cursor:pointer;padding:.5rem 0;font-weight:600}

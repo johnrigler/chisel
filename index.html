@@ -2512,6 +2512,7 @@
 .portalJsonPayload .json {max-height:50vh;overflow:auto}
 </style>
   <link rel="stylesheet" href="chisel.touch.css?rev=20261221-touch-v21099">
+  <link rel="stylesheet" href="chisel.evm-holdings.css?rev=20261222-evm-holdings-v21111">
 </head>
 <body data-mode="portal">
   <header>
@@ -2609,7 +2610,7 @@
       setInterval(tick, 1000);
     })();
   </script>
-  <script src="js/chisel.version.js?rev=20261222-youtube-playback-v21110"></script>
+  <script src="js/chisel.version.js?rev=20261222-evm-holdings-v21111"></script>
   <main inert>
     <section class="panel">
       <div class="modeNav" aria-label="Chisel modes">
@@ -3184,6 +3185,7 @@
             <a id="portalScopeBitcoinHistory" class="secondaryButton" hidden>Open your Bitcoin history</a>
             <button id="portalScopeAccountMenu" class="secondaryButton" type="button">Manage loaded identity</button>
           </section>
+          <section id="portalScopeEvmHoldings" hidden aria-label="EVM wallet holdings"></section>
           <section id="portalDgbTools" hidden aria-label="DigiByte address-based publishing">
             <h3>Thunderwords</h3>
             <p>Read and construct word addresses using the MacDougall address encoding.</p>
@@ -4073,7 +4075,8 @@
   <script src="js/chisel.metaid.js?rev=20261219-cache-read-v21069"></script>
   <script src="js/chisel.portal.gallery.js?rev=20261219-gallery-scroll-v21076"></script>
   <script src="js/chisel.portal.html.js?rev=20261219-ledger-html-v21079"></script>
-  <script src="js/chisel.ecosystem.js?rev=20261221-polygon-history-v21103"></script>
+  <script src="js/chisel.evm.holdings.js?rev=20261222-evm-holdings-v21111"></script>
+  <script src="js/chisel.ecosystem.js?rev=20261222-evm-holdings-v21111"></script>
   <script src="js/chisel.portal.js?rev=20261222-youtube-playback-v21110"></script>
   <script src="js/chisel.record-preview.js?rev=20261031-publication-v2813"></script>
   <script src="js/chisel.portal.publication.js?rev=20261118-send-confirm-v2851"></script>

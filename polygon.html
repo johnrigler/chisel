@@ -8,7 +8,9 @@
   <title>Polygon Address Explorer · Chisel</title>
   <link rel="stylesheet" href="chisel.bitcoin-view.css?rev=20261221-bitcoin-pow-v21100">
   <link rel="stylesheet" href="chisel.touch.css?rev=20261221-touch-v21099">
-  <script defer src="js/chisel.polygon-history.js?rev=20261221-polygon-profile-v21107"></script>
+  <link rel="stylesheet" href="chisel.evm-holdings.css?rev=20261222-evm-holdings-v21111">
+  <script defer src="js/chisel.evm.holdings.js?rev=20261222-evm-holdings-v21111"></script>
+  <script defer src="js/chisel.polygon-history.js?rev=20261222-evm-holdings-v21111"></script>
 </head>
 <body>
   <header class="top"><a class="brand" href="index.html?ecosystem=polygon">← Chisel</a><span>Polygon Explorer</span></header>
@@ -20,7 +22,7 @@
         <label for="polygon-query">Public Polygon address</label>
         <div class="lookup-row"><input id="polygon-query" maxlength="42" autocomplete="off" autocapitalize="none" spellcheck="false" required placeholder="0x…"><button type="submit">Look up</button></div>
       </form>
-      <p class="hint">Public balance and transactions only. No wallet connection or signing.</p>
+      <p class="hint">Public native balance, token holdings and transactions. No wallet connection or signing.</p>
     </section>
     <p id="polygon-status" role="status" aria-live="polite"></p>
     <section id="polygon-summary" class="card" hidden aria-label="Polygon address summary">
@@ -29,6 +31,7 @@
       <div id="polygon-activity" aria-label="Account activity summary"></div>
       <div class="view-actions"><button id="polygon-download" type="button" hidden>Save profile JSON</button><button id="polygon-copy" type="button">Copy link</button><button id="polygon-refresh" type="button">Refresh</button><a id="polygon-scan" target="_blank" rel="noopener noreferrer">Open address on PolygonScan</a></div>
     </section>
+    <section id="polygon-holdings" class="card" hidden aria-label="Polygon wallet holdings"></section>
     <div id="polygon-linked" aria-label="Linked sender transaction"></div>
     <section id="polygon-records" hidden aria-labelledby="polygon-history-heading">
       <h2 id="polygon-history-heading">Address history</h2>

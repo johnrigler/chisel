@@ -108,6 +108,8 @@
   let storage;try{storage=root.localStorage;}catch{}
   const activity=$("polygon-activity");
   const exportButton=$("polygon-download");
+  const holdingsHost=$("polygon-holdings");
+  const holdings=root.CHISEL_EVM_HOLDINGS?.mount(holdingsHost,137,{manual:false});
   function paint(){
     const summary=summarize(rows.values());
     activity.replaceChildren();
@@ -247,6 +249,8 @@
     const reference=hash(q.get("fromTx"))||readAnchors(storage).find(([a])=>a===account)?.[1]||"";
     refs.status.textContent="";refs.linked.replaceChildren();refs.list.replaceChildren();
     refs.summary.hidden=!account;refs.records.hidden=!account;
+    if(holdingsHost)holdingsHost.hidden=!account;
+    holdings?.setAddress(account,{force:true});
     rows=new Map();linkedId="";indexState="loading";source="blockscout";paint();
     if(!account)return;
     refs.query.value=account;refs.account.textContent=account;refs.balance.textContent="Reading balance…";
