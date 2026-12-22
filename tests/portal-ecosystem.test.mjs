@@ -96,7 +96,12 @@ test('multi-currency shell hides wallet and isolated panels; filtering XEC alone
   assert.match(html,/body:not\(\[data-ecosystem="bsv"\]\) #portalCustodianPanel/);
   assert.match(html,/id="portalDgbTools"[^>]*hidden/);
   assert.match(html,/id="portalZcashUnavailable"[^>]*hidden/);
-  assert.match(market,/return root\.CHISEL_ECOSYSTEM\?\.active\(\)\?\.id==="ecash";/);
+  assert.doesNotMatch(html,/id="portalXecAccount"|<h2>Your XEC address<\/h2>/);
+  assert.doesNotMatch(market,/portalXecAccount|syncInline/);
+  assert.match(html,/id="portalEcosystemEcashTools"[^>]*hidden[\s\S]*?data-market-view="send">Send XEC<\/button>[\s\S]*?<\/div>/);
+  assert.match(read('js/chisel.ecosystem.js'),/getElementById\("portalEcosystemEcashTools"\)\.hidden = scope\.id !== "ecash"/);
+  assert.match(market,/function marketAccount\(\)\{[\s\S]*?make\("h2","Your XEC address"\)/);
+  assert.match(market,/function sendView\(\)\{[\s\S]*?marketAccount\(\)/);
   assert.doesNotMatch(market,/checked\.length===1&&checked\[0\]\.id==="portalFilterEcash"/);
   assert.doesNotMatch(portal,/loadPersonalAccountStream\(state\.personalAccount,\s*\{filterResults:false/);
 });

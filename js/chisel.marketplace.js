@@ -637,12 +637,9 @@
       open();
     });
     if(new URL(root.location.href).searchParams.get("ecosystem")==="ecash") $("marketClose").textContent="Return to eCash records";
-    const inline=$("portalXecAccount");
-    const syncInline=inline&&accountControls(inline,()=>{
-      if(doc.body.dataset.mode!=="portal")return false;
-      return root.CHISEL_ECOSYSTEM?.active()?.id==="ecash";
-    });
-    const sync=()=>{syncInline?.();syncMarketAccount?.();};
+    // Currency account details live in the eCash app, never as a second
+    // account card in the common Portal stream.
+    const sync=()=>{syncMarketAccount?.();};
     const account=$("portalPersonalAccount");
     if(account)new MutationObserver(sync).observe(account,{subtree:true,childList:true,characterData:true,attributes:true,attributeFilter:["hidden","data-currency"]});
     doc.addEventListener("change",e=>{if(e.target.closest?.(".portalSourceFilterGrid"))sync();});
