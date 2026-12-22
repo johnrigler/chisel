@@ -290,7 +290,7 @@ test("a sent record changes ledger color without changing visible content or lay
   const container = new Element("div");
   portal.renderStreamItem(container, row, {expanded: true, onToggle() {}});
   assert.match(container.firstChild.className, /isAwaitingLedger/);
-  assert.equal(container.firstChild.attributes["aria-label"], "Transaction awaiting ledger read");
+  assert.equal(container.firstChild.attributes["aria-label"], "Saved transaction; block status not yet confirmed");
   assert.doesNotMatch(container.textContent, /Awaiting ledger read|Seen by ledger|Broadcast accepted|CHECK LEDGER NOW/);
   assert.match(container.textContent, /Synthetic channel/);
   assert.ok(descendants(container).some(node => node.tagName === "img" && node.src === picture));

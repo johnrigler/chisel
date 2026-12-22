@@ -187,15 +187,15 @@ test("the configured two-minute timer runs the live refresh and can be disabled"
   const source = sources.find(([file]) => file === "js/chisel.portal.js")[1];
   const start = source.indexOf("  function startLiveLedgerPolling()");
   const end = source.indexOf("  async function discoverLocalAssets", start);
-  let blockPollingCalls = 0;
+  let blockPollingCalls = 0, confirmationPollingCalls = 0;
   const schedulerStart = source.indexOf("  function scheduledPortalJob(");
   const schedulerEnd = source.indexOf("  function startIndexedChiselPolling(", schedulerStart);
   assert.ok(schedulerStart >= 0 && schedulerEnd > schedulerStart);
-  const polling = new Function("state", "configBool", "configValue", "window", "document", "refreshLiveLedger", "startLiveBlockPolling",
+  const polling = new Function("state", "configBool", "configValue", "window", "document", "refreshLiveLedger", "startLiveBlockPolling", "startConfirmationPolling",
     source.slice(schedulerStart, schedulerEnd) + "\n" + source.slice(start, end) + "\nreturn startLiveLedgerPolling;")(f.portal.state,
     (key, fallback) => f.portal.state.config[key] ?? fallback,
-    (key, fallback) => f.portal.state.config[key] ?? fallback, f.context, f.document, f.portal.refreshLiveLedger, () => { blockPollingCalls++; });
-  polling(); assert.equal(blockPollingCalls, 1); assert.equal(f.intervals.size, 1);
+    (key, fallback) => f.portal.state.config[key] ?? fallback, f.context, f.document, f.portal.refreshLiveLedger, () => { blockPollingCalls++; }, () => { confirmationPollingCalls++; });
+  polling(); assert.equal(blockPollingCalls, 1); assert.equal(confirmationPollingCalls, 1); assert.equal(f.intervals.size, 1);
   const timer = [...f.intervals.values()][0]; assert.equal(timer.ms, 120000);
   timer.callback(); await new Promise(resolve => setImmediate(resolve)); assert.equal(f.calls.length, 1);
   f.document.hidden = true;

@@ -35,3 +35,12 @@ test('amounts and narrow cursor fields are validated without rounding or origin 
   assert.equal(V.cursor({block_number:92,index:0,items_count:50,url:'https://untrusted.test/'}),'block_number=92&index=0&items_count=50');
   assert.equal(V.cursor({block_number:'92&url=bad',index:0,items_count:50}),'');
 });
+
+test('profile summarizes distinct read-only activity and does not infer an identity',()=>{
+  const first=V.normalize({hash,from:account,to,value:'1000000000000000',input:'0x',blockNumber:8},account);
+  const incoming=V.normalize({hash:'0x'+'b'.repeat(64),from:to,to:account,value:'1',input:'0x1234',blockNumber:7,method:'transfer',isError:'1'},account);
+  const counts=V.summarize([first,first,incoming]);
+  assert.equal(counts.total,2);assert.equal(counts.sent,1);assert.equal(counts.received,1);
+  assert.equal(counts.thunderwords,1);assert.equal(counts.withCalldata,1);assert.equal(counts.reverted,1);
+  assert.equal(counts.peers[0][1],2);assert.equal(counts.methods[0][0],'transfer');
+});

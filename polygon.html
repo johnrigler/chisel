@@ -4,11 +4,11 @@
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width,initial-scale=1">
   <meta name="referrer" content="no-referrer">
-  <meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'self'; style-src 'self'; connect-src https://polygon.blockscout.com https://polygon.drpc.org https://polygon-bor-rpc.publicnode.com; base-uri 'none'; form-action 'none'; object-src 'none'">
+  <meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'self'; style-src 'self'; connect-src https://api.etherscan.io https://polygon.blockscout.com https://polygon.drpc.org https://polygon-bor-rpc.publicnode.com; base-uri 'none'; form-action 'none'; object-src 'none'">
   <title>Polygon Address Explorer · Chisel</title>
   <link rel="stylesheet" href="chisel.bitcoin-view.css?rev=20261221-bitcoin-pow-v21100">
   <link rel="stylesheet" href="chisel.touch.css?rev=20261221-touch-v21099">
-  <script defer src="js/chisel.polygon-history.js?rev=20261221-polygon-history-v21103"></script>
+  <script defer src="js/chisel.polygon-history.js?rev=20261221-polygon-profile-v21107"></script>
 </head>
 <body>
   <header class="top"><a class="brand" href="index.html?ecosystem=polygon">← Chisel</a><span>Polygon Explorer</span></header>
@@ -26,15 +26,15 @@
     <section id="polygon-summary" class="card" hidden aria-label="Polygon address summary">
       <code id="polygon-account"></code>
       <dl class="totals"><div><dt>Native balance</dt><dd id="polygon-balance"></dd></div></dl>
-      <div class="view-actions"><button id="polygon-copy" type="button">Copy link</button><button id="polygon-refresh" type="button">Refresh</button><a id="polygon-scan" target="_blank" rel="noopener noreferrer">Open address on PolygonScan</a></div>
+      <div id="polygon-activity" aria-label="Account activity summary"></div>
+      <div class="view-actions"><button id="polygon-download" type="button" hidden>Save profile JSON</button><button id="polygon-copy" type="button">Copy link</button><button id="polygon-refresh" type="button">Refresh</button><a id="polygon-scan" target="_blank" rel="noopener noreferrer">Open address on PolygonScan</a></div>
     </section>
     <div id="polygon-linked" aria-label="Linked sender transaction"></div>
     <section id="polygon-records" hidden aria-labelledby="polygon-history-heading">
-      <h2 id="polygon-history-heading">Recent transactions</h2>
-      <p class="hint">Top-level Polygon transactions from Blockscout. Token transfers and internal calls are not listed here.</p>
+      <h2 id="polygon-history-heading">Address history</h2>
+      <p class="hint">Loads top-level Polygon transactions automatically, up to 250 per visit. Uses Blockscout or the existing browser Etherscan configuration. Token transfers and internal calls are not included.</p>
       <p id="polygon-empty" role="status"></p>
       <div id="polygon-list"></div>
-      <button id="polygon-more" type="button" hidden>Load older transactions</button>
     </section>
   </main>
 </body>
