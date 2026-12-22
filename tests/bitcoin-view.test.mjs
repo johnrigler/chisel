@@ -3,7 +3,7 @@ import {readFileSync} from 'node:fs';
 import vm from 'node:vm';
 import test from 'node:test';
 const ctx=vm.createContext({URL,TextDecoder,fetch(){throw new Error("Unexpected network");}});
-for(const path of ['chisel.portal.payload','chisel.bitcoin-view']){
+for(const path of ['chisel.portal.payload','chisel.youtube-player','chisel.bitcoin-view']){
   vm.runInContext(readFileSync(new URL('../js/'+path+'.js',import.meta.url),'utf8'),ctx);
 }
 const V=ctx.CHISEL_BITCOIN_VIEW;

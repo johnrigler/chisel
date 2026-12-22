@@ -57,20 +57,7 @@
       hrefs:p.kind==="invalid"||p.kind==="binary"?[]:links(p.text)}:null;
   }
   function youtubePreview(href){
-    try{
-      const url=new URL(href);
-      if(url.protocol!=="https:"||url.port||url.username||url.password)return null;
-      const pieces=url.pathname.split("/").filter(Boolean);
-      let id="";
-      if(url.hostname==="youtu.be"&&pieces.length===1)id=pieces[0];
-      else if(["youtube.com","www.youtube.com","m.youtube.com"].includes(url.hostname)){
-        if(url.pathname==="/watch")id=url.searchParams.get("v")||"";
-        else if(pieces.length===2&&["live","shorts","embed"].includes(pieces[0]))id=pieces[1];
-      }
-      if(/^[A-Za-z0-9_-]{11}$/.test(id))
-        return {id,href:"https://www.youtube.com/watch?v="+id,thumbnail:"https://i.ytimg.com/vi/"+id+"/hqdefault.jpg"};
-    }catch{}
-    return null;
+    return root.CHISEL_YOUTUBE_PLAYER?.parse(href)||null;
   }
   function readPayloads(tx,decoder=root.CHISEL_PORTAL_PAYLOAD){
     const contents=[];
@@ -315,7 +302,7 @@
     if(preview){
       enrichVisible(preview,head,pow ? null : visibleTitle,mediaByline);
       const actions=el("div",undefined,"tx-quick-actions");
-      actions.append(external(preview.href,"Play on YouTube"));
+      actions.append(root.CHISEL_YOUTUBE_PLAYER.card(preview.href));
       const share=el("button","Share record");share.type="button";
       share.onclick=async()=>{
         const url=new URL(viewHref("tx",id),root.location.href).href;
@@ -409,7 +396,7 @@
     const post=latestYoutube(items,address);
     if(!post||!$("latest-link").hidden)return;
     const tx=el("a","View transaction");tx.href=viewHref("tx",post.txid);
-    $("latest-links").replaceChildren(external(post.href,"Open on YouTube"),tx);
+    $("latest-links").replaceChildren(root.CHISEL_YOUTUBE_PLAYER.card(post.href),tx);
     $("latest-note").textContent=(post.confirmed?"Confirmed":"Unconfirmed")+" · Found in this address’s outgoing transactions.";
     $("latest-link").hidden=false;
   }

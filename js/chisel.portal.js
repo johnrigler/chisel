@@ -7524,6 +7524,23 @@
     part.stamp = stamp;
   }
 
+  // Independent of media metadata refresh; keep an existing player alive
+  // until the reference itself changes or the record is closed.
+  function youtubeReferencesForRow(row) {
+    const player = window.CHISEL_YOUTUBE_PLAYER;
+    if (!player) return [];
+    const refs = collectEvmMediaCards(row).map(card => card.sourceUrl || card.url);
+    const payload = portalPayloadForRow(row);
+    return player.fromLinks(refs.concat(extractUrlsFromText(payload.text),
+      extractUrlsFromText(extractOutputs(row.raw).map(out => out.opReturnText).join("\n"))));
+  }
+  function appendYoutubePlayers(container, refs) {
+    refs.forEach(ref => {
+      const card = window.CHISEL_YOUTUBE_PLAYER.card(ref.href);
+      if (card) container.appendChild(card);
+    });
+  }
+
   function appendPortalInlineDetails(container, row, options) {
     container.dataset.key = row.key;
     let view = detailViews.get(container);
@@ -7552,6 +7569,9 @@
         target.appendChild(makeInlinePre("Linked media metadata (off-chain)", pretty(row.publication.metadata), false));
       }
     }, true);
+    const youtubeRefs = youtubeReferencesForRow(row);
+    if (youtubeRefs.length || view.parts.youtube) updatePortalDetailPart(view, "youtube",
+      JSON.stringify(youtubeRefs), target => appendYoutubePlayers(target, youtubeRefs));
     updatePortalDetailPart(view, "header", stamp + !!(options && options.recordPage), function (target) { appendPortalInlineHeader(target, row, options); }, true);
     // Quick reactions belong to the persistent record detail, independently
     // of the larger (currently dormant) free-form comments section.
@@ -9031,6 +9051,7 @@
     const draft = row.draftRecord;
     const mediaHero = appendPortalEvmMediaCards(container, row);
     if (mediaHero) mediaHero.classList.add("portalMediaHero");
+    appendYoutubePlayers(container, youtubeReferencesForRow(row));
     const title = document.createElement("h4");
     const payload = portalPayloadForRow(row);
     title.textContent = payload.preformatted ? "Transaction details" : row.summary.title;
