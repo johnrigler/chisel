@@ -36,6 +36,7 @@ case "${1:-all}" in
     node --check js/chisel.bitcoin-pow.js
     node --check js/chisel.bitcoin-visibility.js
     node --check js/chisel.polygon-history.js
+    node --check js/chisel.vocaroo.js
     node --check js/chisel.thunderwords.ui.js
     node --check js/chisel.networks.ui.js
     node --check js/chisel.secp256k1.js

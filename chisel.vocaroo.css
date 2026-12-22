@@ -1,0 +1,7 @@
+.chisel-vocaroo-card{padding:1rem;border:1px solid #307b7e;border-radius:.8rem;background:#133238;color:#e7ffff;margin:.75rem 0;min-width:0}
+.chisel-vocaroo-card h3{color:#b4fbef;margin:0 0 .7rem;font-size:1.05rem}
+.chisel-vocaroo-card audio{width:100%;min-width:0;margin:.35rem 0}
+.chisel-vocaroo-actions{display:flex;flex-wrap:wrap;align-items:center;gap:.5rem}
+.chisel-vocaroo-actions button,.chisel-vocaroo-actions a{font:inherit;font-weight:600;padding:.55rem .75rem;min-height:44px;color:#e7ffff;background:#21515a;border:1px solid #5aa7a4;border-radius:8px;cursor:pointer}
+.chisel-vocaroo-actions button:disabled{opacity:.6}
+.chisel-vocaroo-status{font-size:.9rem;color:#b4fbef;margin:.5rem 0 0}

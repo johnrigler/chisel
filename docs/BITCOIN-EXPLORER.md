@@ -74,3 +74,15 @@ opened directly while hidden from the history. Settings are shared by the
 Portal and Explorer on the same origin and browser profile, not across
 devices; they do not change transaction totals, the linked archive, or the
 ledger. The group filter remains independent of individual hides.
+
+## Vocaroo
+
+Native Bitcoin OP_RETURN Vocaroo links receive an audio card when expanded.
+The card opens a dedicated audio reader and plays only on request, from the
+fixed HTTPS Vocaroo media host. The explicit Save original MP3 action downloads
+a bounded, MIME/header-checked copy, and retains it in a separate browser
+cache when available. The first saved recording is not a new wire protocol.
+Reference links return to the existing Bitcoin record, where Chisel's quick
+notes and comments retain their normal identity and review behavior. No
+automatic archive publication, broadcast, autoplay, or generic external
+media retrieval is performed.

@@ -291,8 +291,9 @@
     const time=Number.isSafeInteger(data.status?.block_time)&&data.status.block_time>0&&data.status.block_time<4102444800?
       new Date(data.status.block_time*1000).toISOString().slice(0,16).replace("T"," ")+" UTC":"";
     const contents=readPayloads(data),preview=transactionPreview(contents),pow=root.CHISEL_BITCOIN_POW?.classify(data);
+    const audioIds=root.CHISEL_VOCAROO?.fromLinks(contents.flatMap(p=>p.hrefs))||[];
     const caption=el("span",undefined,"tx-caption");
-    const title=pow?(pow.title||"ProofOfWork.me · "+pow.label):preview?"YouTube post":contents.length?"OP_RETURN transaction":"Bitcoin transaction";
+    const title=pow?(pow.title||"ProofOfWork.me · "+pow.label):preview?"YouTube post":audioIds.length?"Vocaroo recording":contents.length?"OP_RETURN transaction":"Bitcoin transaction";
     const visibleTitle=el("strong",title),mediaByline=el("span","YouTube","meta tx-byline");
     caption.append(visibleTitle);
     if(pow)caption.append(el("span","ProofOfWork.me · "+pow.label,"meta"));
@@ -353,6 +354,7 @@
     const identifier=el("p",undefined,"tx-identifier");
     identifier.append(el("strong","Transaction ID"),el("code",id));
     body.append(identifier,meta,flow);
+    for(const audioId of audioIds)body.append(root.CHISEL_VOCAROO.card(audioId,id));
     if(pow){
       const protocol=root.CHISEL_BITCOIN_POW.panel(d,pow,txid=>viewHref("tx",txid));
       body.append(protocol);

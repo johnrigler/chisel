@@ -7537,6 +7537,11 @@
       return;
     }
     const payload = portalPayloadForRow(row);
+    const audioIds = canonicalCoinForRow(row)==="bitcoin" && window.CHISEL_VOCAROO
+      ? window.CHISEL_VOCAROO.fromLinks(extractUrlsFromText(extractOutputs(row.raw).map(out=>out.opReturnText).join("\n"))) : [];
+    if (audioIds.length || view.parts.vocaroo) updatePortalDetailPart(view,"vocaroo",JSON.stringify(audioIds),function(target){
+      audioIds.forEach(id=>target.appendChild(window.CHISEL_VOCAROO.card(id,row.txid)));
+    });
     const cards = collectEvmMediaCards(row);
     const mediaStamp = JSON.stringify([payload.yaml, cards, cards.map(function (card) { return readPageMetadata(card.url); }),
       row.publication && row.publication.metadata, fileProxyControlsAvailable()]);
