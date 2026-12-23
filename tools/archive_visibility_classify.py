@@ -1,0 +1,175 @@
+#!/usr/bin/env python3
+"""Bounded, resumable interpretation of previously archived BSV records.
+
+FileProxy owns the existing native/JSON catalog and input validation;
+Chisel's shared transform derives the presentation. A private resumable
+classification ledger is not a second active archive or Portal catalog.
+"""
+from collections import Counter
+import hashlib
+import json
+import os
+from pathlib import Path
+import re
+import sqlite3
+import stat
+import subprocess
+import sys
+import time
+
+from archive_visibility_reconcile import git
+from archive_v2_pages import coordinates
+
+LIMIT=48
+SECONDS=42
+PARSER_PATHS=("tools/chisel-transform-runner.cjs","js/chisel.bsv.media.js","js/chisel.portal.payload.js",
+              "js/chisel.evm.decode.js","js/chisel.transform.js","js/chisel.utxo.wire.js")
+KINDS={"text","json","yaml","code","image","file","encrypted","unknown"}
+
+
+def parser_digest(core):
+    h=hashlib.sha256()
+    for path in PARSER_PATHS:
+        h.update(path.encode()+b"\0")
+        h.update(hashlib.sha256((core/path).read_bytes()).digest())
+    return h.hexdigest()
+
+
+def source_paths(repo):
+    result={}
+    for raw in git(repo,"ls-tree","-rz","HEAD","--","bsv").stdout.split(b"\0"):
+        if not raw: continue
+        meta,path=raw.split(b"\t")
+        mode,kind,oid=meta.decode().split()
+        path=path.decode()
+        row=coordinates(path)
+        if row and row[2] and row[3] in {"json","tx","meta.json"}:
+            if mode not in ("100644","100755") or kind!="blob":raise ValueError("nonregular-custody")
+            result[path]=oid
+    return result
+
+
+def make_row(txid,rel,meta,decoded):
+    kind=decoded.get("kind")
+    if kind not in KINDS or kind=="unknown":return None
+    title=decoded.get("title");text=decoded.get("text");rtype=decoded.get("recordType")
+    if not (isinstance(text,str) and text.strip() or isinstance(title,str) and title.strip() or decoded.get("files") or rtype):
+        return None
+    summary={"coin":"bsv","ticker":"BSV","txid":txid,"blockTime":meta[3],
+             "blockHeight":meta[4],"transactionBytes":meta[5],"recordKind":kind,
+             "transformRevision":"shared-protocol-v3",
+             "archiveRepresentation":"native" if rel.endswith(".tx") else "archived-json"}
+    if isinstance(title,str) and title:summary["title"]=title[:120]
+    if isinstance(text,str) and text:summary["opReturnText"]=text[:16384]
+    if isinstance(rtype,dict) and isinstance(rtype.get("id"),str) and isinstance(rtype.get("name"),str):
+        summary["recordType"]={"id":rtype["id"][:128],"name":rtype["name"][:256]}
+    # Keep only bounded descriptors. Never materialize a second copy of raw
+    # embedded files or label an image as thumbnail-ready before it is rendered.
+    files=[]
+    for f in (decoded.get("files") or [])[:32]:
+        if not isinstance(f,dict):continue
+        descriptor={}
+        for k in ("output","part","bytes","complete","encrypted","mime","protocol","protocolLabel","name"):
+            v=f.get(k)
+            if isinstance(v,str):descriptor[k]=v[:256]
+            elif isinstance(v,(bool,int)):descriptor[k]=v
+        if descriptor:files.append(descriptor)
+    if files:summary["files"]=files
+    return {"coin":"bsv","ticker":"BSV","sourceId":"bsv","txid":txid,"rawPath":rel,
+           "archivePathBase":"root","archiveYear":2026,"streamLabel":"BSV archive","summary":summary}
+
+
+def ensure_db(path):
+    if path.is_symlink() or (path.exists() and (not path.is_file() or path.stat().st_mode & 0o077)):
+        raise ValueError("unsafe-classification-state")
+    if not path.exists():
+        fd=os.open(path,os.O_CREAT|os.O_EXCL|os.O_WRONLY|os.O_NOFOLLOW,0o600);os.close(fd)
+    db=sqlite3.connect(path)
+    db.execute("""CREATE TABLE IF NOT EXISTS classification(
+        txid TEXT NOT NULL,raw_path TEXT NOT NULL,source_digest TEXT NOT NULL,parser_digest TEXT NOT NULL,
+        state TEXT NOT NULL,row_json TEXT,observed_at INTEGER NOT NULL,
+        PRIMARY KEY(txid,source_digest,parser_digest))""")
+    db.commit()
+    return db
+
+
+def run(core,state):
+    fp=(Path.home()/"mnt/fileProxy").resolve(strict=True);sys.path.insert(0,str(fp))
+    from fileproxy.core import roots_from,load_config
+    from fileproxy.archive_audit import archive_year,transaction_catalog_path,row_identity,local_path
+    from fileproxy.archive_paths import detect_layout
+    from fileproxy.content_guard import require_available,ContentUnavailable
+    from fileproxy.transaction_catalog import read_metadata,read_native_capture
+    from fileproxy.js_bridge import transform_file,runner_path
+    config=load_config(); choices=[base for name,base in roots_from(config).items() if archive_year(name,base)=="2026"]
+    if len(choices)!=1:raise ValueError("ambiguous-root")
+    base=choices[0];layout=detect_layout(base);repo=layout.repo
+    if layout.path_base!="root":raise ValueError("v2-required")
+    if git(repo,"branch","--show-current").stdout.strip()!=b"main":raise ValueError("local-not-main")
+    revision=git(repo,"rev-parse","HEAD").stdout.decode().strip()
+    if git(repo,"status","--porcelain=v1","--untracked-files=normal").stdout:raise ValueError("local-dirty")
+    # Only a successful activation receipt may start the persistent sweep.
+    receipt=(core/"debug/archive-visibility-sync-v1.ts").read_text()
+    if "CHISEL ARCHIVE VISIBILITY SYNC EXIT CODE=0" not in receipt:
+        raise ValueError("sync-not-verified")
+    paths=source_paths(repo);parser=parser_digest(core)
+    doc=json.loads((layout.assets/"index/portal.index.json").read_bytes())
+    selected={k[2] for row in doc["transactions"] if (k:=row_identity(row,path_base="root")) and k[0]=="bsv"}
+    dbpath=transaction_catalog_path(base)
+    if dbpath.is_symlink() or not dbpath.is_file():raise ValueError("catalog-not-available")
+    out=ensure_db(state/"archive-visibility-classifications.sqlite3")
+    observed=Counter();start=time.monotonic();examined=0
+    try:
+        with sqlite3.connect(dbpath.as_uri()+"?mode=ro",uri=True) as db:
+            total=db.execute("SELECT count(*) FROM transactions WHERE currency='bsv' AND chain_id=0").fetchone()[0]
+            seen={(t,s) for t,s in out.execute("SELECT txid,source_digest FROM classification WHERE parser_digest=? AND (state!='retry' OR observed_at>?)",(parser,int(time.time())-3600))}
+            for binary,rel,sz in db.execute("SELECT txid,raw_path,transaction_bytes FROM transactions WHERE currency='bsv' AND chain_id=0 ORDER BY transaction_bytes DESC,txid"):
+                if examined>=LIMIT or time.monotonic()-start>=SECONDS:break
+                txid=binary.hex()
+                if txid in selected:continue
+                if rel not in paths:continue
+                rc=coordinates(rel)
+                if not rc or rc[0]!="bsv" or rc[2]!=txid or rc[3] not in ("tx","json"):continue
+                side=rel.removesuffix(".tx")+".meta.json" if rel.endswith(".tx") else ""
+                if side and side not in paths:continue
+                digest=hashlib.sha256((paths[rel]+":"+paths.get(side,"")).encode()).hexdigest()
+                if (txid,digest) in seen:continue
+                examined+=1
+                status="invalid";row=None
+                try:
+                    require_available(txid)
+                    raw=local_path(repo,rel)
+                    if raw!=repo/rel or raw.is_symlink() or git(repo,"hash-object","--",rel).stdout.decode().strip()!=paths[rel]:
+                        raise ValueError("raw-file-drift")
+                    if side:
+                        sidepath=local_path(repo,side)
+                        if sidepath!=repo/side or sidepath.is_symlink() or git(repo,"hash-object","--",side).stdout.decode().strip()!=paths[side]:
+                            raise ValueError("sidecar-drift")
+                        meta=read_native_capture(raw,rel,"2026",path_base="root")[0]
+                    else:meta=read_metadata(raw,rel,"2026",path_base="root")
+                    decoded=transform_file(runner_path(config,core),raw,txid,timeout=7,relative=rel,year="2026",path_base="root")
+                    row=make_row(txid,rel,meta,decoded)
+                    status="eligible" if row else "unclassified"
+                    if row:observed[row["summary"]["recordKind"]]+=1
+                except ContentUnavailable:status="restricted"
+                except (OSError,subprocess.SubprocessError):status="retry"
+                except (ValueError,TypeError,KeyError) as exc:
+                    status="retry" if "timed out" in str(exc) or "file-drift" in str(exc) or "sidecar-drift" in str(exc) else "invalid"
+                if git(repo,"rev-parse","HEAD").stdout.decode().strip()!=revision:
+                    raise ValueError("local-revision-changed")
+                out.execute("INSERT OR REPLACE INTO classification VALUES (?,?,?,?,?,?,?)",
+                    (txid,rel,digest,parser,status,json.dumps(row,ensure_ascii=False,separators=(",",":")) if row else None,int(time.time())))
+                out.commit();observed[status]+=1
+            cumulative=dict(out.execute("SELECT state,count(*) FROM classification WHERE parser_digest=? GROUP BY state",(parser,)))
+        print(json.dumps({"stage":"bounded-existing-bsv-classification","archiveRevision":revision,"parserDigest":parser,
+                          "catalogBsvRows":total,"selectedBsvRows":len(selected),"examinedThisBatch":examined,
+                          "batchCounts":dict(observed),"cumulativeCounts":cumulative,
+                          "providerRequests":0,"publicRefsChanged":False},sort_keys=True),flush=True)
+    finally:out.close()
+
+
+if __name__=="__main__":
+    try:run(Path(sys.argv[1]).resolve(strict=True),Path(sys.argv[2]).resolve(strict=True))
+    except (OSError,ValueError,subprocess.SubprocessError,KeyError,TypeError,sqlite3.Error) as e:
+        reason=str(e) if type(e)==ValueError and re.fullmatch(r"[a-z-]{3,80}",str(e)) else type(e).__name__
+        print(json.dumps({"stage":"classification-blocked","reason":reason}),flush=True);sys.exit(1)

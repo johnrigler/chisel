@@ -1495,3 +1495,24 @@ if [[ "$status" == current && "$sync_enabled" == true && "$sync_status" == not-n
         printf 'XEC incremental publication requires verification.\n' >&2
     fi
 fi
+
+
+# First persistent classification batch, only after the existing local archive and catalog are aligned.
+if [[ "$status" == current && "$sync_enabled" == true && "$sync_status" == not-needed ]] &&
+   git -C "$core" show "$local_rev:debug/archive-visibility-sync-v1.ts" 2>/dev/null |
+        grep -Fxq 'CHISEL ARCHIVE VISIBILITY SYNC EXIT CODE=0' &&
+   ! git -C "$core" cat-file -e "$local_rev:debug/archive-visibility-classify-v1.ts" 2>/dev/null; then
+    if ! bash "$core/debug/dispatch-archive-visibility-classify.sh" "$core" "$state" "$local_rev"; then
+        printf 'Archive classification pilot receipt needs verification.\n' >&2
+    fi
+fi
+
+# Publish only the first successful persistent classification batch.
+if [[ "$status" == current && "$sync_enabled" == true && "$sync_status" == not-needed ]] &&
+   git -C "$core" show "$local_rev:debug/archive-visibility-classify-v1.ts" 2>/dev/null |
+        grep -Fxq 'CHISEL ARCHIVE VISIBILITY CLASSIFY EXIT CODE=0' &&
+   ! git -C "$core" cat-file -e "$local_rev:debug/archive-visibility-classified-publication-v1.ts" 2>/dev/null; then
+    if ! bash "$core/debug/dispatch-archive-visibility-classified-publication.sh" "$core" "$state" "$local_rev"; then
+        printf 'Archive classified publication receipt needs verification.\n' >&2
+    fi
+fi
