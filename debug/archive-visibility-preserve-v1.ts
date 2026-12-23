@@ -1,0 +1,3 @@
+{"activeCheckoutChanged": false, "backupRefVerified": true, "blockInclusionIndependentlyVerified": false, "candidate": "ed400d535b3851b70e93443c12ff6fc6cd2460c5", "height": 203803, "kind": "json", "localRevision": "cf1e538fa35c709ba05fbd5cbfc605d3e8cc47ef", "nativeBytes": 4187, "nativeIdentityVerified": true, "providerRequests": 0, "publicRefsChanged": false, "publicRevision": "c15f90f39386c2d1ff6e5b90f0f33034bd99addd", "stage": "local-only-native-preserved", "titlePresent": true, "txid": "65350644686f7d803c620745f06127e46eadc776871518eab3636496c1e1d8a5", "wireSha256": "faf7f11199600f8f11376b607458d0f32ad49e6b2aa4dfc9f95947fe1a6cfa24"}
+
+CHISEL ARCHIVE VISIBILITY PRESERVE EXIT CODE=0
