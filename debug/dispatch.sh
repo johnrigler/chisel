@@ -1581,6 +1581,19 @@ if [[ "$status" == current && "$sync_enabled" == true && "$sync_status" == not-n
     exit 0
 fi
 
+# Resume with the tested dedicated share-only credential. The broad FileProxy
+# token remains untouched. No restart if private storage or token safety fails.
+if [[ "$status" == current && "$sync_enabled" == true && "$sync_status" == not-needed ]] &&
+   git -C "$core" show "$local_rev:debug/mogwai-daisy-token-provision-v1.ts" 2>/dev/null |
+       grep -Fxq 'CHISEL MOGWAI DAISY TOKEN PROVISION EXIT CODE=0' &&
+   [[ $(git -C "$core" rev-parse "$local_rev:debug/fileproxy-release-1-0-31-v1.ts" 2>/dev/null || true) == 75be570c020f3475afe94e1a1dc1fc7240c2dc4c ]] &&
+   ! git -C "$core" cat-file -e "$local_rev:debug/fileproxy-release-1-0-32-v1.ts" 2>/dev/null; then
+    if ! bash "$core/debug/dispatch-fileproxy-release-1-0-32.sh" "$core" "$state" "$local_rev"; then
+        printf 'Dedicated Mogwai share rollout needs review.\n' >&2
+    fi
+    exit 0
+fi
+
 # Drain only explicit authenticated Mogwai receipts into the verified private
 # Daisy inbox. No public transcript per personal share; status stays private.
 if [[ "$status" == current && "$sync_enabled" == true && "$sync_status" == not-needed ]] &&
