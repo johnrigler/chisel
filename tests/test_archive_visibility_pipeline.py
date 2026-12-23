@@ -172,6 +172,55 @@ class VisibilityPipelineTests(unittest.TestCase):
             with self.assertRaisesRegex(CaptureReconcileBlocked,"new-block-inventory-merkle"):
                 plan_native(root,invalid,public,tree(root,invalid)[0],b,lambda _:None,verify)
 
+    def test_concurrent_same_block_capture_union_preserves_both_and_rejects_tamper(self):
+        with tempfile.TemporaryDirectory() as td:
+            root=Path(td)/"archive";root.mkdir();remote=Path(td)/"public.git"
+            def git(*args):
+                return subprocess.check_output(["git","-C",str(root),*args],stderr=subprocess.DEVNULL).decode().strip()
+            def write(rel,body):
+                p=root/rel;p.parent.mkdir(parents=True,exist_ok=True);p.write_text(body if isinstance(body,str) else json.dumps(body))
+            def commit(msg):
+                git("add",".");git("commit","-qm",msg);return git("rev-parse","HEAD")
+            git("init","-q","-b","main");git("config","user.name","Test");git("config","user.email","test@example.invalid")
+            from archive_visibility_capture_reconcile import merkle_root
+            ids=["a"*64,"c"*64];stamp=1796589005;parent="mvc/1/1000"
+            block={"schema":"chisel-block-inventory-v1","coin":"mvc","height":1000,"blockTime":stamp,"blockHash":"b"*64,"transactionCount":2,"ordering":"consensus","merkleRoot":merkle_root(ids),"txids":ids,"source":SOURCE,"calendarYear":2026,"isoWeek":"2026-W49"}
+            inv_path=parent+"/archive.json"
+            def capture(txid):
+                raw=f"{parent}/{txid}.tx"
+                meta={"schema":"chisel-native-transaction-v1","txid":txid,"coin":"mvc","size":7,"version":10,"txidAlgorithm":"mvc-metatxid","wireSha256":"e"*64,"source":SOURCE,"blockHeight":1000,"blockTime":stamp,"blockHash":block["blockHash"],"blockOrdinal":ids.index(txid),"txidVerified":True}
+                write(raw,"fixture");write(raw.removesuffix(".tx")+".meta.json",meta)
+                inv={"schema":"chisel-block-captures-v1","coin":"mvc","chainId":None,"height":1000,"blockTime":stamp,"archiveYear":"2026","captures":{txid:{"path":raw,"format":"native","verification":"txid-and-provider-merkle"}}}
+                row={"coin":"mvc","ticker":"SPACE","sourceId":"mvc","txid":txid,"rawPath":raw,"archivePathBase":"root","streamLabel":"SPACE archive","summary":{"coin":"mvc","ticker":"SPACE","txid":txid,"blockHeight":1000,"blockTime":stamp,"transactionBytes":7,"title":"SPACE transaction"}}
+                write(inv_path,inv);index([row]);return raw,meta,inv,row
+            def index(rows):
+                write("data/index/portal.index.json",{"transactions":rows});write("data/manifest.json",{"version":1,"defaultIndex":"index/portal.index.json","records":len(rows)})
+            write("archive-layout.json",'{"schema":"chisel-archive-layout-v2","pathBase":"root"}')
+            write(parent+"/block.json",block);index([]);base=commit("base")
+            git("switch","-qc","public");pubraw,pubmeta,pubinv,pubrow=capture(ids[1]);public=commit("public capture")
+            subprocess.check_call(["git","init","-q","--bare",str(remote)]);git("remote","add","origin",str(remote));git("push","-q","origin",public+":refs/heads/main")
+            git("switch","-q","main");raw,meta,inv,row=capture(ids[0]);local=commit("local capture")
+            a,_=tree(root,local);b,_=tree(root,public)
+            def verify(rel,doc):
+                self.assertEqual((rel,doc),(raw,meta));return {"coin":"mvc","schema":"chisel-transform-v1","txid":ids[0],"kind":"text","title":"Verified local capture"}
+            paths,additions,count,rows=plan_native(root,local,public,a,b,lambda _:None,verify)
+            self.assertEqual((count,rows),(1,1));self.assertIn(inv_path,additions)
+            with patch("archive_visibility_capture_reconcile.current_tip",side_effect=lambda _:git("ls-remote","origin","refs/heads/main").split()[0]):
+                target=publish(root,public,additions)
+            merged=json.loads(git("show",target+":"+inv_path));self.assertEqual(set(merged["captures"]),set(ids))
+            self.assertEqual(merged["captures"][ids[1]],pubinv["captures"][ids[1]])
+            self.assertEqual(git("rev-parse",target+":"+pubraw),b[pubraw]);self.assertEqual(git("rev-parse",target+":"+raw),a[raw])
+            self.assertEqual(git("rev-parse",target+"^"),public)
+            self.assertEqual(plan_native(root,local,target,a,tree(root,target)[0],lambda _:None,verify)[1],{})
+            rows=json.loads(git("show",target+":data/index/portal.index.json"))["transactions"]
+            self.assertEqual(rows[0],pubrow);self.assertEqual(rows[1]["summary"]["title"],"Verified local capture")
+            git("switch","-q","public");pubmeta["blockOrdinal"]=0;write(pubraw.removesuffix(".tx")+".meta.json",pubmeta);invalid=commit("tampered public sidecar")
+            with self.assertRaisesRegex(CaptureReconcileBlocked,"native-capture-sidecar-identity"):
+                plan_native(root,local,invalid,a,tree(root,invalid)[0],lambda _:None,verify)
+            write(pubraw.removesuffix(".tx")+".meta.json",{**pubmeta,"blockOrdinal":1});pubinv["captures"][ids[1]]["path"]="invalid";write(inv_path,pubinv);invalid=commit("tampered public capture path")
+            with self.assertRaisesRegex(CaptureReconcileBlocked,"native-capture-entry-identity"):
+                plan_native(root,local,invalid,a,tree(root,invalid)[0],lambda _:None,verify)
+
     def test_resumable_state_and_grouped_sweep(self):
         with tempfile.TemporaryDirectory() as td:
             state=Path(td)

@@ -122,6 +122,53 @@ def row_from_transform(raw,meta,decoded):
             "archivePathBase":"root","archiveYear":2026,"streamLabel":"SPACE archive","summary":summary}
 
 
+def checked_inventory(inv,height,block):
+    if not isinstance(inv,dict) or set(inv)!=CAPTURE_FIELDS or inv["schema"]!="chisel-block-captures-v1" or inv["coin"]!="mvc" or inv["height"]!=height or inv["chainId"] is not None or str(inv["archiveYear"])!="2026" or inv["blockTime"]!=block["blockTime"]:
+        raise Blocked("native-capture-inventory-identity")
+    listed=inv["captures"]
+    if not isinstance(listed,dict) or not 1<=len(listed)<=100:raise Blocked("invalid-native-capture-inventory")
+    return listed
+
+
+def checked_entry(repo,rev,paths,parent,height,block,ids,txid,desc,guard):
+    if txid not in ids or not isinstance(desc,dict) or set(desc)!={"path","format","verification"} or desc["path"]!=f"{parent}/{txid}.tx" or desc["format"]!="native" or desc["verification"]!="txid-and-provider-merkle":
+        raise Blocked("native-capture-entry-identity")
+    raw=desc["path"];side=raw.removesuffix(".tx")+".meta.json"
+    guard(txid)
+    if raw not in paths or side not in paths:raise Blocked("native-capture-file-missing")
+    if committed_blob(repo,rev,raw)!=paths[raw] or committed_blob(repo,rev,side)!=paths[side]:
+        raise Blocked("native-capture-storage-mismatch")
+    meta=bounded_doc(repo,rev,side,64*1024)
+    reasons=meta.get("selectionReasons",[])
+    if set(meta)-SIDE_FIELDS or meta.get("schema")!="chisel-native-transaction-v1" or meta.get("coin")!="mvc" or meta.get("txid")!=txid or meta.get("txidVerified") is not True or meta.get("txidAlgorithm") not in ("sha256d","mvc-metatxid") or not isinstance(meta.get("wireSha256"),str) or not re.fullmatch(r"[a-f0-9]{64}",meta["wireSha256"]) or type(meta.get("size")) is not int or meta["size"]<=0 or type(meta.get("version")) is not int or meta.get("blockHeight")!=height or meta.get("blockHash")!=block["blockHash"] or meta.get("blockTime")!=block["blockTime"] or meta.get("blockOrdinal")!=ids.index(txid) or meta.get("source")!=SOURCE or not isinstance(reasons,list) or any(not isinstance(v,str) or not re.fullmatch(r"[a-z0-9-]{1,64}",v) for v in reasons) or meta.get("verification","txid-and-provider-merkle")!="txid-and-provider-merkle":
+        raise Blocked("native-capture-sidecar-identity")
+    return raw,side,meta
+
+
+def inventory_union(repo,public,inv_path,local_inv,public_inv,b,block,ids,guard):
+    """Only union independently verified captures of the same consensus block.
+
+    Public raw custody is already immutable; verify every public inventory
+    entry against its exact committed pair and consensus sidecar, not local
+    guesses. Preserve public metadata formatting when the union is unchanged.
+    """
+    parent=str(Path(inv_path).parent);height=block["height"]
+    local_entries=checked_inventory(local_inv,height,block)
+    public_entries=checked_inventory(public_inv,height,block)
+    for txid,desc in public_entries.items():
+        checked_entry(repo,public,b,parent,height,block,ids,txid,desc,guard)
+        if txid in local_entries and local_entries[txid]!=desc:
+            raise Blocked("public-capture-entry-conflict")
+    combined={**public_entries,**local_entries}
+    if len(combined)>100:raise Blocked("capture-union-count-invalid")
+    if combined==public_entries:return None
+    import subprocess
+    payload=(json.dumps({**public_inv,"captures":combined},sort_keys=True,indent=2)+"\n").encode()
+    if len(payload)>64*1024:raise Blocked("capture-union-too-large")
+    actual=subprocess.check_output(["git","-C",str(repo),"hash-object","-w","--stdin"],input=payload,stderr=subprocess.DEVNULL,timeout=120).decode().strip()
+    return actual
+
+
 def plan_native(repo,local,public,a,b,guard,verify_native):
     # All overlapping raw/native/sidecar blobs must remain immutable. Only
     # added FileProxy MVC captures (at most 8) may be recovered automatically.
@@ -157,29 +204,22 @@ def plan_native(repo,local,public,a,b,guard,verify_native):
         if public_block_oid and block_oid!=public_block_oid:raise Blocked("existing-block-inventory-differs")
         block=bounded_doc(repo,local,block_path);ids=checked_block(block,height)
         inv=bounded_doc(repo,local,inv_path,64*1024)
-        if not isinstance(inv,dict) or set(inv)!=CAPTURE_FIELDS or inv["schema"]!="chisel-block-captures-v1" or inv["coin"]!="mvc" or inv["height"]!=height or inv["chainId"] is not None or str(inv["archiveYear"])!="2026" or inv["blockTime"]!=block["blockTime"]:
-            raise Blocked("native-capture-inventory-identity")
-        listed=inv["captures"]
-        if not isinstance(listed,dict) or not 1<=len(listed)<=100:raise Blocked("invalid-native-capture-inventory")
+        listed=checked_inventory(inv,height,block)
         for txid,desc in listed.items():
-            if txid not in ids or not isinstance(desc,dict) or set(desc)!={"path","format","verification"} or desc["path"]!=f"{parent}/{txid}.tx" or desc["format"]!="native" or desc["verification"]!="txid-and-provider-merkle":
-                raise Blocked("native-capture-entry-identity")
-            raw=desc["path"];side=raw.removesuffix(".tx")+".meta.json"
-            guard(txid)
-            if raw not in a or side not in a:raise Blocked("native-capture-file-missing")
+            raw,side,meta=checked_entry(repo,local,a,parent,height,block,ids,txid,desc,guard)
             if raw not in native_paths and (a[raw]!=b.get(raw) or a[side]!=b.get(side)):raise Blocked("native-capture-nonlocal-pair")
-            meta=bounded_doc(repo,local,side,64*1024)
-            reasons=meta.get("selectionReasons",[])
-            if set(meta)-SIDE_FIELDS or meta.get("schema")!="chisel-native-transaction-v1" or meta.get("coin")!="mvc" or meta.get("txid")!=txid or meta.get("txidVerified") is not True or meta.get("txidAlgorithm") not in ("sha256d","mvc-metatxid") or not isinstance(meta.get("wireSha256"),str) or not re.fullmatch(r"[a-f0-9]{64}",meta["wireSha256"]) or type(meta.get("size")) is not int or meta["size"]<=0 or type(meta.get("version")) is not int or meta.get("blockHeight")!=height or meta.get("blockHash")!=block["blockHash"] or meta.get("blockTime")!=block["blockTime"] or meta.get("blockOrdinal")!=ids.index(txid) or meta.get("source")!=SOURCE or not isinstance(reasons,list) or any(not isinstance(v,str) or not re.fullmatch(r"[a-z0-9-]{1,64}",v) for v in reasons) or meta.get("verification","txid-and-provider-merkle")!="txid-and-provider-merkle":
-                raise Blocked("native-capture-sidecar-identity")
             if raw in native_paths:
                 decoded=verify_native(raw,meta)
                 key=("mvc",txid);verified[key]=(raw,meta)
                 decoded_rows[key]=row_from_transform(raw,meta,decoded)
         for rel in (inv_path,block_path):
             oid=committed_blob(repo,local,rel);existing=committed_blob(repo,public,rel,False)
-            if existing and existing!=oid:raise Blocked("public-capture-metadata-differs")
-            if not existing:
+            if existing and existing!=oid:
+                if rel!=inv_path:raise Blocked("public-capture-metadata-differs")
+                public_inv=bounded_doc(repo,public,rel,64*1024)
+                merged=inventory_union(repo,public,rel,inv,public_inv,b,block,ids,guard)
+                if merged:additions[rel]=merged
+            elif not existing:
                 if rel not in canonical:raise Blocked("unrecorded-block-inventory-change")
                 additions[rel]=oid
     if {r for r,_ in verified.values()}!=native_paths:raise Blocked("native-capture-not-in-inventory")
