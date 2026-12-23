@@ -94,6 +94,16 @@ if [[ "$status" == current && "$sync_enabled" == true && "$sync_status" == not-n
     exit 0
 fi
 
+# After the visibility sample, classify local/public Git history without mutating custody.
+if [[ "$status" == current && "$sync_enabled" == true && "$sync_status" == not-needed ]] &&
+   git -C "$core" cat-file -e "$local_rev:debug/fileproxy-release-1-0-29-v1.ts" 2>/dev/null &&
+   ! git -C "$core" cat-file -e "$local_rev:debug/archive-visibility-reconcile-v1.ts" 2>/dev/null; then
+    if ! bash "$core/debug/dispatch-archive-visibility-reconcile.sh" "$core" "$state" "$local_rev"; then
+        printf 'Archive visibility reconciliation receipt needs verification.\n' >&2
+    fi
+    exit 0
+fi
+
 # Run the operator-authorized, receipt-gated FileProxy rollout as an idle job.
 if [[ "$status" == current && "$sync_enabled" == true && "$sync_status" == not-needed ]] &&
    ! git -C "$core" cat-file -e "$local_rev:debug/fileproxy-release-1-0-28-v1.ts" 2>/dev/null; then
