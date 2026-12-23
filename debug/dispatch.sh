@@ -94,6 +94,16 @@ if [[ "$status" == current && "$sync_enabled" == true && "$sync_status" == not-n
     exit 0
 fi
 
+# Publish only the sealed, native and Merkle-verified archive pair plus one derived row.
+if [[ "$status" == current && "$sync_enabled" == true && "$sync_status" == not-needed ]] &&
+   git -C "$core" cat-file -e "$local_rev:debug/archive-visibility-preserve-v1.ts" 2>/dev/null &&
+   ! git -C "$core" cat-file -e "$local_rev:debug/archive-visibility-promote-v1.ts" 2>/dev/null; then
+    if ! bash "$core/debug/dispatch-archive-visibility-promote.sh" "$core" "$state" "$local_rev"; then
+        printf 'Archive visibility promotion receipt needs verification.\n' >&2
+    fi
+    exit 0
+fi
+
 # Preserve the local-only MVC native pair and stage a candidate, without public writes.
 if [[ "$status" == current && "$sync_enabled" == true && "$sync_status" == not-needed ]] &&
    git -C "$core" cat-file -e "$local_rev:debug/archive-visibility-reconcile-v1.ts" 2>/dev/null &&
