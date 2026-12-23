@@ -1545,6 +1545,20 @@ if [[ "$status" == current && "$sync_enabled" == true && "$sync_status" == not-n
     exit 0
 fi
 
+# Deploy the tested write-only share endpoint after the verified private
+# publisher destination and prior exact FileProxy rollout are confirmed.
+if [[ "$status" == current && "$sync_enabled" == true && "$sync_status" == not-needed ]] &&
+   git -C "$core" show "$local_rev:debug/mogwai-daisy-preflight-v1.ts" 2>/dev/null |
+       grep -Fxq 'CHISEL MOGWAI DAISY PREFLIGHT EXIT CODE=0' &&
+   git -C "$core" show "$local_rev:debug/fileproxy-release-1-0-30-v1.ts" 2>/dev/null |
+       grep -Fxq 'CHISEL FILEPROXY ROLLOUT EXIT CODE=0' &&
+   ! git -C "$core" cat-file -e "$local_rev:debug/fileproxy-release-1-0-31-v1.ts" 2>/dev/null; then
+    if ! bash "$core/debug/dispatch-fileproxy-release-1-0-31.sh" "$core" "$state" "$local_rev"; then
+        printf 'FileProxy write-only Mogwai share rollout needs review.\n' >&2
+    fi
+    exit 0
+fi
+
 # Drain only explicit authenticated Mogwai receipts into the verified private
 # Daisy inbox. No public transcript per personal share; status stays private.
 if [[ "$status" == current && "$sync_enabled" == true && "$sync_status" == not-needed ]] &&
