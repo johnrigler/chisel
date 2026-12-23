@@ -1516,3 +1516,13 @@ if [[ "$status" == current && "$sync_enabled" == true && "$sync_status" == not-n
         printf 'Archive classified publication receipt needs verification.\n' >&2
     fi
 fi
+
+# Keep interpreting saved records on existing idle ticks. Publish grouped
+# derived changes at most every 30 minutes; no new scan or cron is installed.
+if [[ "$status" == current && "$sync_enabled" == true && "$sync_status" == not-needed ]] &&
+   git -C "$core" show "$local_rev:debug/archive-visibility-classified-publication-v1.ts" 2>/dev/null |
+        grep -Fxq 'CHISEL ARCHIVE CLASSIFIED PUBLICATION EXIT CODE=0'; then
+    if ! bash "$core/debug/dispatch-archive-visibility-sweep.sh" "$core" "$state" "$local_rev"; then
+        printf 'Archive visibility sweep needs verification.\n' >&2
+    fi
+fi

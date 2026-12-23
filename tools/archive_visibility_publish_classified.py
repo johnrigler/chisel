@@ -19,7 +19,7 @@ from archive_visibility_classify import parser_digest, KINDS
 from archive_v2_pages import coordinates
 from archive_weekly import prepare
 
-LIMIT=256
+LIMIT=1024
 CATALOG="data/index/portal.index.json"
 MANIFEST="data/manifest.json"
 

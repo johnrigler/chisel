@@ -37,5 +37,10 @@ class V2PagesTest(unittest.TestCase):
             build(root, output, "johnrigler/chisel_2026", git("rev-parse","HEAD"), portable=True)
             self.assertEqual(json.loads((output / "data/index/archive-v2/xec/1/1000.json").read_text()),{txid:1})
             self.assertEqual((output / rel).read_bytes(),raw)
+            index=(output/"index.html").read_text()
+            for asset in ("chisel.content-guard.js","chisel.evm.decode.js","chisel.portal.html.js","chisel.youtube-player.js","chisel.vocaroo.js","chisel.archive.v2.js"):
+                self.assertTrue((output/asset).is_file())
+                self.assertIn(asset,index)
+            self.assertLess(index.index("chisel.content-guard.js"),index.index("chisel.archive.v2.js"))
             for old in ("wire.html", "json.html", "data/transactions", "xec/1/1000/index.html"):
                 self.assertFalse((output/old).exists())

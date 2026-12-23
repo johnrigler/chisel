@@ -1,7 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import '../js/chisel.archive.v2.js';
-const {parse,fileOf}=globalThis.CHISEL_ARCHIVE_V2;
+const {parse,fileOf,claimedIdentity,recordLinks}=globalThis.CHISEL_ARCHIVE_V2;
 const txid='a'.repeat(64);
 test('root-fragment routing and canonical physical format',()=>{
   assert.deepEqual(parse(''),{});
@@ -26,7 +26,7 @@ test('cold root viewer loads a real native payload from its catalog, not FilePro
   for(const n of ['archive-source','archive-nav','archive-status','archive-record','archive-preview'])nodes[n]=make();
   nodes['archive-source'].textContent=JSON.stringify({rawBase:'./'});
   const requested=[];
-  const context={crypto:webcrypto,Uint8Array,ArrayBuffer,DataView,TextDecoder,URL,AbortController,
+  const context={crypto:webcrypto,Uint8Array,ArrayBuffer,DataView,TextDecoder,TextEncoder,URL,URLSearchParams,AbortController,
     location:new URL('http://localhost/#xec/1000/'+id), addEventListener(){},
     document:{getElementById:n=>nodes[n],createElement:make},
     async fetch(url){
@@ -36,9 +36,38 @@ test('cold root viewer loads a real native payload from its catalog, not FilePro
       throw Error('Unexpected path: '+url);
     }};
   const read=n=>readFileSync(new URL('../js/'+n,import.meta.url),'utf8');
-  for(const n of ['chisel.utxo.wire.js','chisel.bsv.media.js','chisel.portal.payload.js','chisel.transform.js','chisel.archive.v2.js'])runInNewContext(read(n),context);
+  for(const n of ['chisel.content-guard.js','chisel.utxo.wire.js','chisel.bsv.media.js','chisel.portal.payload.js','chisel.transform.js','chisel.archive.v2.js'])runInNewContext(read(n),context);
   for(let attempt=0;attempt<30&&!nodes['archive-record'].children.length;attempt++)await new Promise(r=>setTimeout(r,5));
   assert.match(nodes['archive-status'].textContent,/Transaction ID verified/);
-  assert.match(nodes['archive-record'].children[0].textContent, new RegExp(id));
+  assert.match(nodes['archive-record'].children[0].children[1].textContent, new RegExp(id));
+  assert.match(nodes['archive-preview'].children[0].textContent,/CHISEL/);
   assert.deepEqual(requested,['data/index/archive-v2/xec/1/1000.json','http://localhost/xec/1/1000/'+id+'.tx']);
+});
+
+
+test('archive JSON identity and EVM chain must match the exact route',()=>{
+  const route=parse('#evm/137/1000/'+txid);
+  assert.equal(claimedIdentity({tx:{hash:'0x'+txid,chainId:137}},route),true);
+  assert.equal(claimedIdentity({tx:{hash:'0x'+txid,chainId:1}},route),false);
+  assert.equal(claimedIdentity({txid:'b'.repeat(64)},route),false);
+  assert.equal(claimedIdentity({},route),false);
+  assert.deepEqual(recordLinks([{text:'https://youtu.be/3KBjOJaS_6g\n javascript:alert(1) https://user:pw@example.org/private'}]),['https://youtu.be/3KBjOJaS_6g']);
+});
+
+
+test('withdrawn record does not fetch raw archive bytes', async()=>{
+  const {readFileSync}=await import('node:fs');
+  const {runInNewContext}=await import('node:vm');
+  const make=()=>({children:[],textContent:'',append(x){this.children.push(x);},replaceChildren(){this.children=[];}});
+  const nodes=Object.fromEntries(['archive-source','archive-nav','archive-status','archive-record','archive-preview'].map(n=>[n,make()]));
+  nodes['archive-source'].textContent=JSON.stringify({rawBase:'./'});
+  const calls=[];
+  const context={Uint8Array,TextDecoder,URL,URLSearchParams,AbortController,location:new URL('https://example.test/#bsv/1000/'+txid),addEventListener(){},
+    document:{getElementById:n=>nodes[n],createElement:make},
+    CHISEL_CONTENT_GUARD:{requireAvailable:async()=>{throw Error('Content unavailable.');}},
+    async fetch(url){calls.push(url);return new Response(JSON.stringify({[txid]:1}));}};
+  runInNewContext(readFileSync(new URL('../js/chisel.archive.v2.js',import.meta.url),'utf8'),context);
+  for(let i=0;i<20&&!nodes['archive-status'].textContent.includes('unavailable');i++)await new Promise(r=>setTimeout(r,5));
+  assert.equal(nodes['archive-status'].textContent,'Content unavailable.');
+  assert.deepEqual(calls,['data/index/archive-v2/bsv/1/1000.json']);
 });

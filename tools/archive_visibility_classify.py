@@ -20,7 +20,7 @@ import time
 from archive_visibility_reconcile import git
 from archive_v2_pages import coordinates
 
-LIMIT=48
+LIMIT=80
 SECONDS=42
 PARSER_PATHS=("tools/chisel-transform-runner.cjs","js/chisel.bsv.media.js","js/chisel.portal.payload.js",
               "js/chisel.evm.decode.js","js/chisel.transform.js","js/chisel.utxo.wire.js")

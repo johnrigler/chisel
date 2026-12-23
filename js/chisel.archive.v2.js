@@ -23,14 +23,40 @@ function fileOf(route, mask) {
   const ext=(mask&1)?'tx':'json';
   return route.network+'/'+Math.floor(route.height/1000)+'/'+route.height+'/'+route.txid+'.'+ext;
 }
-root.CHISEL_ARCHIVE_V2=Object.freeze({parse,fileOf});
+function jsonIdentityStatus(decoded,route){
+  if(!decoded||typeof decoded!=='object'||Array.isArray(decoded))return 'missing';
+  const tx=decoded.tx||decoded, summary=decoded.summary||{};
+  const claims=[decoded.txid,tx.txid,summary.txid].filter(Boolean);
+  if(!claims.length)claims.push(...[decoded.hash,tx.hash].filter(Boolean));
+  if(claims.some(v=>String(v).toLowerCase().replace(/^0x/,'')!==route.txid))return 'mismatch';
+  if(route.network.startsWith('evm/')){
+    const chain=Number(route.network.split('/')[1]);
+    if([decoded.chainId,tx.chainId,summary.chainId].some(v=>v!=null&&Number(v)!==chain))return 'mismatch';
+  }
+  return claims.length?'present':'missing';
+}
+function claimedIdentity(decoded,route){return jsonIdentityStatus(decoded,route)==='present';}
+function recordLinks(messages){
+  const urls=new Set();
+  for(const message of messages||[]){
+    for(const match of String(message.text||'').matchAll(/https?:\/\/[^\s<>"']+/g)){
+      try{
+        const u=new URL(match[0]);
+        if(['http:','https:'].includes(u.protocol)&&!u.username&&!u.password)urls.add(u.href);
+      }catch(_){}
+      if(urls.size>=20)return [...urls];
+    }
+  }
+  return [...urls];
+}
+root.CHISEL_ARCHIVE_V2=Object.freeze({parse,fileOf,claimedIdentity,recordLinks});
 if(typeof document==='undefined')return;
 const data=document.getElementById('archive-source');
 if(!data)return;
 const source=JSON.parse(data.textContent),nav=document.getElementById('archive-nav'),
       status=document.getElementById('archive-status'),out=document.getElementById('archive-record'),
       preview=document.getElementById('archive-preview');
-let active=null;
+let active=null, imageURL=null;
 function link(container,label,href){
   const a=document.createElement('a');a.textContent=label;a.href=href;
   container.append(a);return a;
@@ -55,7 +81,8 @@ async function bytes(url,signal) {
 }
 async function json(path,signal) {return JSON.parse(new TextDecoder('utf-8',{fatal:true}).decode(await bytes(path,signal)));}
 async function show(){
-  active?.abort();const ctl=new AbortController();active=ctl;
+  active?.abort();if(imageURL){URL.revokeObjectURL(imageURL);imageURL=null;}
+  const ctl=new AbortController();active=ctl;
   const route=parse(location.hash);
   nav.replaceChildren();out.replaceChildren();preview.replaceChildren();
   link(nav,'Archive home','#');status.textContent='Loading archive…';
@@ -74,26 +101,72 @@ async function show(){
     }
     const records=await json(base+network+'/'+Math.floor(height/1000)+'/'+height+'.json',ctl.signal);
     if(ctl.signal.aborted)return;
-    if(!txid){links(Object.keys(records).sort(),id=>'#'+network+'/'+height+'/'+id);status.textContent='Archived transactions';return;}
+    if(!txid){
+      const ids=Object.keys(records).sort(), visible=[];
+      for(const id of ids){if(await root.CHISEL_CONTENT_GUARD.available(id))visible.push(id);if(ctl.signal.aborted)return;}
+      links(visible,id=>'#'+network+'/'+height+'/'+id);status.textContent='Archived transactions';return;
+    }
+    await root.CHISEL_CONTENT_GUARD.requireAvailable(txid);if(ctl.signal.aborted)return;
     const path=fileOf(route,records[txid]);if(!path)throw Error('Transaction is not in the pinned block catalog.');
     const url=new URL(path,new URL(source.rawBase,location.href)).href;
     link(nav,'Raw transaction',url);
     const raw=await bytes(url,ctl.signal);if(ctl.signal.aborted)return;
-    let decoded;
+    let decoded, identityPresent=true;
     if(path.endsWith('.tx')){
       decoded=await root.CHISEL_UTXO_WIRE.decodeTransaction(raw,network==='xec'?'ecash':network);
       if(decoded.txid!==txid)throw Error('Native bytes do not match the transaction ID.');
       status.textContent='Transaction ID verified. Block inclusion not independently checked.';
     }else{
       decoded=JSON.parse(new TextDecoder('utf-8',{fatal:true}).decode(raw));
-      status.textContent='Archived JSON capture; no native transaction hash check.';
+      const checked=jsonIdentityStatus(decoded,route);
+      if(checked==='mismatch')throw Error('Archived JSON identity does not match record path.');
+      identityPresent=checked==='present';
+      status.textContent=identityPresent?'Archived JSON capture; no native transaction hash check.':'Archived JSON has no explicit transaction ID; original bytes available, interpretation unverified.';
     }
     if(ctl.signal.aborted)return;
-    const pre=document.createElement('pre');pre.textContent=JSON.stringify(decoded,null,2);out.append(pre);
+    // Render the archived bytes with the same Chisel interpretation and
+    // media components as Portal; never substitute live transaction data.
+    const coin=network==='xec'?'ecash':network.split('/')[0];
+    const full=new URL('https://johnrigler.github.io/chisel/');
+    const archiveBase=new URL(source.rawBase,location.href);
+    const year=archiveBase.hostname==='raw.githubusercontent.com'&&archiveBase.protocol==='https:'&&!archiveBase.username&&!archiveBase.password&&
+      /^\/johnrigler\/chisel_(20[0-9]{2})\/[a-f0-9]{40}\/$/.exec(archiveBase.pathname)?.[1];
+    if(year){
+      full.search=new URLSearchParams({mode:'portal',coin,txid,block:String(height),data:url,year,...(coin==='evm'?{chain:network.split('/')[1]}:{})});
+      const fullLink=link(nav,'Open full Chisel tools',full.href);fullLink.target='_blank';fullLink.rel='noopener noreferrer';
+    }
+    const title=document.createElement('h2');title.textContent=network.toUpperCase()+' archived record';preview.append(title);
+    const details=document.createElement('details'), expand=document.createElement('summary');
+    expand.textContent='View decoded transaction JSON';details.append(expand);
+    const pre=document.createElement('pre');pre.textContent=JSON.stringify(decoded,null,2);details.append(pre);out.append(details);
+    if(!identityPresent)return;
     try {
-      const summary=root.CHISEL_TRANSFORM.classifyRecord(decoded,network==='xec'?'ecash':network.split('/')[0]);
-      for(const msg of summary.messages||[]){const p=document.createElement('pre');p.textContent=msg.text;preview.append(p);}
-    }catch(_){}
+      // The chain is a property of the exact V2 path when missing in a stored
+      // provider response. Do not change the original displayed JSON.
+      const interpret=coin==='evm'&&!decoded.chainId&&!decoded.tx?.chainId?{...decoded,chainId:Number(network.split('/')[1])}:decoded;
+      const summary=root.CHISEL_TRANSFORM.classifyRecord(interpret,coin);
+      if(summary.title)title.textContent=summary.title;
+      const card=document.createElement('div');card.className='archive-rich-card';
+      const body=document.createElement('section');body.className='archive-rich-body';
+      const line=document.createElement('p');line.textContent=[summary.recordType?.name,summary.kind,'Block '+height].filter(Boolean).join(' · ');body.append(line);
+      const file=root.CHISEL_TRANSFORM.thumbnailFile(interpret,coin);
+      if(file?.complete&&file.data?.length===file.bytes&&/^image\/(?:png|jpeg|gif|webp)$/.test(file.mime||'')&&typeof URL.createObjectURL==='function'){
+        const figure=document.createElement('figure');figure.className='archive-rich-image';
+        const img=document.createElement('img');imageURL=URL.createObjectURL(new Blob([file.data],{type:file.mime}));img.src=imageURL;img.alt=file.name||'Archived image';figure.append(img);card.append(figure);
+      }
+      for(const msg of summary.messages||[]){const p=document.createElement('pre');p.className='archive-message';p.textContent=msg.text;body.append(p);}
+      const hrefs=recordLinks(summary.messages);
+      for(const href of hrefs){const a=link(body,href,href);a.target='_blank';a.rel='noopener noreferrer';}
+      if(root.CHISEL_YOUTUBE_PLAYER)for(const v of root.CHISEL_YOUTUBE_PLAYER.fromLinks(hrefs)){const media=root.CHISEL_YOUTUBE_PLAYER.card(v.href,document);if(media)body.append(media);}
+      if(root.CHISEL_VOCAROO)for(const id of root.CHISEL_VOCAROO.fromLinks(hrefs)){const media=root.CHISEL_VOCAROO.card(id,'',true);if(media)body.append(media);}
+      if(root.CHISEL_PORTAL_HTML)for(const file of root.CHISEL_PORTAL_HTML.files(interpret,coin==='bsv'||coin==='mvc')){
+        body.append(root.CHISEL_PORTAL_HTML.render(document,file,{identity:network+':'+txid}));
+      }
+      for(const file of (summary.files||[]).slice(0,32)){
+        const p=document.createElement('p');p.textContent=[file.protocolLabel||file.protocol,file.name,file.mime,Number.isFinite(file.bytes)?file.bytes.toLocaleString()+' bytes':'',file.complete===false?'partial':''].filter(Boolean).join(' · ');body.append(p);
+      }
+      card.append(body);preview.append(card);
+    }catch(e){const p=document.createElement('p');p.textContent='Shared interpretation unavailable. The archived JSON remains readable.';preview.append(p);}
   }catch(e){if(!ctl.signal.aborted)status.textContent=e.message;}
 }
 root.addEventListener('hashchange',show);show();

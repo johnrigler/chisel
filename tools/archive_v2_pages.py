@@ -112,15 +112,26 @@ def build(checkout, output, repo, revision, portable=False):
             dest.parent.mkdir(parents=True, exist_ok=True)
             shutil.copyfile(src, dest)
     assets = Path(__file__).resolve().parents[1] / "js"
-    for name in ("chisel.archive.v2.js", "chisel.utxo.wire.js", "chisel.bsv.media.js",
-                 "chisel.portal.payload.js", "chisel.transform.js"):
+    readers = ("chisel.content-guard.js","chisel.utxo.wire.js","chisel.bsv.media.js",
+               "chisel.portal.payload.js","chisel.evm.decode.js","chisel.transform.js",
+               "chisel.portal.html.js","chisel.youtube-player.js","chisel.vocaroo.js","chisel.archive.v2.js")
+    for name in readers:
         write(name, (assets / name).read_text(encoding="utf-8"))
-    write("archive.css", STYLE + "\n")
+    rich_css = """
+.archive-rich-card{display:grid;grid-template-columns:minmax(100px,1fr) minmax(0,1fr);gap:1rem;align-items:start}
+.archive-rich-card:has(> :only-child){grid-template-columns:1fr}
+.archive-rich-image{margin:0}.archive-rich-image img{display:block;width:100%;height:auto}
+.archive-rich-body{min-width:0}.archive-rich-body a{display:block;overflow-wrap:anywhere;margin:.35rem 0}
+.archive-message{white-space:pre-wrap;overflow-wrap:anywhere;font-family:monospace}
+.chiselYouTubeFrame iframe{width:100%;aspect-ratio:16/9;border:0}.chisel-vocaroo-card audio{max-width:100%}
+details pre{white-space:pre-wrap;overflow-wrap:anywhere}
+@media(max-width:480px){.archive-rich-card{grid-template-columns:minmax(110px,45%) minmax(0,1fr);gap:.65rem}}
+"""
+    write("archive.css", STYLE + rich_css + "\n")
     source = {"rawBase": "./" if portable else f"https://raw.githubusercontent.com/{repo}/{revision}/",
               "revision": revision}
     scripts = '<script type="application/json" id="archive-source">'+json.dumps(source)+'</script>'
-    for name in ("chisel.utxo.wire.js","chisel.bsv.media.js","chisel.portal.payload.js",
-                 "chisel.transform.js","chisel.archive.v2.js"):
+    for name in readers:
         scripts += '<script defer src="'+name+'"></script>'
     write("index.html", render(repo.split("/")[1],
           '<h1>Annual archive</h1><nav id="archive-nav"></nav><p id="archive-status" role="status"></p>'
