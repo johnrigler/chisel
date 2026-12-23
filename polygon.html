@@ -10,7 +10,10 @@
   <link rel="stylesheet" href="chisel.touch.css?rev=20261221-touch-v21099">
   <link rel="stylesheet" href="chisel.evm-holdings.css?rev=20261222-token-metadata-v21114">
   <script defer src="js/chisel.evm.holdings.js?rev=20261222-token-metadata-v21114"></script>
-  <script defer src="js/chisel.polygon-history.js?rev=20261222-evm-holdings-v21111"></script>
+  <script defer src="vendor/qrcode.min.js?rev=20261212-chain-context-v29111"></script>
+  <script defer src="js/chisel.address-fingerprint.js?rev=address-fingerprint-v1"></script>
+  <script defer src="js/chisel.polygon-history.js?rev=20261223-address-fingerprint-v21118"></script>
+  <link rel="stylesheet" href="chisel.address-fingerprint.css?rev=address-fingerprint-v1">
 </head>
 <body>
   <header class="top"><a class="brand" href="index.html?ecosystem=polygon">← Chisel</a><span>Polygon Explorer</span></header>
@@ -27,6 +30,7 @@
     <p id="polygon-status" role="status" aria-live="polite"></p>
     <section id="polygon-summary" class="card" hidden aria-label="Polygon address summary">
       <code id="polygon-account"></code>
+          <div id="address-fingerprint" class="addressFingerprint" hidden></div>
       <dl class="totals"><div><dt>Native balance</dt><dd id="polygon-balance"></dd></div></dl>
       <div id="polygon-activity" aria-label="Account activity summary"></div>
       <div class="view-actions"><button id="polygon-download" type="button" hidden>Save profile JSON</button><button id="polygon-copy" type="button">Copy link</button><button id="polygon-refresh" type="button">Refresh</button><a id="polygon-scan" target="_blank" rel="noopener noreferrer">Open address on PolygonScan</a></div>

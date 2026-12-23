@@ -1,0 +1,8 @@
+.addressFingerprint { display:flex; flex-wrap:wrap; align-items:center; gap:.8rem; padding:.6rem 0; }
+.addressFingerprint[hidden] { display:none; }
+.addressFingerprintVisuals { display:flex; align-items:center; gap:.5rem; }
+.addressFingerprintGlyph { display:grid; place-items:center; width:112px; height:112px; border:1px solid #aaa; background:#fff; color:#333; font-size:4.5rem; font-weight:bold; font-family:"Noto Sans CJK SC","Microsoft YaHei","PingFang SC",sans-serif; line-height:1; }
+.addressFingerprint-red { color:#bd2733; }.addressFingerprint-orange { color:#b85b08; }.addressFingerprint-yellow { color:#9b7900; }.addressFingerprint-green { color:#168247; }.addressFingerprint-blue { color:#155dc7; }.addressFingerprint-purple { color:#8c3ab6; }.addressFingerprint-brown { color:#795033; }.addressFingerprint-gray { color:#535353; }
+.addressFingerprintQr { background:#fff; color:#111; padding:6px; display:grid; place-items:center; width:124px; min-height:124px; box-sizing:border-box; }
+.addressFingerprintMeta { display:grid; gap:.25rem; flex:1 1 12rem; min-width:0; overflow-wrap:anywhere; font-size:.85rem; }
+.addressFingerprintMeta code { white-space:normal; overflow-wrap:anywhere; }

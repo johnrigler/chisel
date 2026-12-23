@@ -3187,6 +3187,7 @@
     }
     const stream = makeMainThunderword(entry, clean, label, source, opts);
     state.mainThunderword = stream;
+    window.CHISEL_ADDRESS_FINGERPRINT?.render($("#address-fingerprint"), mainThunderwordCoin(entry), clean, entry.chainId);
     if (!(opts && opts.updateUrl === false)) writeMainThunderwordUrl(stream);
     return persistMainThunderword(stream, []).then(function () {
       scheduleMainThunderwordReindex();
@@ -11277,6 +11278,7 @@
     const entry = getSelectedIndex();
     state.currentIndex = entry;
     address.value = entry.address || "";
+    if (!state.mainThunderword || state.mainThunderword.key !== mainThunderwordKey(entry,address.value)) window.CHISEL_ADDRESS_FINGERPRINT?.render($("#address-fingerprint"), "", "");
     setExplorerLink("#portalThunderwordExplorerLink", api.getAddressUrl(entry, address.value), "verify address");
     setText("#portalIndexCaption", (entry.ticker || entry.coin || entry.name) + " address stream: " + address.value);
   }

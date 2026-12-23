@@ -249,6 +249,7 @@
     const reference=hash(q.get("fromTx"))||readAnchors(storage).find(([a])=>a===account)?.[1]||"";
     refs.status.textContent="";refs.linked.replaceChildren();refs.list.replaceChildren();
     refs.summary.hidden=!account;refs.records.hidden=!account;
+    root.CHISEL_ADDRESS_FINGERPRINT?.render($("address-fingerprint"), "polygon", account, 137);
     if(holdingsHost)holdingsHost.hidden=!account;
     holdings?.setAddress(account,{force:true});
     rows=new Map();linkedId="";indexState="loading";source="blockscout";paint();

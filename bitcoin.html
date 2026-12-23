@@ -18,8 +18,11 @@
   <script defer src="js/chisel.bitcoin-visibility.js?rev=20261221-bitcoin-hide-v21102"></script>
   <script defer src="js/chisel.portal.store.js?rev=20261214-archive-reference-v21031"></script>
   <script defer src="js/chisel.portal.record.js?rev=20261220-cache-readback-v21084"></script>
-  <script defer src="js/chisel.bitcoin-view.js?rev=20261222-youtube-playback-v21110"></script>
+  <script defer src="vendor/qrcode.min.js?rev=20261212-chain-context-v29111"></script>
+  <script defer src="js/chisel.address-fingerprint.js?rev=address-fingerprint-v1"></script>
+  <script defer src="js/chisel.bitcoin-view.js?rev=20261223-address-fingerprint-v21118"></script>
   <link rel="stylesheet" href="chisel.touch.css?rev=20261221-touch-v21099">
+  <link rel="stylesheet" href="chisel.address-fingerprint.css?rev=address-fingerprint-v1">
 </head>
 <body>
   <header class="top"><a class="brand" href="index.html?ecosystem=bitcoin">← Chisel</a><span>Bitcoin Explorer</span></header>
@@ -36,6 +39,7 @@
     <p id="status" role="status" aria-live="polite"></p>
     <section id="address-panel" class="card" hidden aria-label="Bitcoin address summary">
       <div class="summary-head"><code id="address-value"></code></div>
+          <div id="address-fingerprint" class="addressFingerprint" hidden></div>
       <dl id="address-totals" class="totals"></dl>
     </section>
     <section id="latest-link" class="card featured" hidden aria-labelledby="latest-title">

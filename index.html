@@ -2513,6 +2513,7 @@
 </style>
   <link rel="stylesheet" href="chisel.touch.css?rev=20261221-touch-v21099">
   <link rel="stylesheet" href="chisel.evm-holdings.css?rev=20261222-token-metadata-v21114">
+  <link rel="stylesheet" href="chisel.address-fingerprint.css?rev=address-fingerprint-v1">
 </head>
 <body data-mode="portal">
   <header>
@@ -2610,7 +2611,7 @@
       setInterval(tick, 1000);
     })();
   </script>
-  <script src="js/chisel.version.js?rev=20261223-buzz-image-v21117"></script>
+  <script src="js/chisel.version.js?rev=20261223-address-fingerprint-v21118"></script>
   <main inert>
     <section class="panel">
       <div class="modeNav" aria-label="Chisel modes">
@@ -3172,6 +3173,7 @@
         </details>
       </section>
       <div id="portalListView">
+        <section id="address-fingerprint" class="panel addressFingerprint" aria-label="Address visual fingerprint" hidden></section>
         <section id="portalEcosystemHome" class="panel" aria-labelledby="portalEcosystemTitle" hidden>
           <div class="actions portalEcosystemHead">
             <h2 id="portalEcosystemTitle"></h2>
@@ -3181,6 +3183,7 @@
           <section id="portalScopeAccount" hidden aria-label="Currency-specific public identity">
             <strong id="portalScopeAccountTitle"></strong>
             <code id="portalScopeAccountAddress" hidden></code>
+            <div id="portalScopeAccountFingerprint" class="addressFingerprint" hidden></div>
             <p id="portalScopeAccountStatus" class="muted"></p>
             <a id="portalScopeBitcoinHistory" class="secondaryButton" hidden>Open your Bitcoin history</a>
             <button id="portalScopeAccountMenu" class="secondaryButton" type="button">Manage loaded identity</button>
@@ -4029,6 +4032,7 @@
   <script src="js/chisel.network-diagnostics.js?rev=20261221-bitcoin-send-read-failover-v21104"></script>
   <script src="js/chisel.ai-context.js?rev=20261214-network-diagnostics-v2106"></script>
   <script src="vendor/qrcode.min.js?rev=20261212-chain-context-v29111"></script>
+  <script src="js/chisel.address-fingerprint.js?rev=address-fingerprint-v1"></script>
   <script src="vendor/html5-qrcode.min.js?rev=20261212-chain-context-v29111"></script>
   <script src="js/chisel.js?rev=20261214-keyed-providers-v21012"></script>
   <script src="js/chisel.unspendable.js?rev=20261212-chain-context-v29111"></script>
@@ -4076,8 +4080,8 @@
   <script src="js/chisel.portal.gallery.js?rev=20261219-gallery-scroll-v21076"></script>
   <script src="js/chisel.portal.html.js?rev=20261219-ledger-html-v21079"></script>
   <script src="js/chisel.evm.holdings.js?rev=20261222-token-metadata-v21114"></script>
-  <script src="js/chisel.ecosystem.js?rev=20261222-evm-holdings-v21111"></script>
-  <script src="js/chisel.portal.js?rev=20261223-buzz-image-v21117"></script>
+  <script src="js/chisel.ecosystem.js?rev=20261223-address-fingerprint-v21118"></script>
+  <script src="js/chisel.portal.js?rev=20261223-address-fingerprint-v21118"></script>
   <script src="js/chisel.record-preview.js?rev=20261031-publication-v2813"></script>
   <script src="js/chisel.portal.publication.js?rev=20261118-send-confirm-v2851"></script>
   <script src="fixtures/etch/etch-fixtures.js?rev=20261212-chain-context-v29111"></script>

@@ -437,6 +437,11 @@
         $("address-panel").hidden=true;$("latest-link").hidden=true;$("transactions").hidden=!query;$("older").hidden=true;
         $("transactions-title").textContent=query?.key==="tx"?"Transaction":"Transactions";
         $("view-title").textContent=query?(query.key==="tx"?"Bitcoin transaction":"Bitcoin address"):"Bitcoin Explorer";
+        if(query?.key==="address"){
+          $("address-value").textContent=query.value;$("address-totals").replaceChildren();
+          root.CHISEL_ADDRESS_FINGERPRINT?.render($("address-fingerprint"), "bitcoin", query.value);
+          $("address-panel").hidden=false;
+        }else root.CHISEL_ADDRESS_FINGERPRINT?.render($("address-fingerprint"), "", "");
       }
       if(!query){status("");return;}
       $("query").value=query.value;status(older?"Loading older transactions…":"Reading Bitcoin data…");
@@ -457,6 +462,7 @@
         if(current.signal.aborted)throw Error("Lookup timed out.");
         const t=totals(head,query.value);
         $("address-value").textContent=query.value;
+        root.CHISEL_ADDRESS_FINGERPRINT?.render($("address-fingerprint"), "bitcoin", query.value);
         const pairs=[["Confirmed balance",btc(t.confirmed)],["Pending change",btc(t.pending)],
           ["Confirmed unspent outputs",t.utxos??"—"],["Total confirmed received",btc(t.received)],
           ["Address format",query.value[0]==="1"?"Legacy P2PKH":query.value[0]==="3"?"P2SH":"Native SegWit"]];

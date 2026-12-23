@@ -177,6 +177,7 @@
         });
         output.textContent = loaded ? loaded.address : "";
         output.hidden = !loaded;
+        root.CHISEL_ADDRESS_FINGERPRINT?.render(doc.getElementById("portalScopeAccountFingerprint"),scope.coin,loaded?.address,scope.chain);
         status.textContent = loaded ? "Loaded public account" : "No matching " + scope.ticker + " public account loaded.";
         const inventoryIdentity = loaded ? root.CHISEL_EVM_HOLDINGS?.address(loaded.address) || "" : "";
         if (inventory && inventoryIdentity !== lastInventoryIdentity) {
