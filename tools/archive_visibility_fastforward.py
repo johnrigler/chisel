@@ -17,6 +17,7 @@ import sys
 
 from archive_visibility_reconcile import URL, git, tree, compare
 from archive_visibility_sync import hydrate,current_tip
+from archive_v2_pages import coordinates
 from archive_v2_guard_2019 import locks
 
 
@@ -65,6 +66,35 @@ def divergence_report(repo,local,public):
             classes[category+ (" both" if path in public_changed else " local-only")]+=1
         report["commonAncestor"]=base[0]
         report["localChangedPathCounts"]=dict(classes)
+        # Expose only canonical block metadata coordinates, never file names
+        # from arbitrary local content. Compare exact blob objects and bounded
+        # schema/field names; do not disclose transaction IDs or contents.
+        details=[]
+        for path in changed:
+            if not path:continue
+            rel=path.decode("utf-8","strict")
+            c=coordinates(rel)
+            if not c or c[2] or c[3] not in ("block.json","archive.json"):continue
+            a=git(repo,"rev-parse","--verify",local+":"+rel,check=False)
+            b=git(repo,"rev-parse","--verify",public+":"+rel,check=False)
+            local_oid=a.stdout.decode().strip() if a.returncode==0 else None
+            public_oid=b.stdout.decode().strip() if b.returncode==0 else None
+            if not local_oid:continue
+            size=int(git(repo,"cat-file","-s",local_oid).stdout)
+            info={"network":c[0],"height":c[1],"format":c[3],"localBlob":local_oid,"publicBlob":public_oid,"bytes":size}
+            if size<=2*1024*1024:
+                try:
+                    doc=json.loads(git(repo,"cat-file","blob",local_oid).stdout)
+                    if isinstance(doc,dict):
+                        info["blockInventorySchema"]=doc.get("schema")=="chisel-block-inventory-v1"
+                        info["consensusOrdering"]=doc.get("ordering")=="consensus"
+                        ids=doc.get("txids")
+                        info["transactionCount"]=len(ids) if isinstance(ids,list) else None
+                        info["heightMatches"]=doc.get("height")==c[1]
+                except (ValueError,TypeError):info["validJson"]=False
+            details.append(info)
+            if len(details)>=20:break
+        report["canonicalBlockMetadataChanges"]=details
     report.update(stage="local-refresh-blocked",reason="non-fast-forward-reconciliation-required")
     return report
 
