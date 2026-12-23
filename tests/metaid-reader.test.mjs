@@ -26,6 +26,34 @@ test('ledger text stays text; native references become anchors without fetching'
  assert.equal(item.children.some(x=>x.tag==='img'),false);
 });
 
+test('opening a Buzz loads its valid raster attachment once, then offers a thumbnail from decoded pixels',async()=>{
+ const make=tag=>({tag,style:{},children:[],events:{},appendChild(x){this.children.push(x)},addEventListener(k,fn){this.events[k]=fn;},remove(){this.removed=true;}});
+ const doc={createElement:make,createTextNode:text=>({text})};
+ const invalid='fe'.repeat(32)+'i0',second='ab'.repeat(32)+'i0';
+ const guarded=[],loaded=[],ready=[];
+ const model=api.simpleBuzz({content:'Buzz!',attachments:['metafile://'+pin+'.jpg','metafile://'+invalid+'.png','metafile://'+second+'.svg','https://example.com/unknown.jpg']},'/protocols/simplebuzz');
+ const view=api.render(doc,model,{autoLoadImages:true,allowImage:async ref=>{guarded.push(ref.pin);if(ref.pin===invalid)throw Error('blocked');},loadImage:(img,ref)=>{loaded.push(ref.pin);img.src='https://archive.example/image.jpg';return true;},imageReady:(img,ref)=>ready.push(ref.pin)});
+ await new Promise(resolve=>setImmediate(resolve));
+ assert.deepEqual(guarded,[pin,invalid]);assert.deepEqual(loaded,[pin]);
+ const items=view.children[3].children,img=items[0].children.find(x=>x.tag==='img');
+ assert.equal(img.src,'https://archive.example/image.jpg');assert.equal(img.hidden,true);
+ img.naturalWidth=400;img.naturalHeight=300;img.events.load();
+ assert.equal(img.hidden,false);assert.equal(items[0].children[1].hidden,true);assert.deepEqual(ready,[pin]);
+ assert.equal(items[1].children.some(x=>x.tag==='img'),false);
+ assert.equal(items[1].children[1].textContent,'Image unavailable');
+ assert.equal(items[2].children.some(x=>x.tag==='img'),false);assert.equal(items[3].children.some(x=>x.tag==='img'),false);
+});
+
+test('auto-loading uses the known MetaID raster stream if archive image is absent and supports retry',async()=>{
+ const make=tag=>({tag,style:{},children:[],events:{},appendChild(x){this.children.push(x)},addEventListener(k,fn){this.events[k]=fn;},remove(){this.removed=true;}});
+ const view=api.render({createElement:make,createTextNode:text=>({text})},api.simpleBuzz({content:'x',attachments:['metafile://'+pin+'.png']},'/protocols/simplebuzz'),{autoLoadImages:true,allowImage:async()=>{},loadImage:()=>false});
+ await new Promise(resolve=>setImmediate(resolve));
+ const item=view.children[3].children[0],button=item.children[1],img=item.children[2];
+ assert.equal(img.src,'https://man.metaid.io/stream/'+pin);
+ assert.equal(img.referrerPolicy,'no-referrer');img.events.error();await new Promise(resolve=>setImmediate(resolve));
+ assert.equal(img.removed,true);assert.equal(button.disabled,false);assert.equal(button.textContent,'Retry image');
+});
+
 test('qualified MVC Buzz and files retain short protocol headings and decoded text',()=>{
  const prefix='bc1p20k3x2c4mglfxr5wa5sgtgechwstpld80kru2cg4gmm4urvuaqqsvapxu0:';
  const value={content:'5',contentType:'text/plain;utf-8',attachments:['metafile://'+pin+'.jpg'],quotePin:pin};

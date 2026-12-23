@@ -65,3 +65,21 @@ test('shared thumbnail inventory is checked before raw recovery and contribution
   assert.match(helper,/if \(!auth \|\| !id/);
   assert.match(helper,/redirect:"error"/);
 });
+
+
+test('Buzz feed reuses a successfully opened exact PIN image and never prefetches unopened links',()=>{
+  const id='a'.repeat(64)+'i0',ref={image:true,pin:id,stream:'https://man.metaid.io/stream/'+id};
+  const row={coin:'mvc',summary:{}};let redraw=0,archived=null;
+  const context=vm.createContext({window:{CHISEL_METAID:{imageReferences:()=>[ref]}},canonicalCoinForRow:r=>r.coin,
+    archivedMetaFile:()=>archived,requestPortalRender:()=>redraw++,document:{createElement(){throw Error('cross-origin');}}});
+  vm.runInContext(portal.slice(portal.indexOf('  const openedBuzzImages ='),portal.indexOf('  function appendRowThumbnail(')),context);
+  assert.equal(context.buzzArchivedImages(row).length,0);
+  context.rememberOpenedBuzzImage({src:'https://invalid.example/x',naturalWidth:100,naturalHeight:100},ref);
+  assert.equal(context.buzzArchivedImages(row).length,0);
+  context.rememberOpenedBuzzImage({src:ref.stream,naturalWidth:100,naturalHeight:100},ref);
+  assert.equal(context.buzzArchivedImages(row)[0].asset.path,ref.stream);
+  assert.equal(context.buzzArchivedImages(row)[0].opened,true);assert.equal(redraw,1);
+  context.rememberOpenedBuzzImage({src:ref.stream,naturalWidth:100,naturalHeight:100},ref);assert.equal(redraw,1);
+  archived={row,asset:{path:'assets/mvc/verified.jpg'}};
+  assert.equal(context.buzzArchivedImages(row)[0].asset.path,archived.asset.path);
+});

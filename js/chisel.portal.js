@@ -2912,9 +2912,36 @@
       /^assets\/mvc\/[a-z0-9/._-]+$/i.test(asset.path) && !asset.path.split("/").includes("..") ? {row,asset} : null;
   }
 
+  // A preview is admitted only after the opened reader successfully decodes
+  // this exact MetaFile PIN. Do not prefetch arbitrary external Buzz images.
+  const openedBuzzImages = new Map();
+  function rememberOpenedBuzzImage(img,ref) {
+    if (!ref?.image || !img.naturalWidth || !img.naturalHeight) return;
+    // The same verified raster asset is preferred by archivedMetaFile().
+    // If the known MetaID stream supplied the pixels, reuse its exact URL for
+    // this session; prefer small canvas previews when the browser permits it.
+    let source=img.currentSrc||img.src;
+    if (source!==ref.stream) return;
+    try {
+      const canvas=document.createElement("canvas"),scale=Math.min(1,208/Math.max(img.naturalWidth,img.naturalHeight));
+      canvas.width=Math.max(1,Math.round(img.naturalWidth*scale));canvas.height=Math.max(1,Math.round(img.naturalHeight*scale));
+      canvas.getContext("2d").drawImage(img,0,0,canvas.width,canvas.height);
+      const preview=canvas.toDataURL("image/png");
+      if (/^data:image\/png;base64,/.test(preview) && preview.length<=262144) source=preview;
+    } catch (_) { /* Cross-origin pixels can be tainted; use the exact opened stream. */ }
+    if (openedBuzzImages.get(ref.pin)===source) return;
+    openedBuzzImages.delete(ref.pin);openedBuzzImages.set(ref.pin,source);
+    if (openedBuzzImages.size>64) openedBuzzImages.delete(openedBuzzImages.keys().next().value);
+    requestPortalRender();
+  }
+
   function buzzArchivedImages(row) {
     if (canonicalCoinForRow(row) !== "mvc" || !window.CHISEL_METAID) return [];
-    return window.CHISEL_METAID.imageReferences(row.summary).map(archivedMetaFile).filter(Boolean);
+    return window.CHISEL_METAID.imageReferences(row.summary).map(ref=>{
+      const archived=archivedMetaFile(ref),source=openedBuzzImages.get(ref.pin);
+      if (archived) return {...archived,openedFallback:source||""};
+      return source ? {row,asset:{path:source,inline:true,fullPath:ref.stream},opened:true} : null;
+    }).filter(Boolean);
   }
 
   function appendRowThumbnail(cell, row) {
@@ -2923,11 +2950,13 @@
       const img = document.createElement("img");
       img.className = "portalStreamThumbImage portalStreamThumbRemote";
       img.alt = "SimpleBuzz attachment";
-      img.title = "Archived MetaFile attachment";
+      img.title = buzz.opened ? "Previously opened MetaFile attachment" : "Archived MetaFile attachment";
       img.loading = "lazy";
       img.referrerPolicy = "no-referrer";
       img.style.objectFit = "contain";
-      if (setPortalAssetImage(img,buzz.asset.path,buzz.row)) {
+      if (buzz.asset.inline) img.src=buzz.asset.path;
+      const fallback=buzz.openedFallback||"";
+      if (buzz.asset.inline || setPortalAssetImage(img,buzz.asset.path,buzz.row,()=>{if(fallback)img.src=fallback;}) || (fallback && (img.src=fallback))) {
         cell.appendChild(img);
         return "";
       }
@@ -3702,7 +3731,7 @@
     return getFileProxyUrl() + "/raw?path=" + encodeURIComponent(String(path));
   }
 
-  function setPortalAssetImage(img, path, row) {
+  function setPortalAssetImage(img, path, row, onExhausted) {
     const bases = [row && row.staticBaseUrl].concat(safeArray(row && row.staticRemoteBaseUrls));
     getStaticDataSources().forEach(function (source) {
       try { bases.push(staticData.sourceLocation(source, window.location.href).baseUrl); } catch (_) {}
@@ -3716,7 +3745,7 @@
     img.onerror = function () {
       index += 1;
       if (index < urls.length) img.src = urls[index];
-      else img.onerror = null;
+      else { img.onerror = null; if (typeof onExhausted === "function") onExhausted(); }
     };
     if (urls.length) img.src = urls[0];
     return urls[0] || "";
@@ -5377,8 +5406,8 @@
     if (buzz || asset) {
       img=makeImg();
       const source=buzz?.asset||asset;
-      if (source.inline) img.src=source.path;
-      else setPortalAssetImage(img,source.path,buzz?.row||row);
+      if (source.inline) img.src=source.fullPath||source.path;
+      else setPortalAssetImage(img,source.path,buzz?.row||row,()=>{if(buzz?.openedFallback)img.src=buzz.openedFallback;});
       full=true;
       if (!img.getAttribute("src") && bsvThumbnailForRow(row)) {
         img.src=bsvThumbnailForRow(row);full=false;
@@ -7475,7 +7504,7 @@
       row.rawSourceUrl, row.rawReadSource, row.fileProxySaveState, row.fileProxyInterestState, row.rawCacheSavedAt, row.blockTime, row.confirmed, confirmationLabel(row), row.ledgerObserved, row.loadError, row.dateLookupError,
       getPortalAnnotation(row), row.notepadStatus, state.personalAccount, !!state.pendingHydration[row.key],
       !!state.pendingDateLookup[row.key], !!state.attemptedFinanceLookup[row.key],
-      rowExplorerUrl(row), portalRecordUrl(row), buzzArchivedImages(row).map(({row,asset})=>[asset.path,row.staticBaseUrl,row.staticRemoteBaseUrls]),
+      rowExplorerUrl(row), portalRecordUrl(row), buzzArchivedImages(row).map(({row,asset,openedFallback})=>[asset.path,openedFallback,row.staticBaseUrl,row.staticRemoteBaseUrls]),
       collectEvmMediaCards(row).map(function (card) { return readPageMetadata(card.url); }),
       getStaticDataSources(), getFileProxyUrl(), state.fileProxyAvailable,
       configValue("inlineImageThumbScale", 2), configValue("inlineImageScale", 12), configValue("inlineImageExpandedScale", 12)]);
@@ -7944,7 +7973,10 @@
             metaId: info.metaId || info.metaID || info.MetaID,
             resolvePin: recordPage ? resolveMvcPinsForRow(row) : null,
             recordHref: txid => relatedRecordUrl("mvc", txid),
-            loadImage: (img,ref) => { const found = archivedMetaFile(ref); if (!found) return false; return !!setPortalAssetImage(img,found.asset.path,found.row); }
+            autoLoadImages:true,
+            allowImage:ref=>globalThis.CHISEL_CONTENT_GUARD.requireAvailable(row.txid,ref.pin),
+            loadImage: (img,ref) => { const found = archivedMetaFile(ref); if (!found) return false; return !!setPortalAssetImage(img,found.asset.path,found.row,()=>{img.src=ref.stream;}); },
+            imageReady:rememberOpenedBuzzImage
           });
           if (metaidView) section.appendChild(metaidView);
         }

@@ -401,6 +401,7 @@
     if (model.attachments.length) {
       const title=doc.createElement("strong"); title.textContent="Attachments"; section.appendChild(title);
       const list=doc.createElement("ul");
+      let autoImages=0;
       for (const value of model.attachments) {
         const item=doc.createElement("li"), ref=reference(value,"metafile");
         if (!ref) { item.textContent=typeof value==="string"?value:"Unrecognized attachment format (see source)"; list.appendChild(item); continue; }
@@ -409,19 +410,43 @@
           const local=options.recordHref(ref.pin.slice(0,64));
           if (local) { item.appendChild(doc.createTextNode(" · ")); item.appendChild(link(doc,"Chisel",local)); }
         }
-        // Explicit user interaction avoids silent external requests for arbitrary posts.
+        // Opening the individual Buzz is the interaction. Feed cards never
+        // walk remote attachments; only recognized raster references in this
+        // opened reader load automatically (bounded to eight per record).
         if (ref.image) {
           const button=doc.createElement("button"); button.type="button"; button.textContent="Load image";
           button.style.marginLeft="6px";
-          button.addEventListener("click",event=>{
-            event.stopPropagation(); button.disabled=true;
+          async function start() {
+            if (button.disabled) return;
+            button.disabled=true;button.textContent="Loading image…";
+            try {
+              if (typeof options.allowImage === "function") await options.allowImage(ref);
+              else if (root.CHISEL_CONTENT_GUARD) await root.CHISEL_CONTENT_GUARD.requireAvailable(ref.pin);
+              if (button.isConnected===false) return;
+            } catch (_) {button.textContent="Image unavailable";return;}
             const img=doc.createElement("img"); img.alt="MetaID attachment"; img.referrerPolicy="no-referrer";
-            Object.assign(img.style,{display:"block",width:"auto",height:"auto",aspectRatio:"auto",maxWidth:"100%",maxHeight:"75vh",objectFit:"contain",background:"transparent"});
-            img.addEventListener("error",()=>{img.remove();button.disabled=false;button.textContent="Retry image";});
+            img.hidden=true;
+            Object.assign(img.style,{display:"none",width:"auto",height:"auto",aspectRatio:"auto",maxWidth:"100%",maxHeight:"75vh",objectFit:"contain",background:"transparent"});
+            img.addEventListener("load",()=>{
+              if (!img.naturalWidth || !img.naturalHeight) return;
+              img.hidden=false;img.style.display="block";button.hidden=true;
+              if (typeof options.imageReady === "function") options.imageReady(img,ref);
+            });
+            img.addEventListener("error",()=>{
+              // The archive asset resolver may advance to another canonical
+              // source in its own onerror handler. Wait until that handler ran.
+              const failed=img.src;
+              Promise.resolve().then(()=>{
+                if (img.src!==failed) return;
+                img.remove();button.hidden=false;button.disabled=false;button.textContent="Retry image";
+              });
+            });
             item.appendChild(img);
             if (typeof options.loadImage !== "function" || !options.loadImage(img,ref)) img.src=ref.stream;
-          });
+          }
+          button.addEventListener("click",event=>{event.stopPropagation();start();});
           item.appendChild(button);
+          if (options.autoLoadImages===true && autoImages++<8) Promise.resolve().then(start);
         }
         list.appendChild(item);
       }
