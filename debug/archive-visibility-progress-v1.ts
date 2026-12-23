@@ -1,1 +1,1 @@
-{"classification": {"reason": "local-dirty", "stage": "classification-blocked"}, "exit": 1, "observedAt": 1798059366, "refresh": {"reason": "local-worktree-dirty", "stage": "local-refresh-blocked"}, "stage": "archive-visibility-sweep"}
+{"exit": 1, "observedAt": 1798059726, "refresh": {"reason": "non-fast-forward-reconciliation-required", "stage": "local-refresh-blocked"}, "stage": "archive-visibility-sweep"}
