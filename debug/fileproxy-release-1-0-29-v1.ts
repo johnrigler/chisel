@@ -1,0 +1,6 @@
+preflight local=1.0.28 public=1.0.28 source=f654ec6689f1fe8682c0c727d06f33da6eb0a447
+result local=1.0.29 public=1.0.29 source=65216f61c111fcedcf53609429c63387fb5f64cc
+{"archiveRevision": "cf1e538fa35c709ba05fbd5cbfc605d3e8cc47ef", "currency_coverage": {"bitcoin": {"indexed": 271, "stored": 763, "unbacked": 0, "unindexed": 492}, "bsv": {"indexed": 593, "stored": 44709, "unbacked": 0, "unindexed": 44116}, "ecash": {"indexed": 16, "stored": 16, "unbacked": 0, "unindexed": 0}, "evm/137": {"indexed": 368, "stored": 368, "unbacked": 0, "unindexed": 0}, "litecoin": {"indexed": 0, "stored": 1, "unbacked": 0, "unindexed": 1}, "mvc": {"indexed": 21705, "stored": 21705, "unbacked": 0, "unindexed": 0}, "ravencoin": {"indexed": 0, "stored": 1, "unbacked": 0, "unindexed": 1}}, "index_complete": true, "indexed_transactions": 22953, "missing_raw_files": 0, "raw_inventory_complete": true, "stage": "local-archive-audit", "stale_raw_paths": 0, "unindexed_transactions": 44610, "unique_transactions": 67563}
+{"archiveRevision": "cf1e538fa35c709ba05fbd5cbfc605d3e8cc47ef", "catalogBsvRows": 44709, "providerRequests": 0, "sampleCounts": {"text": 8}, "sampleExamined": 8, "scope": "largest unindexed among first 2000 catalog entries; not population estimate; no publication", "stage": "bounded-unindexed-bsv-interpretation"}
+
+CHISEL FILEPROXY ROLLOUT EXIT CODE=0
