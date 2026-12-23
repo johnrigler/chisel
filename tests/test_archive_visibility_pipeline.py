@@ -8,7 +8,7 @@ import unittest
 from unittest.mock import patch
 
 sys.path.insert(0,str(Path(__file__).resolve().parents[1]/"tools"))
-from archive_visibility_classify import make_row,ensure_db,generic_bsv_row,enrich_generic,bsv_row_positions,generic_positions,priority_prefix
+from archive_visibility_classify import make_row,ensure_db,generic_bsv_row,enrich_generic,bsv_row_positions,generic_positions,priority_prefix,worker_limit,run_parallel
 from archive_visibility_publish_classified import row_for_publish,select_classified_rows
 from archive_visibility_promote import verify_inventory,TXID,HEIGHT
 import archive_visibility_sweep as sweep
@@ -105,6 +105,36 @@ class VisibilityPipelineTests(unittest.TestCase):
                 catalog.parent.mkdir(parents=True);catalog.write_text(json.dumps({"transactions":records}))
                 _,_,weekly,_=prepare(archive)
                 self.assertEqual(json.loads(weekly["weekly.manifest.json"])["records"],len(records))
+
+    def test_parallel_worker_budget_respects_ram_cpu_load(self):
+        gib=1024**3
+        self.assertEqual(worker_limit(8,4*gib,0.1),4)
+        self.assertEqual(worker_limit(2,4*gib,0.1),2)
+        self.assertEqual(worker_limit(8,1*gib,0.1),1)
+        self.assertEqual(worker_limit(8,4*gib,8),1)
+        self.assertEqual(worker_limit(8,0,0),1)
+
+    def test_parallel_decoding_with_serial_caller_writes_bounded_and_ordered(self):
+        import threading
+        import time
+        barrier=threading.Barrier(2,timeout=3)
+        main=threading.get_ident();threads=set();result=[]
+        def work(item):
+            threads.add(threading.get_ident())
+            if item in (0,1):barrier.wait()
+            return subprocess.check_output([sys.executable,"-c","import sys; print(int(sys.argv[1])*2)",str(item)]).decode().strip()
+        def accept(item,value):
+            self.assertEqual(threading.get_ident(),main)
+            result.append((item,int(value)))
+        self.assertEqual(run_parallel(range(8),work,accept,2,time.monotonic()+10,limit=3),3)
+        self.assertEqual(result,[(0,0),(1,2),(2,4)])
+        self.assertEqual(len(threads),2)
+        now=[0];admission=[]
+        def accept_until_deadline(item,value):
+            admission.append(item)
+            now[0]=10
+        self.assertEqual(run_parallel(range(8),lambda item:item,accept_until_deadline,2,5,clock=lambda:now[0]),2)
+        self.assertEqual(admission,[0,1])
 
     def test_merkle_inventory_tamper_rejected(self):
         other="a"*64

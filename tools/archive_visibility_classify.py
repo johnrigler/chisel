@@ -6,6 +6,7 @@ Chisel's shared transform derives the presentation. A private resumable
 classification ledger is not a second active archive or Portal catalog.
 """
 from collections import Counter
+from concurrent.futures import ThreadPoolExecutor
 import hashlib
 import json
 import os
@@ -25,6 +26,59 @@ SECONDS=42
 PARSER_PATHS=("tools/chisel-transform-runner.cjs","js/chisel.bsv.media.js","js/chisel.portal.payload.js",
               "js/chisel.evm.decode.js","js/chisel.transform.js","js/chisel.utxo.wire.js")
 KINDS={"text","json","yaml","code","image","file","encrypted","unknown"}
+
+
+MAX_WORKERS=4
+MEMORY_RESERVE=512*1024*1024
+MEMORY_PER_WORKER=512*1024*1024
+
+
+def worker_limit(cpus,available,load):
+    """Bound independent local decoders; keep headroom for FileProxy."""
+    if not available or not cpus or load>=cpus:return 1
+    memory_workers=max(1,(available-MEMORY_RESERVE)//MEMORY_PER_WORKER)
+    return max(1,min(MAX_WORKERS,cpus,memory_workers))
+
+
+def host_worker_limit():
+    try:cpus=len(os.sched_getaffinity(0))
+    except (AttributeError,OSError):cpus=os.cpu_count() or 1
+    try:
+        quota,period=Path("/sys/fs/cgroup/cpu.max").read_text().strip().split()
+        if quota!="max":cpus=min(cpus,max(1,int(quota)//int(period)))
+    except (OSError,ValueError,ZeroDivisionError):pass
+    try:
+        with open("/proc/meminfo") as f:
+            available=next(int(line.split()[1])*1024 for line in f if line.startswith("MemAvailable:"))
+    except (OSError,ValueError,StopIteration,IndexError):available=0
+    try:load=os.getloadavg()[0]
+    except (AttributeError,OSError):load=cpus
+    # Additional cgroup v2 limit, if present, may be tighter than host RAM.
+    try:
+        limit=Path("/sys/fs/cgroup/memory.max").read_text().strip()
+        if limit!="max":
+            remaining=int(limit)-int(Path("/sys/fs/cgroup/memory.current").read_text().strip())
+            available=min(available,max(0,remaining))
+    except (OSError,ValueError):pass
+    return worker_limit(cpus,available,load)
+
+
+def run_parallel(items,worker,accept,workers,deadline,limit=LIMIT,clock=time.monotonic):
+    """Read at most a worker-sized group ahead; all accepts run on caller."""
+    iterator=iter(items);admitted=0;workers=max(1,min(MAX_WORKERS,workers))
+    with ThreadPoolExecutor(max_workers=workers) as pool:
+        while admitted<limit and clock()<deadline:
+            batch=[]
+            while len(batch)<workers and admitted+len(batch)<limit and clock()<deadline:
+                try:batch.append(next(iterator))
+                except StopIteration:break
+            if not batch:break
+            # Each decoder spawns its own bounded Node process. Persist only in
+            # the caller, in input order, with no concurrent SQLite writes.
+            for item,result in zip(batch,pool.map(worker,batch)):
+                accept(item,result)
+                admitted+=1
+    return admitted
 
 
 def parser_digest(core):
@@ -178,56 +232,68 @@ def run(core,state):
     generic=generic_positions(rows,selected);priority=priority_prefix(rows,generic);height=priority_height(rows,generic)
     dbpath=transaction_catalog_path(base)
     if dbpath.is_symlink() or not dbpath.is_file():raise ValueError("catalog-not-available")
+    runner=runner_path(config,core)
     out=ensure_db(state/"archive-visibility-classifications.sqlite3")
-    observed=Counter();start=time.monotonic();examined=0;priority_examined=0
+    observed=Counter();start=time.monotonic();examined=0;priority_examined=0;workers=host_worker_limit()
     try:
         with sqlite3.connect(dbpath.as_uri()+"?mode=ro",uri=True) as db:
             total=db.execute("SELECT count(*) FROM transactions WHERE currency='bsv' AND chain_id=0").fetchone()[0]
             seen={(t,s) for t,s in out.execute("SELECT txid,source_digest FROM classification WHERE parser_digest=? AND (state!='retry' OR observed_at>?)",(parser,int(time.time())-3600))}
-            for binary,rel,sz in db.execute("SELECT txid,raw_path,transaction_bytes FROM transactions WHERE currency='bsv' AND chain_id=0 ORDER BY CASE WHEN raw_path LIKE ? THEN 0 ELSE 1 END,transaction_bytes DESC,txid",(priority,)):
-                if examined>=LIMIT or time.monotonic()-start>=SECONDS:break
-                txid=binary.hex()
-                if txid in selected and txid not in generic:continue
-                if txid in generic and rel!=rows[generic[txid]].get("rawPath"):continue
-                if rel not in paths:continue
-                rc=coordinates(rel)
-                if not rc or rc[0]!="bsv" or rc[2]!=txid or rc[3] not in ("tx","json"):continue
-                side=rel.removesuffix(".tx")+".meta.json" if rel.endswith(".tx") else ""
-                if side and side not in paths:continue
-                digest=hashlib.sha256((paths[rel]+":"+paths.get(side,"")).encode()).hexdigest()
-                if (txid,digest) in seen:continue
-                examined+=1
-                if rc[1]==height:priority_examined+=1
+            def candidates():
+                for binary,rel,sz in db.execute("SELECT txid,raw_path,transaction_bytes FROM transactions WHERE currency='bsv' AND chain_id=0 ORDER BY CASE WHEN raw_path LIKE ? THEN 0 ELSE 1 END,transaction_bytes DESC,txid",(priority,)):
+                    if time.monotonic()-start>=SECONDS:return
+                    txid=binary.hex()
+                    if txid in selected and txid not in generic:continue
+                    if txid in generic and rel!=rows[generic[txid]].get("rawPath"):continue
+                    if rel not in paths:continue
+                    rc=coordinates(rel)
+                    if not rc or rc[0]!="bsv" or rc[2]!=txid or rc[3] not in ("tx","json"):continue
+                    side=rel.removesuffix(".tx")+".meta.json" if rel.endswith(".tx") else ""
+                    if side and side not in paths:continue
+                    digest=hashlib.sha256((paths[rel]+":"+paths.get(side,"")).encode()).hexdigest()
+                    if (txid,digest) in seen:continue
+                    seen.add((txid,digest))
+                    yield txid,rel,side,digest,rc[1]
+            def decode(item):
+                txid,rel,side,digest,block_height=item
                 status="invalid";row=None
                 try:
                     require_available(txid)
                     raw=local_path(repo,rel)
-                    if raw!=repo/rel or raw.is_symlink() or git(repo,"hash-object","--",rel).stdout.decode().strip()!=paths[rel]:
+                    if raw!=repo/rel or raw.is_symlink() or git(repo,"hash-object","--",rel,timeout=7).stdout.decode().strip()!=paths[rel]:
                         raise ValueError("raw-file-drift")
                     if side:
                         sidepath=local_path(repo,side)
-                        if sidepath!=repo/side or sidepath.is_symlink() or git(repo,"hash-object","--",side).stdout.decode().strip()!=paths[side]:
+                        if sidepath!=repo/side or sidepath.is_symlink() or git(repo,"hash-object","--",side,timeout=7).stdout.decode().strip()!=paths[side]:
                             raise ValueError("sidecar-drift")
                         meta=read_native_capture(raw,rel,"2026",path_base="root")[0]
                     else:meta=read_metadata(raw,rel,"2026",path_base="root")
-                    decoded=transform_file(runner_path(config,core),raw,txid,timeout=7,relative=rel,year="2026",path_base="root")
+                    decoded=transform_file(runner,raw,txid,timeout=7,relative=rel,year="2026",path_base="root")
                     row=make_row(txid,rel,meta,decoded)
                     status="eligible" if row else "unclassified"
-                    if row:observed[row["summary"]["recordKind"]]+=1
                 except ContentUnavailable:status="restricted"
                 except (OSError,subprocess.SubprocessError):status="retry"
                 except (ValueError,TypeError,KeyError) as exc:
                     status="retry" if "timed out" in str(exc) or "file-drift" in str(exc) or "sidecar-drift" in str(exc) else "invalid"
-                if git(repo,"rev-parse","HEAD").stdout.decode().strip()!=revision:
+                return status,row
+            def persist(item,result):
+                nonlocal examined,priority_examined
+                txid,rel,side,digest,block_height=item
+                status,row=result
+                if git(repo,"rev-parse","HEAD",timeout=5).stdout.decode().strip()!=revision:
                     raise ValueError("local-revision-changed")
                 out.execute("INSERT OR REPLACE INTO classification VALUES (?,?,?,?,?,?,?)",
                     (txid,rel,digest,parser,status,json.dumps(row,ensure_ascii=False,separators=(",",":")) if row else None,int(time.time())))
                 out.commit();observed[status]+=1
+                examined+=1
+                if block_height==height:priority_examined+=1
+                if row:observed[row["summary"]["recordKind"]]+=1
+            run_parallel(candidates(),decode,persist,workers,start+SECONDS)
             cumulative=dict(out.execute("SELECT state,count(*) FROM classification WHERE parser_digest=? GROUP BY state",(parser,)))
         print(json.dumps({"stage":"bounded-existing-bsv-classification","archiveRevision":revision,"parserDigest":parser,
                           "catalogBsvRows":total,"selectedBsvRows":len(selected),"genericBsvRows":len(generic),
                           "priorityGenericBlock":height,"priorityExaminedThisBatch":priority_examined,
-                          "examinedThisBatch":examined,
+                          "examinedThisBatch":examined,"parallelWorkers":workers,"elapsedSeconds":round(time.monotonic()-start,3),
                           "batchCounts":dict(observed),"cumulativeCounts":cumulative,
                           "providerRequests":0,"publicRefsChanged":False},sort_keys=True),flush=True)
     finally:out.close()
