@@ -51,8 +51,8 @@ def run(core,state):
         results["refresh"]=s
         if r!=0:
             rc=1
-            if s.get("reason")!=saved.get("lastRefreshError"):
-                saved["lastRefreshError"]=s.get("reason")
+            if json.dumps(s,sort_keys=True)!=saved.get("lastRefreshError"):
+                saved["lastRefreshError"]=json.dumps(s,sort_keys=True)
             else:results.pop("refresh",None)
         else:saved.pop("lastRefreshError",None)
     if now>=int(saved.get("nextClassify",0)):

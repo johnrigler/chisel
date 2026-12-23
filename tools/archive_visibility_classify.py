@@ -107,13 +107,14 @@ def run(core,state):
     if layout.path_base!="root":raise ValueError("v2-required")
     if git(repo,"branch","--show-current").stdout.strip()!=b"main":raise ValueError("local-not-main")
     revision=git(repo,"rev-parse","HEAD").stdout.decode().strip()
-    if git(repo,"status","--porcelain=v1","--untracked-files=normal").stdout:raise ValueError("local-dirty")
+    # Classification is read-only and pinned to committed paths. Unpublished
+    # local files need not block it; per-file blob identity and HEAD are checked.
     # Only a successful activation receipt may start the persistent sweep.
     receipt=(core/"debug/archive-visibility-sync-v1.ts").read_text()
     if "CHISEL ARCHIVE VISIBILITY SYNC EXIT CODE=0" not in receipt:
         raise ValueError("sync-not-verified")
     paths=source_paths(repo);parser=parser_digest(core)
-    doc=json.loads((layout.assets/"index/portal.index.json").read_bytes())
+    doc=json.loads(git(repo,"show",revision+":data/index/portal.index.json",timeout=90).stdout)
     selected={k[2] for row in doc["transactions"] if (k:=row_identity(row,path_base="root")) and k[0]=="bsv"}
     dbpath=transaction_catalog_path(base)
     if dbpath.is_symlink() or not dbpath.is_file():raise ValueError("catalog-not-available")

@@ -4,6 +4,7 @@
 Existing FileProxy/scan locks protect the single active checkout. No chain scans,
 reset, service restart, new archive tree, or unverified raw reconciliation.
 """
+from collections import Counter
 import fcntl
 import json
 import os
@@ -15,9 +16,34 @@ import subprocess
 import sys
 
 from archive_visibility_reconcile import URL, git, tree
-from archive_visibility_sync import hydrate,current_tip,assert_clean
+from archive_visibility_sync import hydrate,current_tip
 from archive_v2_guard_2019 import locks
 
+
+class DirtyWorktree(ValueError):
+    def __init__(self,counts,alias):
+        super().__init__("local-worktree-dirty")
+        self.counts=counts
+        self.alias=alias
+
+
+def assert_clean(repo,expected):
+    if git(repo,"branch","--show-current").stdout.strip()!=b"main" or git(repo,"rev-parse","HEAD").stdout.decode().strip()!=expected:
+        raise ValueError("local-main-drift")
+    rows=git(repo,"status","--porcelain=v1","-z","--no-renames","--untracked-files=all",timeout=45).stdout.split(b"\0")
+    alias=repo/"transactions.sqlite3"
+    expected_db=repo.parent/(repo.name+"_transactions.sqlite3")
+    verified_alias=alias.is_symlink() and alias.resolve()==expected_db and expected_db.is_file() and not expected_db.is_symlink()
+    counts=Counter()
+    for row in rows:
+        if not row:continue
+        if row==b"?? transactions.sqlite3" and verified_alias:continue
+        code=row[:2].decode("ascii","replace")
+        path=row[3:].decode("utf-8","replace")
+        top=path.split("/",1)[0]
+        category=top if top in ("bsv","mvc","xec","bitcoin","evm","litecoin","ravencoin","data","core",".github") else "other"
+        counts[code+" "+category]+=1
+    if counts:raise DirtyWorktree(dict(counts),verified_alias)
 
 def run():
     fp=(Path.home()/"mnt/fileProxy").resolve(strict=True);sys.path.insert(0,str(fp))
@@ -85,6 +111,9 @@ def run():
 
 if __name__=="__main__":
     try:run()
+    except DirtyWorktree as e:
+        print(json.dumps({"stage":"local-refresh-blocked","reason":"local-worktree-dirty",
+                          "dirtySummary":e.counts,"verifiedCatalogAlias":e.alias}),flush=True);sys.exit(1)
     except (OSError,ValueError,subprocess.SubprocessError,KeyError,TypeError) as e:
         reason=str(e) if type(e)==ValueError and re.fullmatch(r"[a-z-]{3,80}",str(e)) else type(e).__name__
         print(json.dumps({"stage":"local-refresh-blocked","reason":reason}),flush=True);sys.exit(1)

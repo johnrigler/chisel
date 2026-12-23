@@ -1517,6 +1517,15 @@ if [[ "$status" == current && "$sync_enabled" == true && "$sync_status" == not-n
     fi
 fi
 
+# Repin the 2026 standalone archive to the approved shared Chisel 2.11.16 reader.
+if [[ "$status" == current && "$sync_enabled" == true && "$sync_status" == not-needed ]] &&
+   ! git -C "$core" cat-file -e "$local_rev:debug/archive-visibility-reader-v1.ts" 2>/dev/null; then
+    if ! bash "$core/debug/dispatch-archive-visibility-reader.sh" "$core" "$state" "$local_rev"; then
+        printf 'Annual shared reader release needs verification.\n' >&2
+    fi
+    exit 0
+fi
+
 # Keep interpreting saved records on existing idle ticks. Publish grouped
 # derived changes at most every 30 minutes; no new scan or cron is installed.
 if [[ "$status" == current && "$sync_enabled" == true && "$sync_status" == not-needed ]] &&
