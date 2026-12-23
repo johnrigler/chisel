@@ -49,6 +49,65 @@ def source_paths(repo):
     return result
 
 
+# These are the exact fields of a scanner's generic native BSV row.
+# A custom title, kind, or any other summary metadata is not a placeholder.
+GENERIC_SUMMARY_FIELDS={"coin","ticker","txid","blockTime","blockHeight","transactionBytes","title"}
+
+
+def generic_bsv_row(row):
+    if not isinstance(row,dict):return False
+    summary=row.get("summary")
+    if not isinstance(summary,dict) or set(summary)!=GENERIC_SUMMARY_FIELDS:return False
+    if summary.get("title")!="BSV transaction":return False
+    rel=row.get("rawPath")
+    if not isinstance(rel,str):return False
+    c=coordinates(rel)
+    return bool(c and c[0]=="bsv" and c[3] in ("tx","json") and c[2]==row.get("txid") and
+                summary.get("txid")==c[2] and summary.get("blockHeight")==c[1] and
+                row.get("coin")==summary.get("coin")=="bsv" and
+                row.get("ticker")==summary.get("ticker")=="BSV" and
+                row.get("archivePathBase")=="root" and row.get("archiveYear")==2026)
+
+
+def bsv_row_positions(rows,row_identity):
+    # Duplicate identities are never candidates for replacement.
+    positions={}
+    for i,row in enumerate(rows):
+        key=row_identity(row,path_base="root")
+        if key and key[0]=="bsv":
+            positions[key[2]]=None if key[2] in positions else i
+    return positions
+
+
+def generic_positions(rows,positions):
+    return {txid:i for txid,i in positions.items() if i is not None and generic_bsv_row(rows[i])}
+
+
+def priority_prefix(rows,generic):
+    # Recent generic blocks are a particularly useful audit target. Keep the
+    # existing largest-first order for all other stored transactions.
+    height=priority_height(rows,generic)
+    return f"bsv/{height//1000}/{height}/%" if height is not None else ""
+
+
+def priority_height(rows,generic):
+    return max((rows[i]["summary"]["blockHeight"] for i in generic.values()),default=None)
+
+
+def enrich_generic(old,new):
+    if not generic_bsv_row(old):return None
+    if any(old.get(k)!=new.get(k) for k in ("coin","ticker","txid","rawPath","archivePathBase","archiveYear")):return None
+    summary=new.get("summary")
+    if not isinstance(summary,dict) or summary.get("recordKind") not in KINDS-{"unknown"}:return None
+    if set(summary)-GENERIC_SUMMARY_FIELDS-{"recordKind","transformRevision","archiveRepresentation","opReturnText","recordType","files"}:return None
+    if any(old["summary"].get(k)!=summary.get(k) for k in GENERIC_SUMMARY_FIELDS-{"title"}):return None
+    # Retain all original outer metadata and exact coordinates. Only replace
+    # the scanner's generic display title and add decoder-derived fields.
+    merged={**old,"summary":{**old["summary"],**summary}}
+    if not summary.get("title"):merged["summary"].pop("title",None)
+    return merged
+
+
 def make_row(txid,rel,meta,decoded):
     kind=decoded.get("kind")
     if kind not in KINDS or kind=="unknown":return None
@@ -115,19 +174,21 @@ def run(core,state):
         raise ValueError("sync-not-verified")
     paths=source_paths(repo);parser=parser_digest(core)
     doc=json.loads(git(repo,"show",revision+":data/index/portal.index.json",timeout=90).stdout)
-    selected={k[2] for row in doc["transactions"] if (k:=row_identity(row,path_base="root")) and k[0]=="bsv"}
+    rows=doc["transactions"];selected=bsv_row_positions(rows,row_identity)
+    generic=generic_positions(rows,selected);priority=priority_prefix(rows,generic);height=priority_height(rows,generic)
     dbpath=transaction_catalog_path(base)
     if dbpath.is_symlink() or not dbpath.is_file():raise ValueError("catalog-not-available")
     out=ensure_db(state/"archive-visibility-classifications.sqlite3")
-    observed=Counter();start=time.monotonic();examined=0
+    observed=Counter();start=time.monotonic();examined=0;priority_examined=0
     try:
         with sqlite3.connect(dbpath.as_uri()+"?mode=ro",uri=True) as db:
             total=db.execute("SELECT count(*) FROM transactions WHERE currency='bsv' AND chain_id=0").fetchone()[0]
             seen={(t,s) for t,s in out.execute("SELECT txid,source_digest FROM classification WHERE parser_digest=? AND (state!='retry' OR observed_at>?)",(parser,int(time.time())-3600))}
-            for binary,rel,sz in db.execute("SELECT txid,raw_path,transaction_bytes FROM transactions WHERE currency='bsv' AND chain_id=0 ORDER BY transaction_bytes DESC,txid"):
+            for binary,rel,sz in db.execute("SELECT txid,raw_path,transaction_bytes FROM transactions WHERE currency='bsv' AND chain_id=0 ORDER BY CASE WHEN raw_path LIKE ? THEN 0 ELSE 1 END,transaction_bytes DESC,txid",(priority,)):
                 if examined>=LIMIT or time.monotonic()-start>=SECONDS:break
                 txid=binary.hex()
-                if txid in selected:continue
+                if txid in selected and txid not in generic:continue
+                if txid in generic and rel!=rows[generic[txid]].get("rawPath"):continue
                 if rel not in paths:continue
                 rc=coordinates(rel)
                 if not rc or rc[0]!="bsv" or rc[2]!=txid or rc[3] not in ("tx","json"):continue
@@ -136,6 +197,7 @@ def run(core,state):
                 digest=hashlib.sha256((paths[rel]+":"+paths.get(side,"")).encode()).hexdigest()
                 if (txid,digest) in seen:continue
                 examined+=1
+                if rc[1]==height:priority_examined+=1
                 status="invalid";row=None
                 try:
                     require_available(txid)
@@ -163,7 +225,9 @@ def run(core,state):
                 out.commit();observed[status]+=1
             cumulative=dict(out.execute("SELECT state,count(*) FROM classification WHERE parser_digest=? GROUP BY state",(parser,)))
         print(json.dumps({"stage":"bounded-existing-bsv-classification","archiveRevision":revision,"parserDigest":parser,
-                          "catalogBsvRows":total,"selectedBsvRows":len(selected),"examinedThisBatch":examined,
+                          "catalogBsvRows":total,"selectedBsvRows":len(selected),"genericBsvRows":len(generic),
+                          "priorityGenericBlock":height,"priorityExaminedThisBatch":priority_examined,
+                          "examinedThisBatch":examined,
                           "batchCounts":dict(observed),"cumulativeCounts":cumulative,
                           "providerRequests":0,"publicRefsChanged":False},sort_keys=True),flush=True)
     finally:out.close()

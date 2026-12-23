@@ -8,8 +8,8 @@ import unittest
 from unittest.mock import patch
 
 sys.path.insert(0,str(Path(__file__).resolve().parents[1]/"tools"))
-from archive_visibility_classify import make_row,ensure_db
-from archive_visibility_publish_classified import row_for_publish
+from archive_visibility_classify import make_row,ensure_db,generic_bsv_row,enrich_generic,bsv_row_positions,generic_positions,priority_prefix
+from archive_visibility_publish_classified import row_for_publish,select_classified_rows
 from archive_visibility_promote import verify_inventory,TXID,HEIGHT
 import archive_visibility_sweep as sweep
 from archive_visibility_fastforward import divergence_report, assert_clean
@@ -30,6 +30,81 @@ class VisibilityPipelineTests(unittest.TestCase):
         self.assertEqual(row_for_publish(txid,rel,digest,json.dumps(row),paths,lambda _:None),row)
         self.assertIsNone(row_for_publish(txid,rel,digest,json.dumps(row),{rel:"c"*40},lambda _:None))
         self.assertIsNone(make_row(txid,rel,meta,{"kind":"unknown","title":""}))
+
+    def test_generic_summary_only_enrichment_preserves_identity_and_rich_rows(self):
+        txid="a"*64;rel=f"bsv/976/976676/{txid}.tx"
+        meta=("bsv",0,bytes.fromhex(txid),1795388694,976676,42,rel)
+        enriched=make_row(txid,rel,meta,{"kind":"text","text":"fixture text"})
+        old={**enriched,"ownerNote":"keep","summary":{k:v for k,v in enriched["summary"].items()
+             if k in {"coin","ticker","txid","blockTime","blockHeight","transactionBytes"}}}
+        old["summary"]["title"]="BSV transaction"
+        self.assertTrue(generic_bsv_row(old))
+        new=enrich_generic(old,enriched)
+        self.assertEqual(new["ownerNote"],"keep")
+        self.assertEqual(new["summary"]["recordKind"],"text")
+        self.assertNotIn("title",new["summary"])
+        self.assertEqual(old["summary"]["title"],"BSV transaction")
+        self.assertIsNone(enrich_generic(new,enriched))
+        self.assertIsNone(enrich_generic({**old,"summary":{**old["summary"],"title":"Editor title"}},enriched))
+        self.assertIsNone(enrich_generic({**old,"summary":{**old["summary"],"note":"Editor note"}},enriched))
+        self.assertIsNone(enrich_generic(old,{**enriched,"summary":{**enriched["summary"],"transactionBytes":99}}))
+        self.assertIsNone(enrich_generic(old,{**enriched,"rawPath":rel.replace(".tx",".json")}))
+        self.assertIsNone(enrich_generic(old,{**enriched,"summary":{**enriched["summary"],"unexpected":"not generated"}}))
+        def identity(row,path_base):return ("bsv",0,row["txid"])
+        self.assertEqual(generic_positions([old,old],bsv_row_positions([old,old],identity)),{})
+
+    def test_generic_priority_publication_selection_is_bounded_and_no_duplicate(self):
+        from archive_weekly import prepare
+        def row(id,h):
+            txid=id*64;rel=f"bsv/{h//1000}/{h}/{txid}.tx"
+            meta=("bsv",0,bytes.fromhex(txid),1795388694,h,42,rel)
+            result=make_row(txid,rel,meta,{"kind":"text","title":"Decoded fixture","text":"fixture text"})
+            summary={k:v for k,v in result["summary"].items() if k in {"coin","ticker","txid","blockTime","blockHeight","transactionBytes"}}
+            return {**result,"summary":{**summary,"title":"BSV transaction"}},result
+        latest,decoded=row("a",976676)
+        older,old_decoded=row("b",976675)
+        rich,rich_decoded=row("c",976676)
+        rich["summary"]["title"]="Keep existing title"
+        _,absent=row("d",976675)
+        stale,stale_decoded=row("e",976676)
+        restricted,restricted_decoded=row("f",976676)
+        def identity(row,path_base):return ("bsv",0,row["txid"])
+        records=[older,latest,rich,stale,restricted]
+        generic=generic_positions(records,bsv_row_positions(records,identity))
+        self.assertEqual(priority_prefix(records,generic),"bsv/976/976676/%")
+        class Unavailable(Exception):pass
+        def guard(txid):
+            if txid=="f"*64:raise Unavailable()
+        with tempfile.TemporaryDirectory() as td:
+            state=Path(td)
+            with ensure_db(state/"s.sqlite3") as db:
+                paths={}
+                # Older eligible and missing rows precede the newest generic.
+                for i,candidate in enumerate([absent,old_decoded,rich_decoded,stale_decoded,restricted_decoded,decoded]):
+                    rel=candidate["rawPath"];side=rel.removesuffix(".tx")+".meta.json"
+                    paths[rel]="b"*40;paths[side]="c"*40
+                    digest=hashlib.sha256((paths[rel]+":"+paths[side]).encode()).hexdigest()
+                    if candidate is stale_decoded:digest="0"*64
+                    db.execute("INSERT INTO classification VALUES (?,?,?,?,?,?,?)",
+                        (candidate["txid"],rel,digest,"parser","eligible",json.dumps(candidate),i))
+                db.commit()
+                n,e,bad,blocked,height=select_classified_rows(records,identity,db,"parser",paths,guard,Unavailable,limit=1)
+                self.assertEqual((len(n),len(e),bad,blocked,height),(0,1,1,1,976676))
+                self.assertEqual(records[1]["txid"],decoded["txid"])
+                self.assertEqual(records[1]["summary"]["title"],"Decoded fixture")
+                self.assertEqual(records[2],rich)
+                self.assertEqual(records[3],stale)
+                self.assertEqual(records[4],restricted)
+                n,e,*_=select_classified_rows(records,identity,db,"parser",paths,guard,Unavailable)
+                self.assertEqual([x["txid"] for x in n],[absent["txid"]])
+                self.assertEqual([x["txid"] for x in e],[old_decoded["txid"]])
+                records.extend(n)
+                self.assertEqual(len(records),len({x["txid"] for x in records}))
+                self.assertEqual(select_classified_rows(records,identity,db,"parser",paths,guard,Unavailable)[:2],([],[]))
+                archive=state/"chisel_2026";catalog=archive/"data/index/portal.index.json"
+                catalog.parent.mkdir(parents=True);catalog.write_text(json.dumps({"transactions":records}))
+                _,_,weekly,_=prepare(archive)
+                self.assertEqual(json.loads(weekly["weekly.manifest.json"])["records"],len(records))
 
     def test_merkle_inventory_tamper_rejected(self):
         other="a"*64

@@ -15,7 +15,8 @@ import sys
 import tempfile
 
 from archive_visibility_reconcile import URL, git, SHA
-from archive_visibility_classify import parser_digest, KINDS
+from archive_visibility_classify import (parser_digest,KINDS,bsv_row_positions,generic_positions,
+                                           priority_prefix,priority_height,enrich_generic)
 from archive_v2_pages import coordinates
 from archive_weekly import prepare
 
@@ -56,6 +57,31 @@ def row_for_publish(txid,relative,digest,row_json,public_paths,guard):
     return row if digest==expected else None
 
 
+def select_classified_rows(rows,row_identity,db,parser,paths,guard,unavailable,limit=LIMIT):
+    selected=bsv_row_positions(rows,row_identity)
+    generic=generic_positions(rows,selected);priority=priority_prefix(rows,generic);height=priority_height(rows,generic)
+    new=[];enriched=[];stale=0;restricted=0
+    for txid,relative,digest,row_json in db.execute("SELECT txid,raw_path,source_digest,row_json FROM classification WHERE parser_digest=? AND state='eligible' ORDER BY CASE WHEN raw_path LIKE ? THEN 0 ELSE 1 END,observed_at,txid",(parser,priority)):
+        if txid in selected and txid not in generic:continue
+        if not row_json or len(row_json)>100000:raise ValueError("classified-row-size")
+        try:
+            row=row_for_publish(txid,relative,digest,row_json,paths,guard)
+        except unavailable:
+            restricted+=1;continue
+        if row is None:
+            stale+=1;continue
+        if txid in generic:
+            pos=generic[txid]
+            replacement=enrich_generic(rows[pos],row)
+            if replacement is None:
+                stale+=1;continue
+            rows[pos]=replacement;enriched.append(replacement);generic.pop(txid)
+        else:
+            new.append(row);selected[txid]=None
+        if len(new)+len(enriched)>=limit:break
+    return new,enriched,stale,restricted,height
+
+
 def run(core,state):
     fp=(Path.home()/"mnt/fileProxy").resolve(strict=True);sys.path.insert(0,str(fp))
     from fileproxy.core import load_config,roots_from
@@ -80,21 +106,9 @@ def run(core,state):
     manifest=json.loads(git(repo,"show",revision+":"+MANIFEST).stdout)
     rows=old["transactions"]
     if manifest.get("records")!=len(rows):raise ValueError("manifest-count-mismatch")
-    selected={k[2] for r in rows if (k:=row_identity(r,path_base="root")) and k[0]=="bsv"}
-    new=[];stale=0;restricted=0
     with sqlite3.connect(state_db.resolve().as_uri()+"?mode=ro",uri=True) as db:
-        for txid,relative,digest,row_json in db.execute("SELECT txid,raw_path,source_digest,row_json FROM classification WHERE parser_digest=? AND state='eligible' ORDER BY observed_at,txid",(parser_digest(core),)):
-            if txid in selected:continue
-            if not row_json or len(row_json)>100000:raise ValueError("classified-row-size")
-            try:
-                row=row_for_publish(txid,relative,digest,row_json,paths,require_available)
-            except ContentUnavailable:
-                restricted+=1;continue
-            if row is None:
-                stale+=1;continue
-            new.append(row);selected.add(txid)
-            if len(new)>=LIMIT:break
-    if not new:
+        new,enriched,stale,restricted,height=select_classified_rows(rows,row_identity,db,parser_digest(core),paths,require_available,ContentUnavailable)
+    if not new and not enriched:
         print(json.dumps({"stage":"no-new-eligible-existing-records","publicRevision":revision,"stale":stale,"restricted":restricted},sort_keys=True),flush=True)
         return
     rows.extend(new);manifest["records"]=len(rows)
@@ -120,7 +134,7 @@ def run(core,state):
             if prev.get(path)==oid:continue
             if g("hash-object","-w","--stdin",input=data)!=oid:raise ValueError("derived-blob-mismatch")
             g("update-index","--add","--cacheinfo",f"100644,{oid},{path}");changed.append(path)
-        commit=g("commit-tree",g("write-tree"),"-p",revision,"-m",f"Classify {len(new)} previously archived BSV records")
+        commit=g("commit-tree",g("write-tree"),"-p",revision,"-m",f"Classify {len(new)} new and enrich {len(enriched)} existing BSV rows")
         if set(g("diff-tree","--no-commit-id","--name-only","-r",revision,commit).splitlines())!=set(changed):
             raise ValueError("unexpected-publication-diff")
         if revision_tip(repo)!=revision:raise ValueError("public-main-advanced")
@@ -131,10 +145,11 @@ def run(core,state):
             if git(repo,"merge-base","--is-ancestor",commit,live,check=False).returncode:
                 raise ValueError("publication-not-verified")
     counts={}
-    for row in new:
+    for row in new+enriched:
         k=row["summary"]["recordKind"];counts[k]=counts.get(k,0)+1
     print(json.dumps({"stage":"classified-portal-rows-published","publicRevision":commit,"priorRevision":revision,
-                      "newBsvRecords":len(new),"kindCounts":counts,"portalRecords":len(rows),
+                      "newBsvRecords":len(new),"enrichedBsvRecords":len(enriched),"kindCounts":counts,"portalRecords":len(rows),
+                      "priorityGenericBlock":height,"priorityEnrichedRecords":sum(r["summary"]["blockHeight"]==height for r in enriched),
                       "derivedFiles":len(changed),"stale":stale,"restricted":restricted,"providerRequests":0,
                       "rawCustodyChanges":0,"activeCheckoutChanged":False},sort_keys=True),flush=True)
 
