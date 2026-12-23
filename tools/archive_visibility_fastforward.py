@@ -15,7 +15,7 @@ import sqlite3
 import subprocess
 import sys
 
-from archive_visibility_reconcile import URL, git, tree
+from archive_visibility_reconcile import URL, git, tree, compare
 from archive_visibility_sync import hydrate,current_tip
 from archive_v2_guard_2019 import locks
 
@@ -45,6 +45,30 @@ def assert_clean(repo,expected):
         counts[code+" "+category]+=1
     if counts:raise DirtyWorktree(dict(counts),verified_alias)
 
+def divergence_report(repo,local,public):
+    report=compare(repo,local,public)
+    bases=git(repo,"merge-base","--all",local,public,check=False)
+    base=bases.stdout.decode().split() if bases.returncode==0 else []
+    if len(base)==1:
+        # Counts only: do not publish potentially private local paths or data.
+        changed=git(repo,"diff","--name-only","--no-renames","-z",base[0],local,timeout=60).stdout.split(b"\0")
+        public_changed=set(git(repo,"diff","--name-only","--no-renames","-z",base[0],public,timeout=60).stdout.split(b"\0"))
+        classes=Counter()
+        for path in changed:
+            if not path:continue
+            top=path.split(b"/",1)[0]
+            category=top.decode() if top in (b"bsv",b"mvc",b"xec",b"bitcoin",b"evm",b"litecoin",b"ravencoin") else "other"
+            if path.startswith(b"data/index/"):category="derived-index"
+            elif path==b"data/manifest.json":category="derived-manifest"
+            elif path.startswith(b"data/coverage/"):category="coverage"
+            elif path.startswith(b"data/blocks/"):category="block-inventory"
+            classes[category+ (" both" if path in public_changed else " local-only")]+=1
+        report["commonAncestor"]=base[0]
+        report["localChangedPathCounts"]=dict(classes)
+    report.update(stage="local-refresh-blocked",reason="non-fast-forward-reconciliation-required")
+    return report
+
+
 def run():
     fp=(Path.home()/"mnt/fileProxy").resolve(strict=True);sys.path.insert(0,str(fp))
     from fileproxy.core import load_config,roots_from
@@ -67,8 +91,15 @@ def run():
     if public!=local:
         if shutil.disk_usage(repo).free<2*1024**3:raise ValueError("disk-headroom")
         git(repo,"fetch","--no-tags","--no-write-fetch-head",URL,public,timeout=220)
-        if git(repo,"merge-base","--is-ancestor",local,public,check=False).returncode:
-            raise ValueError("non-fast-forward-reconciliation-required")
+        ancestry=git(repo,"merge-base","--is-ancestor",local,public,check=False).returncode
+        if ancestry not in (0,1):raise ValueError("ancestry-unavailable")
+        if ancestry==1:
+            # A fresh local writer can commit while the public scanner advances.
+            # Record exact custody differences without reading payloads, moving
+            # refs, or exposing filenames. A guarded later reconciliation can
+            # distinguish equivalent local commits from unpublished native data.
+            print(json.dumps(divergence_report(repo,local,public),sort_keys=True),flush=True)
+            return 1
         b,bi=tree(repo,public)
         if set(a)-set(b) or any(a[p]!=b[p] for p in a):raise ValueError("prior-custody-changed")
         missing=hydrate(repo,public)
@@ -110,7 +141,7 @@ def run():
 
 
 if __name__=="__main__":
-    try:run()
+    try:sys.exit(run() or 0)
     except DirtyWorktree as e:
         print(json.dumps({"stage":"local-refresh-blocked","reason":"local-worktree-dirty",
                           "dirtySummary":e.counts,"verifiedCatalogAlias":e.alias}),flush=True);sys.exit(1)

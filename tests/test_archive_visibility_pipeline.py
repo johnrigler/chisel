@@ -2,6 +2,7 @@ import hashlib
 import json
 from pathlib import Path
 import sys
+import subprocess
 import tempfile
 import unittest
 from unittest.mock import patch
@@ -11,6 +12,7 @@ from archive_visibility_classify import make_row,ensure_db
 from archive_visibility_publish_classified import row_for_publish
 from archive_visibility_promote import verify_inventory,TXID,HEIGHT
 import archive_visibility_sweep as sweep
+from archive_visibility_fastforward import divergence_report
 
 
 class VisibilityPipelineTests(unittest.TestCase):
@@ -35,6 +37,33 @@ class VisibilityPipelineTests(unittest.TestCase):
         self.assertEqual(verify_inventory(inventory,doc),0)
         inventory["txids"][1]="c"*64
         with self.assertRaisesRegex(ValueError,"merkle"):verify_inventory(inventory,doc)
+
+    def test_divergence_counts_without_mutating_refs_or_exposing_paths(self):
+        with tempfile.TemporaryDirectory() as td:
+            root=Path(td)
+            def git(*args):
+                return subprocess.check_output(["git","-C",td,*args],stderr=subprocess.DEVNULL).decode().strip()
+            def write(rel,body):
+                p=root/rel;p.parent.mkdir(parents=True,exist_ok=True);p.write_text(body)
+            def commit(msg):
+                git("add",".");git("-c","user.name=Test","-c","user.email=test@example.invalid","commit","-qm",msg)
+                return git("rev-parse","HEAD")
+            git("init","-q","-b","main")
+            write("archive-layout.json",'{"schema":"chisel-archive-layout-v2","pathBase":"root"}')
+            common="bsv/1/1000/"+"a"*64+".json"
+            write(common,"original");base=commit("base")
+            git("switch","-qc","public");write(common,"updated");write("mvc/1/1001/"+"b"*64+".json","public");public=commit("public")
+            git("switch","-q","main");write(common,"local change");write("bsv/1/1001/"+"c"*64+".json","private");write("data/index/example.json","index");local=commit("local")
+            before=git("show-ref")
+            result=divergence_report(root,local,public)
+            self.assertEqual(result["commonAncestor"],base)
+            self.assertEqual(result["localOnlyPaths"],1)
+            self.assertEqual(result["publicOnlyPaths"],1)
+            self.assertEqual(result["samePathDifferentBlob"],1)
+            self.assertEqual(result["localChangedPathCounts"],{"bsv both":1,"bsv local-only":1,"derived-index local-only":1})
+            self.assertNotIn("cccccccc",json.dumps(result))
+            self.assertEqual(git("show-ref"),before)
+            self.assertEqual(git("status","--porcelain"),"")
 
     def test_resumable_state_and_grouped_sweep(self):
         with tempfile.TemporaryDirectory() as td:
