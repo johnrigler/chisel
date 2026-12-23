@@ -1569,6 +1569,18 @@ if [[ "$status" == current && "$sync_enabled" == true && "$sync_status" == not-n
     exit 0
 fi
 
+# Provision a dedicated owner-only token only after the redacted runtime
+# check proves all served roots disjoint and the general write token absent.
+if [[ "$status" == current && "$sync_enabled" == true && "$sync_status" == not-needed ]] &&
+   [[ $(git -C "$core" rev-parse "$local_rev:debug/mogwai-daisy-preflight-v1.ts" 2>/dev/null || true) == 2c11a276b46fabaa9d5ffbf8659502d491de28fa ]] &&
+   [[ $(git -C "$core" rev-parse "$local_rev:debug/mogwai-daisy-runtime-preflight-v1.ts" 2>/dev/null || true) == c6c2f20d4d14f6ab3f79a28d0874b49b5fffd7a0 ]] &&
+   ! git -C "$core" cat-file -e "$local_rev:debug/mogwai-daisy-token-provision-v1.ts" 2>/dev/null; then
+    if ! bash "$core/debug/dispatch-mogwai-daisy-token-provision.sh" "$core" "$state" "$local_rev"; then
+        printf 'Dedicated Mogwai share token provisioning needs review.\n' >&2
+    fi
+    exit 0
+fi
+
 # Drain only explicit authenticated Mogwai receipts into the verified private
 # Daisy inbox. No public transcript per personal share; status stays private.
 if [[ "$status" == current && "$sync_enabled" == true && "$sync_status" == not-needed ]] &&
