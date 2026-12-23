@@ -85,6 +85,16 @@ printf '{"schema":"chisel-dispatch-heartbeat-v1","observedAt":"%s","status":"%s"
     "$(date -u +%Y-%m-%dT%H:%M:%SZ)" "$status" "$local_rev" "$remote_rev" "$sync_enabled" "$sync_status" > "$tmp"
 mv -f -- "$tmp" "$state/heartbeat.json"
 
+# Deploy the tested V2 thumbnail-path repair through the normal exact listener rollout.
+if [[ "$status" == current && "$sync_enabled" == true && "$sync_status" == not-needed ]] &&
+   git -C "$core" cat-file -e "$local_rev:debug/fileproxy-release-1-0-29-v1.ts" 2>/dev/null &&
+   ! git -C "$core" cat-file -e "$local_rev:debug/fileproxy-release-1-0-30-v1.ts" 2>/dev/null; then
+    if ! bash "$core/debug/dispatch-fileproxy-release-1-0-30.sh" "$core" "$state" "$local_rev"; then
+        printf 'FileProxy 1.0.30 thumbnail rollout receipt needs verification.\n' >&2
+    fi
+    exit 0
+fi
+
 # Operator authorized Archive V2 visibility audit; roll out the tested FileProxy release first.
 if [[ "$status" == current && "$sync_enabled" == true && "$sync_status" == not-needed ]] &&
    ! git -C "$core" cat-file -e "$local_rev:debug/fileproxy-release-1-0-29-v1.ts" 2>/dev/null; then
