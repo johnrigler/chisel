@@ -1559,6 +1559,16 @@ if [[ "$status" == current && "$sync_enabled" == true && "$sync_status" == not-n
     exit 0
 fi
 
+# Read-only explanation of the stopped rollout guard; no process changes.
+if [[ "$status" == current && "$sync_enabled" == true && "$sync_status" == not-needed ]] &&
+   [[ $(git -C "$core" rev-parse "$local_rev:debug/fileproxy-release-1-0-31-v1.ts" 2>/dev/null || true) == 75be570c020f3475afe94e1a1dc1fc7240c2dc4c ]] &&
+   ! git -C "$core" cat-file -e "$local_rev:debug/mogwai-daisy-runtime-preflight-v1.ts" 2>/dev/null; then
+    if ! bash "$core/debug/dispatch-mogwai-daisy-runtime-preflight.sh" "$core" "$state" "$local_rev"; then
+        printf 'Private Daisy runtime guard diagnosis needs review.\n' >&2
+    fi
+    exit 0
+fi
+
 # Drain only explicit authenticated Mogwai receipts into the verified private
 # Daisy inbox. No public transcript per personal share; status stays private.
 if [[ "$status" == current && "$sync_enabled" == true && "$sync_status" == not-needed ]] &&
