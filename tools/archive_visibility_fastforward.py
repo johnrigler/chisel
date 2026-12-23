@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Refresh the canonical local annual copy using ordinary fast-forward only.
+"""Refresh canonical local annual copy; reconcile verified capture-only divergence.
 
 Existing FileProxy/scan locks protect the single active checkout. No chain scans,
 reset, service restart, new archive tree, or unverified raw reconciliation.
@@ -18,6 +18,7 @@ import sys
 from archive_visibility_reconcile import URL, git, tree, compare
 from archive_visibility_sync import hydrate,current_tip
 from archive_v2_pages import coordinates
+from archive_visibility_capture_reconcile import plan, publish, switch_preserving_history, CaptureReconcileBlocked
 from archive_v2_guard_2019 import locks
 
 
@@ -106,31 +107,38 @@ def run():
     from fileproxy.archive_paths import detect_layout
     from fileproxy.archive_maintenance import _private_fd,_owner,LOCK
     from fileproxy.providers import private_directory
+    from fileproxy.content_guard import require_available, ContentUnavailable
     from archive_v2_fileproxy_runtime_preflight import writer_inventory,listener_pid,local_command
     roots=[(name,base) for name,base in roots_from(load_config()).items() if archive_year(name,base)=="2026"]
     if len(roots)!=1:raise ValueError("ambiguous-root")
     name,base=roots[0];repo=detect_layout(base).repo
-    origin=git(repo,"remote","get-url","origin").stdout.decode().strip()
-    if origin not in (URL,URL.removesuffix(".git"),"git@github.com:johnrigler/chisel_2026.git","git@github.com:johnrigler/chisel_2026"):
-        raise ValueError("archive-origin-drift")
+    for opt in ((),("--push",)):
+        origin=git(repo,"remote","get-url",*opt,"origin").stdout.decode().strip()
+        if origin not in (URL,URL.removesuffix(".git"),"git@github.com:johnrigler/chisel_2026.git","git@github.com:johnrigler/chisel_2026"):
+            raise ValueError("archive-origin-drift")
     local=git(repo,"rev-parse","HEAD").stdout.decode().strip()
     assert_clean(repo,local)
     public=current_tip(repo)
     a,ai=tree(repo,local)
-    missing=0
+    missing=0;capture_changes=[];capture_additions={}
     if public!=local:
         if shutil.disk_usage(repo).free<2*1024**3:raise ValueError("disk-headroom")
         git(repo,"fetch","--no-tags","--no-write-fetch-head",URL,public,timeout=220)
         ancestry=git(repo,"merge-base","--is-ancestor",local,public,check=False).returncode
         if ancestry not in (0,1):raise ValueError("ancestry-unavailable")
-        if ancestry==1:
-            # A fresh local writer can commit while the public scanner advances.
-            # Record exact custody differences without reading payloads, moving
-            # refs, or exposing filenames. A guarded later reconciliation can
-            # distinguish equivalent local commits from unpublished native data.
-            print(json.dumps(divergence_report(repo,local,public),sort_keys=True),flush=True)
-            return 1
         b,bi=tree(repo,public)
+        if ancestry==1:
+            # Only reconcile exact FileProxy partial capture inventories whose
+            # referenced native files are already public and whose consensus
+            # inventory and sidecars independently agree. All other changes
+            # remain blocked and retain their original history unchanged.
+            try:
+                capture_changes,capture_additions=plan(repo,local,public,a,b,require_available)
+            except (CaptureReconcileBlocked,ContentUnavailable,OSError,subprocess.SubprocessError,KeyError,TypeError,ValueError) as e:
+                report=divergence_report(repo,local,public)
+                report["captureReconcileBlocked"]=str(e) if isinstance(e,CaptureReconcileBlocked) else type(e).__name__
+                print(json.dumps(report,sort_keys=True),flush=True)
+                return 1
         if set(a)-set(b) or any(a[p]!=b[p] for p in a):raise ValueError("prior-custody-changed")
         missing=hydrate(repo,public)
         if shutil.disk_usage(repo).free<2*1024**3:raise ValueError("disk-headroom-after-fetch")
@@ -155,7 +163,19 @@ def run():
             if _owner(control) is not None or any(writer_inventory(fp/"fp.py",pid).values()):raise ValueError("archive-writer-active-or-held")
             assert_clean(repo,local)
             if current_tip(repo)!=public:raise ValueError("public-main-advanced")
-            if local!=public:
+            if capture_changes:
+                # Same worktree, original main stays intact under a private
+                # backup ref. Publish only validated inventory files atop the
+                # current public parent, never private local history.
+                public=publish(repo,public,capture_additions)
+                git(repo,"fetch","--no-tags","origin","refs/heads/main:refs/remotes/origin/main",timeout=120)
+                if git(repo,"rev-parse","refs/remotes/origin/main").stdout.decode().strip()!=public or current_tip(repo)!=public:
+                    raise ValueError("public-main-advanced")
+                if any(git(repo,"rev-parse",local+":"+p).stdout!=git(repo,"rev-parse",public+":"+p).stdout for p in capture_changes):
+                    raise ValueError("capture-inventory-not-public")
+                switch_preserving_history(repo,local,public,assert_clean)
+                git(repo,"branch","--set-upstream-to=origin/main","main")
+            elif local!=public:
                 git(repo,"-c","core.hooksPath=/dev/null","merge","--ff-only","--no-overwrite-ignore",public,timeout=300)
                 assert_clean(repo,public)
             if a!=b or current!=len(bi):
@@ -166,7 +186,8 @@ def run():
             if count!=len(bi):raise ValueError("catalog-count-mismatch")
             print(json.dumps({"stage":"local-archive-fast-forwarded","revision":public,"priorRevision":local,
                 "rawIdentitiesAdded":len(bi-ai),"hydratedMissingBlobs":missing,"catalogRecords":count,
-                "providerRequests":0},sort_keys=True),flush=True)
+                "captureInventoriesReconciled":len(capture_changes),"captureInventoriesPublished":len(capture_additions),
+                "oldLocalHistoryRetained":bool(capture_changes),"providerRequests":0},sort_keys=True),flush=True)
         finally:os.close(fd)
 
 

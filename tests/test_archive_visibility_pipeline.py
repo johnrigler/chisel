@@ -12,7 +12,9 @@ from archive_visibility_classify import make_row,ensure_db
 from archive_visibility_publish_classified import row_for_publish
 from archive_visibility_promote import verify_inventory,TXID,HEIGHT
 import archive_visibility_sweep as sweep
-from archive_visibility_fastforward import divergence_report
+from archive_visibility_fastforward import divergence_report, assert_clean
+from archive_visibility_capture_reconcile import plan, publish, switch_preserving_history, CaptureReconcileBlocked
+from archive_visibility_reconcile import tree
 
 
 class VisibilityPipelineTests(unittest.TestCase):
@@ -66,6 +68,54 @@ class VisibilityPipelineTests(unittest.TestCase):
             self.assertIsNone(result["canonicalBlockMetadataChanges"][0]["publicBlob"])
             self.assertEqual(git("show-ref"),before)
             self.assertEqual(git("status","--porcelain"),"")
+
+    def test_capture_only_divergence_preserves_private_history(self):
+        with tempfile.TemporaryDirectory() as td:
+            root=Path(td)/"archive";root.mkdir()
+            remote=Path(td)/"remote.git"
+            def git(*args):
+                return subprocess.check_output(["git","-C",str(root),*args],stderr=subprocess.DEVNULL).decode().strip()
+            def write(rel,body):
+                p=root/rel;p.parent.mkdir(parents=True,exist_ok=True);p.write_text(body)
+            def commit(msg):
+                git("add",".");git("-c","user.name=Test","-c","user.email=test@example.invalid","commit","-qm",msg)
+                return git("rev-parse","HEAD")
+            git("init","-q","-b","main");git("config","user.name","Test");git("config","user.email","test@example.invalid")
+            write("archive-layout.json",'{"schema":"chisel-archive-layout-v2","pathBase":"root"}')
+            txid="a"*64; block_hash="b"*64; stamp=1796589005; parent="mvc/1/1000"
+            raw=parent+"/"+txid+".tx";side=raw.removesuffix(".tx")+".meta.json"
+            write(raw,"fixture")
+            write(side,json.dumps({"txid":txid,"coin":"mvc","blockHeight":1000,"blockTime":stamp,"blockHash":block_hash,"blockOrdinal":0,"txidVerified":True}))
+            write(parent+"/block.json",json.dumps({"schema":"chisel-block-inventory-v1","coin":"mvc","height":1000,"blockTime":stamp,"blockHash":block_hash,"transactionCount":1,"ordering":"consensus","merkleRoot":txid,"txids":[txid]}))
+            base=commit("base");git("switch","-qc","public");write("mvc/1/1001/"+"c"*64+".tx","public new");public=commit("public")
+            subprocess.check_call(["git","init","-q","--bare",str(remote)])
+            git("remote","add","origin",str(remote));git("push","-q","origin",public+":refs/heads/main")
+            git("switch","-q","main")
+            inv_path=parent+"/archive.json"
+            doc={"schema":"chisel-block-captures-v1","coin":"mvc","chainId":None,"height":1000,"blockTime":stamp,"archiveYear":"2026","captures":{txid:{"path":raw,"format":"native","verification":"txid-and-provider-merkle"}}}
+            write(inv_path,json.dumps(doc));local=commit("private capture inventory")
+            a,_=tree(root,local);b,_=tree(root,public)
+            paths,additions=plan(root,local,public,a,b,lambda _:None)
+            self.assertEqual(paths,[inv_path]);self.assertEqual(list(additions),[inv_path])
+            with patch("archive_visibility_capture_reconcile.current_tip",side_effect=lambda _:git("ls-remote","origin","refs/heads/main").split()[0]):
+                target=publish(root,public,additions)
+            self.assertEqual(git("rev-parse",target+"^"),public)
+            self.assertEqual(git("diff-tree","--no-commit-id","--name-only","-r",public,target),inv_path)
+            self.assertEqual(git("merge-base","--is-ancestor",public,target),"")
+            self.assertEqual(git("rev-parse",local+":"+inv_path),git("rev-parse",target+":"+inv_path))
+            self.assertEqual(plan(root,local,target,a,tree(root,target)[0],lambda _:None)[1],{})
+            switch_preserving_history(root,local,target,assert_clean)
+            self.assertEqual(git("branch","--show-current"),"main")
+            self.assertEqual(git("rev-parse","HEAD"),target)
+            self.assertEqual(git("rev-parse","archive-visibility-saved-"+local[:12]),local)
+            self.assertEqual(git("status","--porcelain"),"")
+            # Newly divergent local raw data cannot be silently discarded.
+            with self.assertRaisesRegex(CaptureReconcileBlocked,"local-native-custody"):
+                plan(root,local,target,{**a,"mvc/1/1000/"+"d"*64+".tx":"fake"},tree(root,target)[0],lambda _:None)
+            # Invalid local metadata is never published.
+            git("switch","-q","archive-visibility-saved-"+local[:12]);doc["captures"][txid]["path"]="bad";write(inv_path,json.dumps(doc));invalid=commit("invalid")
+            with self.assertRaisesRegex(CaptureReconcileBlocked,"capture-entry-mismatch"):
+                plan(root,invalid,public,tree(root,invalid)[0],b,lambda _:None)
 
     def test_resumable_state_and_grouped_sweep(self):
         with tempfile.TemporaryDirectory() as td:
