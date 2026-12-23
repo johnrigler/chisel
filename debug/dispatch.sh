@@ -94,6 +94,16 @@ if [[ "$status" == current && "$sync_enabled" == true && "$sync_status" == not-n
     exit 0
 fi
 
+# Align the single live checkout and rebuild FileProxy's existing catalog after promotion.
+if [[ "$status" == current && "$sync_enabled" == true && "$sync_status" == not-needed ]] &&
+   git -C "$core" cat-file -e "$local_rev:debug/archive-visibility-promote-v1.ts" 2>/dev/null &&
+   ! git -C "$core" cat-file -e "$local_rev:debug/archive-visibility-sync-v1.ts" 2>/dev/null; then
+    if ! bash "$core/debug/dispatch-archive-visibility-sync.sh" "$core" "$state" "$local_rev"; then
+        printf 'Archive visibility sync receipt needs verification.\n' >&2
+    fi
+    exit 0
+fi
+
 # Publish only the sealed, native and Merkle-verified archive pair plus one derived row.
 if [[ "$status" == current && "$sync_enabled" == true && "$sync_status" == not-needed ]] &&
    git -C "$core" cat-file -e "$local_rev:debug/archive-visibility-preserve-v1.ts" 2>/dev/null &&
