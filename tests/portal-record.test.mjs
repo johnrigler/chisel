@@ -1009,3 +1009,17 @@ test("confirmation metadata updates the existing record and preserves immutable 
   row.confirmationStatus={state:"mempool",confirmations:0,checkedAt:3};
   assert.equal(f.record.blockHeight(row),null);
 });
+
+
+test("exact V2 archives are directly browsable while deployment verification remains separate", () => {
+  const f=fixture(), id="c".repeat(64);
+  const path="evm/137/1/1000/"+id+".json", raw="https://raw.githubusercontent.com/johnrigler/chisel_2026/main/"+path;
+  const row={coin:"evm",txid:"0x"+id,index:{chainId:137},archiveYear:2026,archivePathBase:"root",staticRawUrl:raw};
+  const target="https://johnrigler.github.io/chisel_2026/#evm/137/1000/"+id;
+  assert.equal(f.record.archiveBrowseUrl(row,raw),target);
+  assert.equal(f.record.verifiedArchivePageUrl(row,raw),"");
+  assert.equal(f.record.archiveBrowseUrl({...row,index:{chainId:1}},raw),"");
+  assert.equal(f.record.archiveBrowseUrl({...row,blockHeight:1001},raw),"");
+  assert.equal(f.record.archiveBrowseUrl({...row,draftRecord:true},raw),"");
+  assert.equal(f.record.archiveBrowseUrl({coin:"mvc",txid:id,blockHeight:1000,archiveYear:2026},""),"");
+});

@@ -35,6 +35,13 @@ jobs:
           ref: main
           path: archives/${{ matrix.archive }}
           persist-credentials: false
+          sparse-checkout: |
+            /archive.json
+            /archive-layout.json
+            /data/manifest.json
+            /data/weekly.manifest.json
+            /data/index/
+          sparse-checkout-cone-mode: false
       - name: Inventory tracked files and catalog
         env:
           ARCHIVE: ${{ matrix.archive }}

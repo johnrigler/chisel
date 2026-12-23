@@ -88,6 +88,7 @@
   }
   function archiveDataUrl(year, path, txid, coin) {
     if (!/^20\d{2}$/.test(String(year))) return "";
+    txid = String(txid || "").replace(/^0x/i,"").toLowerCase();
     const rootPath = rootArchivePathInfo(path);
     if (rootPath) return rootPath.coin===coin && rootPath.txid===txid ?
       "https://raw.githubusercontent.com/johnrigler/chisel_"+year+"/main/"+path : "";
@@ -124,15 +125,18 @@
   function archiveInfo(row, dataUrl) {
     const location = archiveLocation(dataUrl) || archiveLocation(row.staticRawUrl) || archiveLocation(row.rawSourceUrl);
     const match = String(row.archiveRoot || "").match(/^chisel_(20\d{2})$/);
-    const height = blockHeight(row), coin = root.CHISEL_PORTAL_STORE.canonicalCoinForRow(row);
+    let height = blockHeight(row);
+    const coin = root.CHISEL_PORTAL_STORE.canonicalCoinForRow(row);
     const stamp = Number(row.summary?.blockTime || row.blockTime || row.raw?.blockTime || 0);
     const year = location?.year || Number(match?.[1] || row.archiveYear) ||
       (stamp > 0 && Number.isFinite(stamp) ? new Date(stamp * 1000).getUTCFullYear() : null);
-    const txid = String(row.txid || "").toLowerCase();
-    const chain = row.chainId || row.summary?.chainId;
+    const txid = String(row.txid || "").replace(/^0x/i, "").toLowerCase();
+    const chain = row.chainId || row.summary?.chainId || row.index?.chainId;
     if (row.archivePathBase === "root" || location?.root) {
-      const coordinates = rootArchiveCoordinates(coin,height,txid,chain);
       const actualRoot = String(location?.root ? location.path : row.staticRawPath || row.archivePath || "");
+      const identified = rootArchivePathInfo(actualRoot);
+      if (height === null && row.confirmationStatus?.state !== "mempool" && identified?.coin === coin && identified.txid === txid) height = identified.height;
+      const coordinates = rootArchiveCoordinates(coin,height,txid,chain);
       const match = coordinates && [".tx",".json"].some(ext=>actualRoot === coordinates.directory+txid+ext);
       return {blockHeight:height,year,path:match ? actualRoot : "", pending:false, coordinates, root:true};
     }
@@ -175,6 +179,13 @@
     const candidate = archivePageUrl(row, source);
     return candidate && row.archiveVerifiedUrl === candidate ? candidate : "";
   }
+  // A known canonical archive reference can be visited immediately, even while
+  // the deployed revision is being verified. Never show speculative paths.
+  function archiveBrowseUrl(row, source) {
+    if (row.draftRecord) return "";
+    const info = archiveInfo(row, source);
+    return verifiedArchivePageUrl(row, source) || (info.root && info.path ? archivePageUrl(row, source) : "");
+  }
   async function verifyArchivePage(row, source, request = root.fetch.bind(root)) {
     const candidate = archivePageUrl(row, source);
     if (!candidate) return "";
@@ -196,7 +207,7 @@
         if (!marker.ok) return "";
         const layout = await marker.json();
         if (!layout || Object.keys(layout).length !== 2 || layout.schema !== "chisel-archive-layout-v2" || layout.pathBase !== "root") return "";
-        const txid = String(row.txid || "").toLowerCase();
+        const txid = String(row.txid || "").replace(/^0x/i, "").toLowerCase();
         const blockCatalog = await request(annual+"data/index/archive-v2/"+info.coordinates.directory.slice(0,-1)+".json",options);
         if (!blockCatalog.ok) return "";
         const bits = (await blockCatalog.json())?.[txid];
@@ -462,12 +473,13 @@
       if (json) { json.hidden = !source; if (source) json.href = source; }
       const archive = get("portalRecordArchive");
       if (archive) {
-        const target = verifiedArchivePageUrl(row,source), info = archiveInfo(row,source);
+        const target = archiveBrowseUrl(row,source), info = archiveInfo(row,source);
+        const verified = !!verifiedArchivePageUrl(row,source);
         archive.hidden = !target;
         if (target) {
           archive.href = target;
-          archive.textContent = "CHISEL " + info.year + " RECORD";
-          archive.title = "Open the verified archived transaction in a new tab";
+          archive.textContent = "OPEN " + info.year + " ARCHIVE RECORD";
+          archive.title = verified ? "Open the verified archived transaction in a new tab" : "Open the exact archive reference; Pages verification pending";
         } else { archive.removeAttribute("href"); }
         checkArchive(row,source);
       }
@@ -714,6 +726,6 @@
 
   root.CHISEL_PORTAL_RECORD = {publicDataUrl: publicDataUrl, parseRoute: parseRoute, recordUrl: recordUrl,
     compactRecordUrl: compactRecordUrl, encodeTxid: encodeTxid, decodeTxid: decodeTxid,
-    encodeBlock, decodeBlock, blockHeight, archiveLocation, archiveYears, archiveDataUrl, archiveCandidates, archiveInfo, archivePageUrl, archiveDirectoryUrl, verifiedArchivePageUrl, verifyArchivePage,
+    encodeBlock, decodeBlock, blockHeight, archiveLocation, archiveYears, archiveDataUrl, archiveCandidates, archiveInfo, archivePageUrl, archiveDirectoryUrl, archiveBrowseUrl, verifiedArchivePageUrl, verifyArchivePage,
     facebookShareUrl: facebookShareUrl, exportRecord: exportRecord, storageStatus, createController: createController};
 })(window);

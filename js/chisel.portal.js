@@ -7742,10 +7742,10 @@
 
 
     const recordApi = window.CHISEL_PORTAL_RECORD;
-    const archiveTarget = !row.draftRecord && recordApi && recordApi.verifiedArchivePageUrl(row,recordDataUrl(row));
+    const archiveTarget = !row.draftRecord && recordApi && recordApi.archiveBrowseUrl(row,recordDataUrl(row));
     if (archiveTarget) {
       const info = recordApi.archiveInfo(row,recordDataUrl(row));
-      for (const [label,target] of [["CHISEL "+info.year+" RECORD",archiveTarget],["ARCHIVE DIRECTORY",recordApi.archiveDirectoryUrl(row,recordDataUrl(row))]]) {
+      for (const [label,target] of [["OPEN "+info.year+" ARCHIVE RECORD",archiveTarget],["ARCHIVE DIRECTORY",recordApi.archiveDirectoryUrl(row,recordDataUrl(row))]]) {
         if (!target) continue;
         const a = document.createElement("a");
         a.className = "secondaryButton";
