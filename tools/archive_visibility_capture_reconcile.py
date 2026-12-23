@@ -93,7 +93,7 @@ def publish(repo,public,additions):
             return subprocess.check_output(["git","-C",str(repo),*args],env=env,stderr=subprocess.DEVNULL,timeout=120).decode().strip()
         g("read-tree",public)
         for path,oid in additions.items():g("update-index","--add","--cacheinfo",f"100644,{oid},{path}")
-        candidate=g("commit-tree",g("write-tree"),"-p",public,"-m","Preserve verified MVC capture inventory for existing archived transactions")
+        candidate=g("commit-tree",g("write-tree"),"-p",public,"-m","Reconcile verified MVC capture custody and catalog")
         actual=set(g("diff-tree","--no-commit-id","--name-only","-r",public,candidate).splitlines())
         if actual!=set(additions):raise CaptureReconcileBlocked("unexpected-inventory-candidate-diff")
         if current_tip(repo)!=public:raise CaptureReconcileBlocked("public-main-advanced")

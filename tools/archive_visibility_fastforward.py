@@ -5,6 +5,7 @@ Existing FileProxy/scan locks protect the single active checkout. No chain scans
 reset, service restart, new archive tree, or unverified raw reconciliation.
 """
 from collections import Counter
+import base64
 import fcntl
 import json
 import os
@@ -19,6 +20,7 @@ from archive_visibility_reconcile import URL, git, tree, compare
 from archive_visibility_sync import hydrate,current_tip
 from archive_v2_pages import coordinates
 from archive_visibility_capture_reconcile import plan, publish, switch_preserving_history, CaptureReconcileBlocked
+from archive_visibility_native_reconcile import plan_native, changed_paths
 from archive_v2_guard_2019 import locks
 
 
@@ -108,8 +110,11 @@ def run():
     from fileproxy.archive_maintenance import _private_fd,_owner,LOCK
     from fileproxy.providers import private_directory
     from fileproxy.content_guard import require_available, ContentUnavailable
+    from fileproxy.transaction_catalog import read_native_capture
+    from fileproxy.js_bridge import runner_path
     from archive_v2_fileproxy_runtime_preflight import writer_inventory,listener_pid,local_command
-    roots=[(name,base) for name,base in roots_from(load_config()).items() if archive_year(name,base)=="2026"]
+    cfg=load_config()
+    roots=[(name,base) for name,base in roots_from(cfg).items() if archive_year(name,base)=="2026"]
     if len(roots)!=1:raise ValueError("ambiguous-root")
     name,base=roots[0];repo=detect_layout(base).repo
     for opt in ((),("--push",)):
@@ -120,7 +125,7 @@ def run():
     assert_clean(repo,local)
     public=current_tip(repo)
     a,ai=tree(repo,local)
-    missing=0;capture_changes=[];capture_additions={}
+    missing=0;capture_changes=[];capture_additions={};native_reconciled=0;new_catalog_rows=0
     if public!=local:
         if shutil.disk_usage(repo).free<2*1024**3:raise ValueError("disk-headroom")
         git(repo,"fetch","--no-tags","--no-write-fetch-head",URL,public,timeout=220)
@@ -133,13 +138,34 @@ def run():
             # inventory and sidecars independently agree. All other changes
             # remain blocked and retain their original history unchanged.
             try:
-                capture_changes,capture_additions=plan(repo,local,public,a,b,require_available)
+                # A normal browser-triggered FileProxy target capture may have
+                # committed a new native pair exactly as a concurrent archive
+                # publisher advanced. Recover only its validated scoped diff.
+                _,changed=changed_paths(repo,local,public)
+                if any(p.endswith(".tx") for p in changed):
+                    def verify_native(raw,expected):
+                        side=raw.removesuffix(".tx")+".meta.json"
+                        for rel in (raw,side):
+                            p=repo/rel
+                            if p.resolve()!=p or p.is_symlink() or git(repo,"hash-object","--",rel).stdout.decode().strip()!=a[rel]:
+                                raise CaptureReconcileBlocked("local-native-worktree-drift")
+                        _,doc,wire=read_native_capture(repo/raw,raw,"2026",include_bytes=True,path_base="root")
+                        if doc!=expected:raise CaptureReconcileBlocked("native-sidecar-drift")
+                        # The shared MVC interpreter recomputes the native
+                        # metatxid from the serialized bytes before returning.
+                        result=subprocess.run(["node",str(runner_path(cfg,Path(__file__).resolve().parents[1])),"mvc","--native"],
+                            input=json.dumps({"metadata":doc,"wireBase64":base64.b64encode(wire).decode("ascii")}).encode(),
+                            capture_output=True,check=True,timeout=25)
+                        return json.loads(result.stdout)
+                    capture_changes,capture_additions,native_reconciled,new_catalog_rows=plan_native(repo,local,public,a,b,require_available,verify_native)
+                else:capture_changes,capture_additions=plan(repo,local,public,a,b,require_available)
             except (CaptureReconcileBlocked,ContentUnavailable,OSError,subprocess.SubprocessError,KeyError,TypeError,ValueError) as e:
                 report=divergence_report(repo,local,public)
                 report["captureReconcileBlocked"]=str(e) if isinstance(e,CaptureReconcileBlocked) else type(e).__name__
                 print(json.dumps(report,sort_keys=True),flush=True)
                 return 1
-        if set(a)-set(b) or any(a[p]!=b[p] for p in a):raise ValueError("prior-custody-changed")
+        if any(a[p]!=b[p] for p in a.keys()&b.keys()) or any(capture_additions.get(p)!=a[p] for p in a.keys()-b.keys()):
+            raise ValueError("prior-custody-changed")
         missing=hydrate(repo,public)
         if shutil.disk_usage(repo).free<2*1024**3:raise ValueError("disk-headroom-after-fetch")
     else:b,bi=a,ai
@@ -173,6 +199,8 @@ def run():
                     raise ValueError("public-main-advanced")
                 if any(git(repo,"rev-parse",local+":"+p).stdout!=git(repo,"rev-parse",public+":"+p).stdout for p in capture_changes):
                     raise ValueError("capture-inventory-not-public")
+                b,bi=tree(repo,public)
+                if set(a)-set(b) or any(a[p]!=b[p] for p in a):raise ValueError("native-reconciliation-custody-mismatch")
                 switch_preserving_history(repo,local,public,assert_clean)
                 git(repo,"branch","--set-upstream-to=origin/main","main")
             elif local!=public:
@@ -186,8 +214,10 @@ def run():
             if count!=len(bi):raise ValueError("catalog-count-mismatch")
             print(json.dumps({"stage":"local-archive-fast-forwarded","revision":public,"priorRevision":local,
                 "rawIdentitiesAdded":len(bi-ai),"hydratedMissingBlobs":missing,"catalogRecords":count,
-                "captureInventoriesReconciled":len(capture_changes),"captureInventoriesPublished":len(capture_additions),
-                "oldLocalHistoryRetained":bool(capture_changes),"providerRequests":0},sort_keys=True),flush=True)
+                "captureInventoriesReconciled":sum(p.endswith("/archive.json") for p in capture_changes),
+                "captureInventoriesPublished":sum(p.endswith("/archive.json") for p in capture_additions),
+                "nativeCapturesReconciled":native_reconciled,"nativeCapturesPublished":sum(p.endswith(".tx") for p in capture_additions),
+                "newCatalogRows":new_catalog_rows,"oldLocalHistoryRetained":bool(capture_changes),"providerRequests":0},sort_keys=True),flush=True)
         finally:os.close(fd)
 
 
