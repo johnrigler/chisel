@@ -1536,6 +1536,25 @@ if [[ "$status" == current && "$sync_enabled" == true && "$sync_status" == not-n
     exit 0
 fi
 
+# Scoped private Mogwai share intake: read-only destination proof first.
+if [[ "$status" == current && "$sync_enabled" == true && "$sync_status" == not-needed ]] &&
+   ! git -C "$core" cat-file -e "$local_rev:debug/mogwai-daisy-preflight-v1.ts" 2>/dev/null; then
+    if ! bash "$core/debug/dispatch-mogwai-daisy-preflight.sh" "$core" "$state" "$local_rev"; then
+        printf 'Private Daisy share destination needs review.\n' >&2
+    fi
+    exit 0
+fi
+
+# Drain only explicit authenticated Mogwai receipts into the verified private
+# Daisy inbox. No public transcript per personal share; status stays private.
+if [[ "$status" == current && "$sync_enabled" == true && "$sync_status" == not-needed ]] &&
+   git -C "$core" show "$local_rev:debug/mogwai-daisy-preflight-v1.ts" 2>/dev/null |
+       grep -Fxq 'CHISEL MOGWAI DAISY PREFLIGHT EXIT CODE=0'; then
+    if ! bash "$core/debug/dispatch-mogwai-daisy-publish.sh" "$core" "$state" "$local_rev"; then
+        printf 'Private Mogwai share publication needs review.\n' >&2
+    fi
+fi
+
 # Keep interpreting saved records on existing idle ticks. Publish grouped
 # derived changes at most every 30 minutes; no new scan or cron is installed.
 if [[ "$status" == current && "$sync_enabled" == true && "$sync_status" == not-needed ]] &&
