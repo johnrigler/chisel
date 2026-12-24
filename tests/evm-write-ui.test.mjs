@@ -4,7 +4,7 @@ import test from "node:test";
 import vm from "node:vm";
 
 const code = await Promise.all([
-  "js/chisel.evm.contracts.js", "js/chisel.evm.chisel.js", "js/chisel.evm.write.js", "js/chisel.evm.share.js", "js/chisel.evm.write.ui.js"
+  "js/chisel.evm.contracts.js", "js/chisel.evm.chisel.js", "js/chisel.evm.write.js", "js/chisel.evm.share.js", "js/chisel.browser-wallets.js", "js/chisel.evm.write.ui.js"
 ].map(name => readFile(new URL("../" + name, import.meta.url), "utf8")));
 const ZERO = "0x" + "0".repeat(40);
 const ACCOUNT = "0x" + "12".repeat(20);
@@ -126,13 +126,15 @@ function fixture(hash = "") {
 
 test("both EVM write panels mount using one wallet discovery and separate reviewed calls", async () => {
   const f=fixture();
-  assert.equal(f.get("gomezWallet").value,"injected");
-  assert.equal(f.get("jethroWallet").value,"injected");
+  assert.equal(f.get("gomezWallet").value,"");
+  assert.equal(f.get("jethroWallet").value,"");
 
   f.get("gomezMessage").value="DGB and Polygon";
   f.get("gomezReceiver1").value="0x"+"34".repeat(20);
   f.get("gomezAmount1").value="16";
 
+  f.get("gomezWallet").value=f.context.CHISEL_BROWSER_WALLETS.discovery.list()[0].id;
+  await f.get("gomezWallet").fire("change");
   await f.get("gomezConnectBtn").fire("click");
   await f.get("gomezReviewBtn").fire("click");
   assert.equal(f.get("gomezSendBtn").disabled,false);
@@ -152,6 +154,8 @@ test("both EVM write panels mount using one wallet discovery and separate review
 
   f.get("jethroArtifact").value="chisel";
   f.get("jethroBody").value="https://johnrigler.github.io/chisel";
+  f.get("jethroWallet").value=f.context.CHISEL_BROWSER_WALLETS.discovery.list()[0].id;
+  await f.get("jethroWallet").fire("change");
   await f.get("jethroConnectBtn").fire("click");
   await f.get("jethroReviewBtn").fire("click");
   assert.equal(f.get("jethroSendBtn").disabled,false);
@@ -170,6 +174,8 @@ test("both EVM write panels mount using one wallet discovery and separate review
 test("Gomez owner-only revert displays the error and does not permit a send", async () => {
   const f=fixture();
   f.get("gomezMessage").value="Testing permission";
+  f.get("gomezWallet").value=f.context.CHISEL_BROWSER_WALLETS.discovery.list()[0].id;
+  await f.get("gomezWallet").fire("change");
   await f.get("gomezConnectBtn").fire("click");
   f.setFailure('execution reverted: "Only the contract owner can run this"');
   await f.get("gomezReviewBtn").fire("click");
@@ -181,6 +187,8 @@ test("Gomez owner-only revert displays the error and does not permit a send", as
 test("editing Gomez fields invalidates approved calldata", async () => {
   const f=fixture();
   f.get("gomezMessage").value="Original";
+  f.get("gomezWallet").value=f.context.CHISEL_BROWSER_WALLETS.discovery.list()[0].id;
+  await f.get("gomezWallet").fire("change");
   await f.get("gomezConnectBtn").fire("click");
   await f.get("gomezReviewBtn").fire("click");
   assert.equal(f.get("gomezSendBtn").disabled,false);
@@ -192,11 +200,13 @@ test("editing Gomez fields invalidates approved calldata", async () => {
 
 test("Chisel wallet writer renders, reviews and changes methods without sending", async () => {
   const f=fixture();
-  assert.equal(f.get("chiselWallet").value,"injected");
+  assert.equal(f.get("chiselWallet").value,"");
   assert.equal(f.get("chiselDictionaryFields").hidden,false);
   assert.equal(f.get("chiselLogFields").hidden,true);
   f.get("chiselArtifact").value="SB Shell";
   f.get("chiselBody").value="Signed artifact";
+  f.get("chiselWallet").value=f.context.CHISEL_BROWSER_WALLETS.discovery.list()[0].id;
+  await f.get("chiselWallet").fire("change");
   await f.get("chiselConnectBtn").fire("click");
   await f.get("chiselReviewBtn").fire("click");
   assert.equal(f.get("chiselSendBtn").disabled,false);
@@ -237,6 +247,8 @@ test("Chisel wallet writer renders, reviews and changes methods without sending"
 
 test("Chisel invalid amounts fail before simulation and sending", async () => {
   const f=fixture();
+  f.get("chiselWallet").value=f.context.CHISEL_BROWSER_WALLETS.discovery.list()[0].id;
+  await f.get("chiselWallet").fire("change");
   await f.get("chiselConnectBtn").fire("click");
   f.get("chiselMethod").value="distribute";
   await f.get("chiselMethod").fire("change");
@@ -255,6 +267,8 @@ test("Polygon short-text handoff preloads only public bytes; wallet review remai
   assert.equal(f.get("chiselShortText").value,url);
   assert.equal(f.get("chiselLogData").value,"0x"+Buffer.from(url).toString("hex"));
   assert.equal(f.calls.length,0);
+  f.get("chiselWallet").value=f.context.CHISEL_BROWSER_WALLETS.discovery.list()[0].id;
+  await f.get("chiselWallet").fire("change");
   await f.get("chiselConnectBtn").fire("click");
   await f.get("chiselReviewBtn").fire("click");
   assert.equal(f.get("chiselSendBtn").disabled,false);
@@ -275,4 +289,24 @@ test("Polygon short-text handoff preloads only public bytes; wallet review remai
   await f.get("chiselReviewBtn").fire("click");
   assert.equal(f.get("chiselSendBtn").disabled,true);
   assert.match(f.get("chiselWriteStatus").textContent,/public text/);
+});
+
+test("wrong chain and silent account change both block a contract review",async()=>{
+  const f=fixture();
+  f.get("chiselWallet").value=f.context.CHISEL_BROWSER_WALLETS.discovery.list()[0].id;
+  await f.get("chiselWallet").fire("change");
+  f.setChain("0x1");
+  await f.get("chiselConnectBtn").fire("click");
+  assert.match(f.get("chiselWriteStatus").textContent,/Wrong chain/);
+  f.get("chiselArtifact").value="demo";
+  f.get("chiselBody").value="record";
+  await f.get("chiselReviewBtn").fire("click");
+  assert.equal(f.get("chiselSendBtn").disabled,true);
+  f.setChain("0x89");
+  await f.get("chiselConnectBtn").fire("click");
+  f.setAccount("0x"+"34".repeat(20));
+  await f.get("chiselReviewBtn").fire("click");
+  assert.equal(f.get("chiselSendBtn").disabled,true);
+  assert.match(f.get("chiselWriteStatus").textContent,/changed/i);
+  assert.equal(f.calls.filter(x=>x.method==="eth_sendTransaction").length,0);
 });
