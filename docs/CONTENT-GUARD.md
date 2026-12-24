@@ -71,7 +71,7 @@ Relevant research and historical context (bibliographic/abstract pages):
 - [Matzutt et al., *Illicit Blockchain Content: Its Different Shapes, Consequences, and Remedies* (2024)](https://roman-matzutt.de/publication/2024-blockchains-matzutt-contents-survey.html):
   surveys Bitcoin, Bitcoin Cash and Bitcoin SV, including the different
   technical and legal consequences of unwanted data and possible remedies.
-- [RWTH Aachen, *A Moderation Framework for ...* (2022)](https://www.comsys.rwth-aachen.de/publication/2022/2022_matzutt_a-moderation-framework-for/):
+- [RWTH Aachen, *A Moderation Framework for the Swift and Transparent Removal of Illicit Blockchain Content* (2022)](https://www.comsys.rwth-aachen.de/publication/2022/2022_matzutt_a-moderation-framework-for/):
   explores consensus-level moderation and accountable decisions. Chisel takes
   a narrower application-level approach: it excludes known restricted
   content from retrieval, storage, indexing and display without purporting
@@ -84,3 +84,16 @@ here, without publishing restricted identifiers, links, payloads, or
 instructions for finding them. A hash match is a known-item safety control,
 not a judgment about everything else on the ledger. No claim of universal
 detection or erasure follows from a successful local exclusion.
+
+## Encrypted and unknown content
+
+Record-level metadata may distinguish declared or recognized encrypted payloads,
+unknown/opaque binary payloads, and known restricted records. Treat encryption
+as a format/status classification rather than a finding of abuse. Unknown data
+is not proof of encryption. The reader can show a safe metadata label without
+automatically decrypting or rendering opaque bytes; any optional decoding is
+an explicit choice. Content Guard's known-item exclusion takes precedence over
+these labels and must not be bypassed. A future encryption indicator should be
+based on recognizable protocol envelopes or explicit declarations rather than
+entropy alone. Chisel cannot establish the contents of ciphertext it cannot
+decrypt and makes no claim to prevent encrypted data from entering a ledger.
