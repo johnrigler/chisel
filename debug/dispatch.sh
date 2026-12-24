@@ -1617,6 +1617,15 @@ if [[ "$status" == current && "$sync_enabled" == true && "$sync_status" == not-n
     exit 0
 fi
 
+# Publish the exact 33-record historic DigiByte YouTube index.
+if [[ "$status" == current && "$sync_enabled" == true && "$sync_status" == not-needed ]] &&
+   ! git -C "$core" cat-file -e "$local_rev:debug/dgb-youtube-history-import-v1.ts" 2>/dev/null; then
+    if ! bash "$core/debug/dispatch-dgb-youtube-history-import.sh" "$core" "$state" "$local_rev"; then
+        printf 'DigiByte YouTube history import needs review.\n' >&2
+    fi
+    exit 0
+fi
+
 # Drain only explicit authenticated Mogwai receipts into the verified private
 # Daisy inbox. No public transcript per personal share; status stays private.
 if [[ "$status" == current && "$sync_enabled" == true && "$sync_status" == not-needed ]] &&
