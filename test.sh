@@ -22,6 +22,7 @@ case "${1:-all}" in
     node --check js/chisel.sign.js
     node --check js/chisel.identity.js
     node --check js/chisel.identity-session.js
+    node --check js/chisel.content-guard.js
     node --check js/chisel.wallet.js
     node --check js/chisel.identity.accounts.js
     node --check js/chisel.derivation.ui.js

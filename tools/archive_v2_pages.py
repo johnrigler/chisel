@@ -5,6 +5,7 @@ import json
 from pathlib import Path
 import re
 import subprocess
+from content_guard import restricted
 
 MARKER = "archive-layout.json"
 SCHEMA = {"schema": "chisel-archive-layout-v2", "pathBase": "root"}
@@ -50,6 +51,8 @@ def inventory(entries):
     networks = defaultdict(lambda: defaultdict(dict))
     accepted = []
     for mode, name in entries:
+        if restricted(name):
+            continue
         if name == "data/transactions" or name.startswith(("data/transactions/", "ecash/")):
             raise ValueError("Multiple custody layouts in V2 tree")
         parsed = coordinates(name)
@@ -68,9 +71,7 @@ def inventory(entries):
 
 
 DISPLAY_KINDS = {"text", "json", "yaml", "code", "image", "file", "encrypted"}
-# Same withdrawn-content fingerprint as the shared reader. Never project its
-# metadata into a public summary; no raw transaction content is read here.
-WITHDRAWN = {"5bd022144af5c5a045aa333a8fad82b9870027ff13b74a77510040c6129c8dd4"}
+# The shared guard excludes withdrawn locators from inventories and summaries.
 
 def block_summaries(catalog, networks):
     result = defaultdict(dict)
@@ -90,7 +91,7 @@ def block_summaries(catalog, networks):
         summary = row.get("summary")
         if not isinstance(summary, dict) or summary.get("txid") != txid or summary.get("blockHeight") != height:
             continue
-        if hashlib.sha256(("chisel-restriction-v1:" + txid).encode()).hexdigest() in WITHDRAWN:
+        if restricted(txid):
             continue
         kind = summary.get("recordKind")
         if not isinstance(kind, str) or kind not in DISPLAY_KINDS:

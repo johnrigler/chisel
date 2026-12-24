@@ -1,0 +1,9 @@
+{
+  "schema": "chisel-content-guard-v2",
+  "algorithm": "sha256d",
+  "domain": "chisel-restriction-v1:",
+  "fingerprints": [
+    "066a234e467ca9d9910bfdbffb4320f43e8fc6e355361977be27907069509ad0"
+  ],
+  "hashPrefixBytes": 4
+}
