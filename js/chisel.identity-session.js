@@ -86,6 +86,69 @@
     root.addEventListener("chisel-client-identity-changed",refresh);
     root.addEventListener("pageshow",refresh);refresh();
   }
-  root.CHISEL_CLIENT_IDENTITY=Object.freeze({KEY,TYPE,TTL,create,verify,store,clear,read,label,mount,isIdentity});
-  if(root.document)root.document.addEventListener("DOMContentLoaded",()=>root.document.querySelectorAll("[data-chisel-client-identity]").forEach(mount));
+  // One-use same-tab navigation intent. No account data, proof or secret is
+  // added to the target URL. The legacy signed "return" callback is separate.
+  const RESUME_KEY="chisel.identityResume.v1", RESUME_TTL=15*60*1000;
+  const resumePages=new Set(["","index.html","chisel.html","bitcoin.html","polygon.html","evm.html","records.html","archives.html","token.html","security.html","swap.html","derivation.html","content-guard.html","vocaroo.html","qrScan.html"]);
+  function safeResumeTarget(value, identityURL){
+    try {
+      const identity=new URL(identityURL), target=new URL(value,identity);
+      if(!["http:","https:"].includes(identity.protocol)||target.origin!==identity.origin||
+        target.username||target.password||identity.pathname.split("/").pop()!=="identity.html")return "";
+      const dir=identity.pathname.slice(0,-"identity.html".length);
+      if(!target.pathname.startsWith(dir)||!resumePages.has(target.pathname.slice(dir.length)))return "";
+      // Never preserve transient key-import routes or credentials in a new intent.
+      const secret=/^(?:private[-_]?key|seed|mnemonic|wif|passphrase|password|secret|api[-_]?key|access[-_]?token|auth[-_]?token|qrkey)$/i;
+      for(const [key] of [...target.searchParams,...new URLSearchParams(target.hash.slice(1))])if(secret.test(key))return "";
+      if(target.href.length>8192)return "";
+      return target.href;
+    }catch{return "";}
+  }
+  function beginResume(storage,from,destination,now=Date.now()){
+    try{
+      const dest=new URL(destination), target=safeResumeTarget(from,dest.href);
+      if(!target||dest.searchParams.has("return")||dest.searchParams.has("signDigest"))return "";
+      const id=Array.from(root.crypto.getRandomValues(new Uint8Array(16)),x=>x.toString(16).padStart(2,"0")).join("");
+      storage.setItem(RESUME_KEY,JSON.stringify({id,target,createdAt:now}));
+      dest.searchParams.set("resume",id);
+      return dest.href;
+    }catch{return "";}
+  }
+  function resumeTarget(storage,identityURL,now=Date.now()){
+    try{
+      const here=new URL(identityURL), id=here.searchParams.get("resume");
+      if(!id||!/^[0-9a-f]{32}$/.test(id)||here.searchParams.has("return")||here.searchParams.has("signDigest"))return "";
+      const item=JSON.parse(storage.getItem(RESUME_KEY)||"null");
+      if(!item||item.id!==id||!Number.isSafeInteger(item.createdAt)||now<item.createdAt||now-item.createdAt>RESUME_TTL)return "";
+      return safeResumeTarget(item.target,here.href);
+    }catch{return "";}
+  }
+  function takeResume(storage,identityURL,now=Date.now()){
+    const target=resumeTarget(storage,identityURL,now);
+    if(!target)return "";
+    try{storage.removeItem(RESUME_KEY);}catch{return "";}
+    return target;
+  }
+  function goResume(){
+    let target="";
+    try{target=takeResume(root.sessionStorage,root.location.href);}catch{}
+    if(!target)return false;
+    root.location.replace(target);
+    return true;
+  }
+  function bindResume(doc){
+    doc.addEventListener("click",event=>{
+      if(event.defaultPrevented||event.button!==0||event.ctrlKey||event.metaKey||event.shiftKey||event.altKey)return;
+      const link=event.target?.closest?.("a[data-chisel-identity-resume]");
+      if(!link||link.target&&link.target!=="_self")return;
+      let dest="";
+      try{dest=beginResume(root.sessionStorage,root.location.href,link.href);}catch{}
+      if(!dest)return;
+      event.preventDefault();
+      root.location.assign(dest);
+    });
+  }
+  const resume=Object.freeze({KEY:RESUME_KEY,TTL:RESUME_TTL,safeTarget:safeResumeTarget,begin:beginResume,peek:resumeTarget,take:takeResume,go:goResume,bind:bindResume});
+  root.CHISEL_CLIENT_IDENTITY=Object.freeze({KEY,TYPE,TTL,create,verify,store,clear,read,label,mount,isIdentity,resume});
+  if(root.document){bindResume(root.document);root.document.addEventListener("DOMContentLoaded",()=>root.document.querySelectorAll("[data-chisel-client-identity]").forEach(mount));}
 })(typeof window==="undefined"?globalThis:window);

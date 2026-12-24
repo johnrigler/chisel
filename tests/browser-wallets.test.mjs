@@ -4,6 +4,7 @@ import {readFileSync} from "node:fs";
 import vm from "node:vm";
 const helper=readFileSync(new URL("../js/chisel.browser-wallets.js",import.meta.url),"utf8");
 const ui=readFileSync(new URL("../js/chisel.browser-wallets.ui.js",import.meta.url),"utf8");
+const session=readFileSync(new URL("../js/chisel.identity-session.js",import.meta.url),"utf8");
 const A="0x"+"1".repeat(40),B="0x"+"2".repeat(40);
 class Host extends EventTarget {Event=Event}
 class Announcement extends Event{constructor(provider,name){super("eip6963:announceProvider");this.detail={provider,info:{name,uuid:"same",icon:"javascript:bad"}};}}
@@ -47,11 +48,25 @@ class Control {
  replaceChildren(){this.children=[];this.value="";}
  appendChild(option){this.children.push(option);if(this.children.length===1)this.value=option.value;}
 }
-function mount(providers){
+function mount(providers, prior="", {referrer="", legacy=false}={}){
  const setupResult=setup(providers),{host,context}=setupResult,els=new Map();
- const document={getElementById(id){if(!els.has(id))els.set(id,new Control());return els.get(id);},createElement(){return new Control();}};
- context.document=document;host.localStorage={};host.location={origin:"https://example.invalid"};
- vm.runInContext(ui,context);return {...setupResult,el:id=>document.getElementById("browserWallet"+id)};
+ const docListeners=new Map(),document={referrer,getElementById(id){if(!els.has(id))els.set(id,new Control());return els.get(id);},createElement(){return new Control();},
+ addEventListener(type,fn){docListeners.set(type,fn);}};
+ context.document=document;host.document=document;host.localStorage={};context.URL=URL;context.URLSearchParams=URLSearchParams;
+ host.crypto={getRandomValues(array){array.fill(7);return array;}};
+ const store=new Map(), sessionStorage={getItem:k=>store.get(k)||null,setItem:(k,v)=>store.set(k,v),removeItem:k=>store.delete(k)};
+ host.sessionStorage=sessionStorage;
+ let here="https://example.invalid/chisel/identity.html#browserWallet", returned=[];
+ host.location={origin:"https://example.invalid",get href(){return here;},replace(url){returned.push(url);here=url;},assign(url){here=url;}};
+ vm.runInContext(session,context);
+ if(prior&&!legacy){
+   here=prior;
+   const link={href:"https://example.invalid/chisel/identity.html#browserWallet"};
+   docListeners.get("click")({button:0,target:{closest:()=>link},preventDefault(){}});
+ }
+ if(legacy){here="https://example.invalid/chisel/identity.html?return=https%3A%2F%2Fexternal.invalid%2F#browserWallet";}
+
+ vm.runInContext(ui,context);return {...setupResult,returned,store,sessionStorage,el:id=>document.getElementById("browserWallet"+id)};
 }
 test("identity entry point displays public address, chain, then invalidates on change",async()=>{
  const a=wallet("0x1");const {el,discovery}=mount([a]);assert.equal(a.calls.length,0);
@@ -73,4 +88,29 @@ test("identity entry requires selection among several injected wallets; reject a
 });
 test("identity entry with no extension is usable without account permissions",()=>{
  const {el}=mount([]);assert.equal(el("Connect").disabled,true);assert.equal(el("Public").textContent,"");
+});
+
+test("ordinary identity link retains exact query/hash and successful wallet connect returns once",async()=>{
+ const a=wallet("0x89"),prior="https://example.invalid/chisel/?mode=portal&coin=evm&chain=137&title=a%20b#tx=abc";
+ const m=mount([a],prior);assert.match(m.host.location.href,/identity\.html\?resume=/);
+ assert.ok(!m.host.location.href.includes("title"));
+ assert.equal(m.returned.length,0);
+ m.el("Select").value=m.discovery.list()[0].id;m.el("Select").onchange();
+ a.reject=true;await m.el("Connect").onclick();assert.equal(m.returned.length,0);assert.match(m.el("Status").textContent,/declined/);
+ a.reject=false;await m.el("Connect").onclick();assert.deepEqual(m.returned,[prior]);assert.equal(m.store.size,0);
+});
+test("return validation blocks external, sibling, recursive, secret, expired and replay paths",()=>{
+ const m=mount([]), resume=m.host.CHISEL_CLIENT_IDENTITY.resume,id="https://example.invalid/chisel/identity.html#browserWallet";
+ for(const url of ["https://evil.invalid/chisel/","https://example.invalid/mogwai/app/","https://example.invalid/chisel/identity.html","https://example.invalid/chisel/?privateKey=not-retained","https://example.invalid/chisel/../other/index.html","https://name:pw@example.invalid/chisel/"])assert.equal(resume.begin(m.sessionStorage,url,id,0),"");
+ const prior="https://example.invalid/chisel/?ecosystem=ethereum&from=mogwai#tx";
+ const next=resume.begin(m.sessionStorage,prior,id,100);assert.equal(resume.peek(m.sessionStorage,next,100),prior);
+ assert.equal(resume.peek(m.sessionStorage,next,100+resume.TTL+1),"");
+ assert.equal(resume.take(m.sessionStorage,next,101),prior);assert.equal(resume.take(m.sessionStorage,next,102),"");
+});
+test("legacy external callback and direct entry cannot auto-return on public wallet connection",async()=>{
+ for(const legacy of [false,true]){
+ const a=wallet(),m=mount([a],"",{legacy,referrer:"https://evil.invalid/"});
+ m.el("Select").value=m.discovery.list()[0].id;m.el("Select").onchange();await m.el("Connect").onclick();
+ assert.equal(m.returned.length,0);assert.equal(m.el("Public").textContent,A);
+ }
 });

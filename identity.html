@@ -79,7 +79,7 @@ a { color: #a5b4fc; }
       <a class="navButton" href="tools/recorder/index.html?scanMode=key4&amp;currency=litecoin&amp;v=20261117-rearonly-scanner5">SCAN FOUR KEYS</a>
       <a class="navButton" href="tools/recorder/index.html?scanMode=artifact1&amp;currency=litecoin&amp;v=20261117-rearonly-scanner5">SCAN ARTIFACT</a>
       <a class="navButton" href="derivation.html">FIND DERIVATION PATH</a>
-      <a class="navButton" href="index.html">BACK TO CHISEL</a>
+      <a class="navButton" id="identityBack" href="index.html">BACK TO CHISEL</a>
     </div>
   </nav>
 
@@ -96,6 +96,8 @@ a { color: #a5b4fc; }
     <p id="browserWalletStatus" role="status" class="muted">Choose a wallet, then Connect.</p>
     <code id="browserWalletPublic" aria-live="polite"></code>
     <p id="browserWalletChiselComparison" class="muted" aria-live="polite"></p>
+    <p id="browserWalletReturnNotice" class="muted" hidden></p>
+    <a class="navButton" id="browserWalletContinue" href="index.html">CONTINUE TO CHISEL</a>
     <p class="muted">This connection is separate from your signed Chisel identity. An outside game requests its own account permission; Chisel cannot sign in to another website on your behalf. In Polygon Send, you can select the extension as a signer and review before broadcasting.</p>
     <div class="actions"><a class="navButton" href="index.html?ecosystem=ethereum">ETHEREUM</a><a class="navButton" href="index.html?mode=send&amp;coin=polygon&amp;chain=137">POLYGON SEND</a></div>
   </section>
@@ -233,7 +235,7 @@ a { color: #a5b4fc; }
   </section>
 </main>
 
-<script src="js/chisel.version.js?rev=20261224-v21130"></script>
+<script src="js/chisel.version.js?rev=20261224-v21131"></script>
 <script src="vendor/ethers-6.6.0.umd.min.js"></script>
 <script src="js/chisel.js?rev=20261017-security1"></script>
 <script src="js/chisel.sign.js?rev=20261209-shared-keys-v2982"></script>
@@ -242,7 +244,7 @@ a { color: #a5b4fc; }
 <script src="js/chisel.secp256k1.noble.js?20261017-security1"></script>
 <script src="js/chisel.sign.backend.js?20261017-security1"></script>
 <script src="js/chisel.identity.js?rev=20261209-signature-v2983"></script>
-<script src="js/chisel.identity-session.js?rev=20261224-client-identity-v21125"></script>
+<script src="js/chisel.identity-session.js?rev=20261224-resume-v21131"></script>
 <script src="js/chisel.wallet.js?rev=20261221-bip39-seed-v21090"></script>
 <script src="js/chisel.networks.js?rev=20261209-shared-keys-v2982"></script>
 <script src="js/chisel.identity.accounts.js?rev=20261224-bch-cashaddr-v21122"></script>
@@ -277,6 +279,7 @@ a { color: #a5b4fc; }
   const clientSession = requestParams.get("mogwaiSession")==="1" && location.origin==="https://johnrigler.github.io" && !requestParams.get("return");
   const expectedIdentity = String(requestParams.get("expectedIdentity") || "").toLowerCase();
   const requestedNonce = String(requestParams.get("request") || "").trim();
+  const returnToCaller = () => {try{return CHISEL_CLIENT_IDENTITY.resume.peek(sessionStorage,location.href);}catch{return "";}};
   const hasSignRequest = /^[0-9a-f]{64}$/.test(requestedDigest) && requestedType.length > 0;
   if (hasSignRequest || requestParams.get("return") || clientSession) document.getElementById("identityEntryLinks").classList.add("hidden");
 
@@ -520,8 +523,8 @@ a { color: #a5b4fc; }
       signRequest.classList.add("hidden");
       const indexed=currentSource==="seed"&&derivationMode.value!=="legacy";
       const supported=indexed?globalThis.CHISEL_INDEXED_SEND?.supports(addressNetwork.value):["litecoin","bitcoin","digibyte","ravencoin","polygon"].includes(addressNetwork.value);
-      continueButton.textContent = clientSession ? "USE THIS IDENTITY IN MOGWAI" : requestParams.get("return") ? "RETURN WITH THIS IDENTITY" : addressNetwork.value === "polygon" ? "OPEN POLYGON SEND WITH THIS IDENTITY" : supported ? "OPEN CHISEL WITH THIS IDENTITY" : "ADDRESS PREVIEW ONLY";
-      continueButton.disabled=!clientSession&&!supported&&!requestParams.get("return");
+      continueButton.textContent = returnToCaller() ? "USE THIS IDENTITY & RETURN" : clientSession ? "USE THIS IDENTITY IN MOGWAI" : requestParams.get("return") ? "RETURN WITH THIS IDENTITY" : addressNetwork.value === "polygon" ? "OPEN POLYGON SEND WITH THIS IDENTITY" : supported ? "OPEN CHISEL WITH THIS IDENTITY" : "ADDRESS PREVIEW ONLY";
+      continueButton.disabled=!clientSession&&!supported&&!requestParams.get("return")&&!returnToCaller();
     }
     result.classList.remove("hidden");
     renderAccounts(derived);
@@ -673,7 +676,7 @@ a { color: #a5b4fc; }
         if(selectionGeneration!==seedOperation||currentIdentity!==selectedIdentity||addressNetwork.value!==selectedNetwork)throw Error("Identity selection changed.");
         CHISEL_CLIENT_IDENTITY.store(localStorage,proof);
         resetIdentity();
-        location.href="https://johnrigler.github.io/mogwai/app/";
+        if(!CHISEL_CLIENT_IDENTITY.resume.go())location.href="https://johnrigler.github.io/mogwai/app/";
       } catch { alert("Could not select the shared identity in this browser."); continueButton.disabled=false; }
       return;
     }
@@ -687,13 +690,15 @@ a { color: #a5b4fc; }
       return;
     }
     const selectedIdentity=currentIdentity, selectedNetwork=addressNetwork.value, selectionGeneration=seedOperation;
+    const wantsResume=Boolean(returnToCaller());
     continueButton.disabled=true;
     try {
       const proof=await CHISEL_CLIENT_IDENTITY.create({privateKeyHex:currentPrivateKey,network:selectedNetwork,source:currentSource==="seed"?"seed":"key",path:selectedPath,origin:location.origin});
       if(selectionGeneration===seedOperation&&currentIdentity===selectedIdentity&&addressNetwork.value===selectedNetwork){
         CHISEL_CLIENT_IDENTITY.store(localStorage,proof);
+        if(wantsResume){if(CHISEL_CLIENT_IDENTITY.resume.go())return;throw Error("Return destination expired.");}
       }
-    } catch { /* A blocked browser store must not break normal local Send. */ }
+    } catch { if(wantsResume){alert("Could not select the shared identity and return.");continueButton.disabled=false;return;} /* A blocked browser store must not break normal local Send. */ }
     if(selectionGeneration!==seedOperation||currentIdentity!==selectedIdentity||addressNetwork.value!==selectedNetwork)return;
     continueButton.disabled=false;
     openChiselWithIdentity();
@@ -749,6 +754,6 @@ a { color: #a5b4fc; }
 })();
 </script>
 <script src="js/chisel.browser-wallets.js?rev=20261224-browser-wallet-v21129"></script>
-<script src="js/chisel.browser-wallets.ui.js?rev=20261224-browser-wallet-v21129"></script>
+<script src="js/chisel.browser-wallets.ui.js?rev=20261224-resume-v21131"></script>
 </body>
 </html>

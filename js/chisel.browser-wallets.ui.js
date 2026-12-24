@@ -6,6 +6,18 @@
     disconnect=$("browserWalletDisconnect"), status=$("browserWalletStatus"), result=$("browserWalletPublic"),
     compared=$("browserWalletChiselComparison");
   const api=root.CHISEL_BROWSER_WALLETS, discovery=api?.discovery;
+  const resume=root.CHISEL_CLIENT_IDENTITY?.resume;
+  const prior=$("identityBack"), next=$("browserWalletContinue"), notice=$("browserWalletReturnNotice");
+  let target="";
+  try{target=resume?.peek(root.sessionStorage,root.location.href)||"";}catch{}
+  // Older links may have opened a separate tab. A validated referrer is a
+  // manual fallback only, never an automatic navigation or exact hash claim.
+  let previous="";
+  try{if(!target&&!new URL(root.location.href).searchParams.has("resume"))previous=resume?.safeTarget(document.referrer,root.location.href)||"";}catch{}
+  if(target||previous){
+    for(const link of [prior,next])if(link){link.href=target||previous;link.textContent="BACK TO PREVIOUS CHISEL PAGE";if(target)link.onclick=event=>{event.preventDefault();if(!resume.go()){link.href="index.html";link.textContent="CONTINUE TO CHISEL";link.onclick=null;}};}
+    if(notice){notice.hidden=false;notice.textContent=target?"Successful connection returns you to the page you opened Identity from.":"Use Back to return to the previous Chisel page.";}
+  }
   if(!select || !discovery) return;
   let connection=null, generation=0, busy=false;
   function selected(){return discovery.list().find(item=>item.id===select.value);}
@@ -56,6 +68,7 @@
       const network=connected.chainId===1?"Ethereum mainnet":connected.chainId===137?"Polygon mainnet":"Other EVM network";
       status.textContent=item.name+" connected · "+network+" ("+connected.chainId+").";
       result.textContent=connected.from;
+      if(target&&resume.go())return;
       compare();
     }catch(error){
       if(token===generation)status.textContent=error?.code===4001?"Wallet connection declined. Nothing changed.":"Wallet connection unavailable. No account was selected.";

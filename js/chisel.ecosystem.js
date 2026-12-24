@@ -141,7 +141,9 @@
     const links = doc.getElementById("portalEcosystemLinks");
     for (const [label, url] of scope.links) {
       const a = doc.createElement("a");
-      a.textContent = label + " ↗"; a.href = url; a.target = "_blank"; a.rel = "noopener noreferrer";
+      a.textContent = label + " ↗"; a.href = url;
+      if(url==="identity.html#browserWallet"){a.textContent=label;a.setAttribute("data-chisel-identity-resume","");}
+      else {a.target="_blank";a.rel="noopener noreferrer";}
       links.append(a);
     }
     doc.getElementById("portalEcosystemEcashTools").hidden = scope.id !== "ecash";

@@ -2542,7 +2542,7 @@
           <span class="headerIdentityBalance" id="headerIdentityBalance">Balance: —</span>
         </div>
         <button class="headerIcon" id="headerAddressQrButton" type="button" aria-label="Show current public address QR code" title="Show the loaded account address, or the current Send address, as a QR code" disabled>▦</button>
-        <a class="headerIcon" href="identity.html" aria-label="Create, recover, or scan Chisel identity" title="Chisel identity">♙</a>
+        <a class="headerIcon" href="identity.html" data-chisel-identity-resume aria-label="Create, recover, or scan Chisel identity" title="Chisel identity">♙</a>
         <details class="appMenu" id="appMenu">
           <summary aria-label="Open application menu" title="Menu">☰</summary>
           <div class="appMenuContents">
@@ -2576,7 +2576,7 @@
             <strong>Identity and pages</strong>
             <div id="identityMenuMount"></div>
             <div data-chisel-client-identity><small data-identity-display role="status">Checking shared identity…</small>
-              <a href="identity.html?mogwaiSession=1">Choose shared identity</a>
+              <a href="identity.html?mogwaiSession=1" data-chisel-identity-resume>Choose shared identity</a>
               <button type="button" data-identity-clear hidden>Clear shared selection</button></div>
             <a id="headerBitcoinHistory" hidden>Open your Bitcoin history</a>
             <strong>FileProxy</strong>
@@ -2620,7 +2620,7 @@
       setInterval(tick, 1000);
     })();
   </script>
-  <script src="js/chisel.version.js?rev=20261224-v21130"></script>
+  <script src="js/chisel.version.js?rev=20261224-v21131"></script>
   <main inert>
     <section class="panel">
       <div class="modeNav" aria-label="Chisel modes">
@@ -3692,7 +3692,7 @@
 
         <h3>Identity / key capture / custody</h3>
         <div class="toolGrid">
-          <a class="toolCard" href="identity.html">
+          <a class="toolCard" href="identity.html" data-chisel-identity-resume>
             <strong>Create or recover Chisel identity</strong>
             <span>Generate twelve recovery words locally, verify that you wrote them down, and derive the versioned public Chisel identity without sending private material to FileProxy or another application.</span>
           </a>
@@ -4079,7 +4079,7 @@
 <script src="js/chisel.secp256k1.noble.js?20261017-security1"></script>
 <script src="js/chisel.sign.backend.js?20261017-security1"></script>
   <script src="js/chisel.identity.js?rev=20261209-signature-v2983"></script>
-  <script src="js/chisel.identity-session.js?rev=20261224-client-identity-v21125"></script>
+  <script src="js/chisel.identity-session.js?rev=20261224-resume-v21131"></script>
   <script src="js/chisel.ravencoin.js?rev=20261017-security1"></script>
   <script src="js/chisel.digibyte.js?rev=20261017-security1"></script>
   <script src="js/chisel.litecoin.js?rev=20261212-chain-context-v29111"></script>
@@ -4118,7 +4118,7 @@
   <script src="js/chisel.portal.gallery.js?rev=20261219-gallery-scroll-v21076"></script>
   <script src="js/chisel.portal.html.js?rev=20261219-ledger-html-v21079"></script>
   <script src="js/chisel.evm.holdings.js?rev=20261222-token-metadata-v21114"></script>
-  <script src="js/chisel.ecosystem.js?rev=20261224-browser-wallet-v21129"></script>
+  <script src="js/chisel.ecosystem.js?rev=20261224-resume-v21131"></script>
   <script src="js/chisel.portal.js?rev=20261224-psvtest-v21120"></script>
   <script src="js/chisel.record-preview.js?rev=20261031-publication-v2813"></script>
   <script src="js/chisel.portal.publication.js?rev=20261118-send-confirm-v2851"></script>
