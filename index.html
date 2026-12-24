@@ -2611,7 +2611,7 @@
       setInterval(tick, 1000);
     })();
   </script>
-  <script src="js/chisel.version.js?rev=20261224-v21123"></script>
+  <script src="js/chisel.version.js?rev=20261224-v21124"></script>
   <main inert>
     <section class="panel">
       <div class="modeNav" aria-label="Chisel modes">
@@ -3653,6 +3653,26 @@
         <h2>Tools</h2>
         <p class="muted">The support tools stay separate. The main page should control transactions, not become a drawer full of knives.</p>
 
+        <h3>Currency portals</h3>
+        <p class="muted">Choose a ledger to open its Chisel home, archive and chain-specific tools.</p>
+        <div class="actions">
+          <label for="toolsEcosystemSelect">Open a currency portal</label>
+          <select id="toolsEcosystemSelect" aria-label="Open a currency portal"><option value="">Choose a currency</option></select>
+          <a class="secondaryButton" href="?mode=portal">All currencies</a>
+        </div>
+        <h3>Reader and transaction tools</h3>
+        <div class="toolGrid">
+          <a class="toolCard" href="vocaroo.html"><strong>Vocaroo audio / private backup</strong><span>Open a recording by URL or ID, save its original MP3 and verify a private FileProxy backup.</span></a>
+          <a class="toolCard" href="swap.html"><strong>Native crypto swap review</strong><span>Review Bitcoin to Bitcoin Cash via THORChain. No automatic signing or payment.</span></a>
+          <a class="toolCard" href="bitcoin.html"><strong>Bitcoin address explorer</strong><span>Inspect public Bitcoin address history, inputs, outputs and content.</span></a>
+          <a class="toolCard" href="polygon.html"><strong>Polygon address explorer</strong><span>Inspect an address, transaction history and token holdings.</span></a>
+          <a class="toolCard" href="token.html"><strong>Token investigation</strong><span>Look up an ERC-20 contract on Polygon or Ethereum and review metadata and active holders.</span></a>
+          <a class="toolCard" href="archives.html"><strong>Annual archives</strong><span>Browse saved records by year and open the source directly.</span></a>
+          <a class="toolCard" href="archive-performance.html"><strong>Archive performance</strong><span>Inspect archive availability and reader performance.</span></a>
+          <a class="toolCard" href="scan.html"><strong>QR scanner</strong><span>Scan an address or other supported QR code.</span></a>
+          <a class="toolCard" href="certledger.html"><strong>CertLedger</strong><span>Open the certificate and source-record workspace.</span></a>
+        </div>
+
         <h3>Identity / key capture / custody</h3>
         <div class="toolGrid">
           <a class="toolCard" href="identity.html">
@@ -4054,7 +4074,7 @@
 <script src="js/chisel.portal.static-data.js?rev=20261220-withdrawn-v21083"></script>
   <script src="js/chisel.evm.decode.js?rev=20261125-polygon-share-v2881"></script>
   <script src="js/chisel.portal.payload.js?rev=20261218-xec-chat-backfill-publish-v21057"></script>
-  <script src="js/chisel.vocaroo.js?rev=20261224-vocaroo-v21121"></script>
+  <script src="js/chisel.vocaroo.js?rev=20261224-tools-directory-v21124"></script>
   <script src="js/chisel.youtube-player.js?rev=20261222-youtube-playback-v21110"></script>
   <script src="js/chisel.bitcoin-pow.js?rev=20261221-bitcoin-pow-tip-v21101"></script>
   <script src="js/chisel.bitcoin-visibility.js?rev=20261224-psvtest-v21120"></script>
@@ -4080,7 +4100,7 @@
   <script src="js/chisel.portal.gallery.js?rev=20261219-gallery-scroll-v21076"></script>
   <script src="js/chisel.portal.html.js?rev=20261219-ledger-html-v21079"></script>
   <script src="js/chisel.evm.holdings.js?rev=20261222-token-metadata-v21114"></script>
-  <script src="js/chisel.ecosystem.js?rev=20261223-address-fingerprint-v21118"></script>
+  <script src="js/chisel.ecosystem.js?rev=20261224-tools-directory-v21124"></script>
   <script src="js/chisel.portal.js?rev=20261224-psvtest-v21120"></script>
   <script src="js/chisel.record-preview.js?rev=20261031-publication-v2813"></script>
   <script src="js/chisel.portal.publication.js?rev=20261118-send-confirm-v2851"></script>

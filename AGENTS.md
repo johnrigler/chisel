@@ -78,6 +78,10 @@ Read `ARCHITECTURE.md`, `docs/NEXT_DEVELOPMENT.md`, and the relevant wire-format
 - Do not broadcast, deploy, append dictionary entries, grant delegations, or spend gas without a specific user-initiated approval in the actual wallet/action flow. Never mistake unsigned calldata for a mined transaction.
 - Protocol readers should reconstruct ledger artifacts from ordinary public node/RPC data, independent of a particular wallet, browser extension, or proprietary index.
 
+## Discoverability of user-facing tools
+
+- Every new standalone reader, utility, one-off feature that becomes reusable, or currency portal must be reachable from the main Tools menu. Add a clear card for a standalone tool or use the shared ecosystem currency dropdown; do not require a remembered deep link. A linked landing page must work without prefilled query parameters and should accept the relevant identifier or input itself. Verify navigation from the live Tools page after deployment.
+
 ## Release version and static-cache policy
 
 - The **only canonical application release number** is `js/chisel.version.js`. For every completed logical update published to `main`, increment its patch number before declaring the change done. Do not keep separate numeric application versions in `js/app.js`, page titles, or tool pages. This is an application release marker, not a ledger protocol/version marker.

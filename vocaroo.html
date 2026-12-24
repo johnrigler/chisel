@@ -4,8 +4,8 @@
 <meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'self'; style-src 'self'; connect-src https://media.vocaroo.com https://rigler.org; media-src https://media.vocaroo.com blob:; base-uri 'none'; form-action 'none'; object-src 'none'">
 <title>Audio · Chisel</title>
 <link rel="stylesheet" href="chisel.bitcoin-view.css?rev=20261221-bitcoin-pow-v21100">
-<link rel="stylesheet" href="chisel.vocaroo.css?rev=20261224-vocaroo-v21121">
-<script defer src="js/chisel.vocaroo.js?rev=20261224-vocaroo-v21121"></script>
-</head><body><header class="top"><a href="index.html?ecosystem=bitcoin">← Chisel</a><span>Audio</span></header>
-<main><p class="eyebrow">AUDIO · OFF-CHAIN MEDIA</p><h1>Vocaroo recording</h1><div id="vocaroo-reader"></div>
+<link rel="stylesheet" href="chisel.vocaroo.css?rev=20261224-tools-directory-v21124">
+<script defer src="js/chisel.vocaroo.js?rev=20261224-tools-directory-v21124"></script>
+</head><body><header class="top"><a href="index.html?mode=tools">← Chisel Tools</a><span>Audio</span></header>
+<main><p class="eyebrow">AUDIO · OFF-CHAIN MEDIA</p><h1>Vocaroo recording</h1><form id="vocaroo-open"><label for="vocaroo-id">Recording URL or ID</label><input id="vocaroo-id" placeholder="https://voca.ro/… or recording ID" autocomplete="off" autocapitalize="none" spellcheck="false" required><button type="submit">Open recording</button><p id="vocaroo-open-status" role="status"></p></form><div id="vocaroo-reader"></div>
 <p class="hint">The recording is hosted independently of the Bitcoin transaction. Save the original MP3 and its checksum receipt. A private FileProxy backup does not write to the ledger or publish the audio.</p></main></body></html>

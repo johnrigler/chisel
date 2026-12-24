@@ -113,15 +113,20 @@
   root.CHISEL_ECOSYSTEM = Object.freeze(api);
 
   function bind() {
-    const doc = root.document, scope = active(), select = doc.getElementById("portalEcosystemSelect");
-    if (select) {
+    const doc = root.document, scope = active();
+    for (const id of ["portalEcosystemSelect", "toolsEcosystemSelect"]) {
+      const select = doc.getElementById(id);
+      if (!select) continue;
       for (const p of profiles) {
         const opt = doc.createElement("option");
         opt.value = p.id; opt.textContent = p.name + " (" + p.ticker + ")";
         select.append(opt);
       }
-      select.value = scope?.id || "";
-      select.addEventListener("change", () => root.location.assign(homeUrl(select.value, root.location.href)));
+      select.value = id === "portalEcosystemSelect" ? scope?.id || "" : "";
+      select.addEventListener("change", () => {
+        if (id === "toolsEcosystemSelect" && !profile(select.value)) return;
+        root.location.assign(homeUrl(select.value, root.location.href));
+      });
     }
     const header = doc.getElementById("portalHeaderScope");
     if (header) header.textContent = scope ? scope.name + " · " + scope.ticker : "Multi-currency";

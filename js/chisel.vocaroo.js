@@ -211,8 +211,27 @@
   root.CHISEL_VOCAROO=Object.freeze({recording,media,readerUrl,fromLinks,mp3Header,hashBlob,receiptFor,backup,listCopies,restore,card});
   const host=root.document?.getElementById("vocaroo-reader");
   if(host){
-    const q=new URLSearchParams(root.location.hash.slice(1)),id=q.get("id")||"",tx=q.get("tx");
-    if(media(id))host.append(card(id,tx,true));
-    else host.textContent="No valid Vocaroo recording ID supplied.";
+    const form=root.document.getElementById("vocaroo-open");
+    const input=root.document.getElementById("vocaroo-id");
+    const message=root.document.getElementById("vocaroo-open-status");
+    function renderReader(){
+      const q=new URLSearchParams(root.location.hash.slice(1)),id=q.get("id")||"",tx=q.get("tx");
+      host.replaceChildren();
+      if(media(id)){
+        if(input)input.value=id;
+        if(message)message.textContent="";
+        host.append(card(id,tx,true));
+      }else host.textContent="Enter a Vocaroo recording URL or ID above.";
+    }
+    if(form&&input)form.addEventListener("submit",event=>{
+      event.preventDefault();
+      const value=input.value.trim(),id=ID.test(value)?value:recording(value);
+      if(!id){if(message)message.textContent="Enter a valid Vocaroo URL or recording ID.";return;}
+      const q=new URLSearchParams(root.location.hash.slice(1));
+      if(q.get("id")===id){if(message)message.textContent="Recording already open.";return;}
+      root.location.hash=new URLSearchParams({id}).toString();
+    });
+    root.addEventListener("hashchange",renderReader);
+    renderReader();
   }
 })(typeof window==="undefined"?globalThis:window);
