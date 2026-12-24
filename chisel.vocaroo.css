@@ -5,3 +5,8 @@
 .chisel-vocaroo-actions button,.chisel-vocaroo-actions a{font:inherit;font-weight:600;padding:.55rem .75rem;min-height:44px;color:#e7ffff;background:#21515a;border:1px solid #5aa7a4;border-radius:8px;cursor:pointer}
 .chisel-vocaroo-actions button:disabled{opacity:.6}
 .chisel-vocaroo-status{font-size:.9rem;color:#b4fbef;margin:.5rem 0 0}
+
+.chisel-vocaroo-checksum {overflow-wrap:anywhere;font-family:monospace;font-size:.82rem}
+.chisel-vocaroo-vault {margin-top:1.25rem;padding:.9rem;border:1px solid currentColor;border-radius:.5rem}
+.chisel-vocaroo-vault input,.chisel-vocaroo-vault select {display:block;max-width:100%;margin:.6rem 0;box-sizing:border-box}
+.chisel-vocaroo-vault input[type=password] {width:100%;padding:.6rem}
