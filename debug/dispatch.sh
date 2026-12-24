@@ -1594,6 +1594,19 @@ if [[ "$status" == current && "$sync_enabled" == true && "$sync_status" == not-n
     exit 0
 fi
 
+# Resume the separately authorized, pinned private media-vault release only
+# after the deployed predecessor has a verified successful receipt.
+if [[ "$status" == current && "$sync_enabled" == true && "$sync_status" == not-needed ]] &&
+   [[ $(git -C "$core" rev-parse "$local_rev:debug/fileproxy-release-1-0-32-v1.ts" 2>/dev/null || true) == ce8abb17101ed68dfc320e4df46527f81ccfb00b ]] &&
+   git -C "$core" show "$local_rev:debug/fileproxy-release-1-0-32-v1.ts" 2>/dev/null |
+       grep -Fxq 'CHISEL FILEPROXY ROLLOUT EXIT CODE=0' &&
+   ! git -C "$core" cat-file -e "$local_rev:debug/fileproxy-release-1-0-33-v1.ts" 2>/dev/null; then
+    if ! bash "$core/debug/dispatch-fileproxy-release-1-0-33.sh" "$core" "$state" "$local_rev"; then
+        printf 'Private media vault rollout needs review.\n' >&2
+    fi
+    exit 0
+fi
+
 # Drain only explicit authenticated Mogwai receipts into the verified private
 # Daisy inbox. No public transcript per personal share; status stays private.
 if [[ "$status" == current && "$sync_enabled" == true && "$sync_status" == not-needed ]] &&
