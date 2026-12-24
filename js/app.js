@@ -898,9 +898,12 @@ function getResolvedOpReturnHexForFee() {
 
   function buildSendBackVout(address, changeUnits, opReturnHex, ipfsField, recipients) {
     const coin = getCoin();
-    const vout = {
-      [address]: coin.unitsToCoin(changeUnits)
-    };
+    const vout = {};
+    // Exact Bitcoin spend: do not manufacture a zero-value change output.
+    // No dust is silently converted to miner fees; selection requires exact zero or non-dust change.
+    if (!(coin.NAME === "bitcoin" && changeUnits === 0 && recipients.length > 0)) {
+      vout[address] = coin.unitsToCoin(changeUnits);
+    }
 
     recipients.forEach(function appendRecipientVout(recipient) {
       vout[recipient.address] = coin.unitsToCoin(recipient.amountUnits);
@@ -1818,6 +1821,7 @@ function getMinimumRequiredFeeUnits(coin, values) {
     setStatusMessage("Verifying input values against previous transaction bytes...", false);
     const selection = await CHISEL.transactionSafety.selectInputs(utxos, {
       loadRaw: loadRaw, expectedScript: expectedScript, recipientUnits: sumRecipientUnits(values.recipients),
+      allowExactSweep: coin.NAME === "bitcoin",
       feeForInputs: function (count) { return Math.max(values.feeUnits, getMinimumRequiredFeeUnits(coin, Object.assign({}, values, { inputCount: count }))); },
       limitForFee: function (fee, count) { return CHISEL.transactionSafety.feeLimit(baseFee, getMinimumRequiredFeeUnits(coin, Object.assign({}, values, { inputCount: count }))); }
     });

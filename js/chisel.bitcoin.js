@@ -8,6 +8,36 @@
     if(bytes.length!==21||bytes[0]!==0)throw Error("Bitcoin Send currently requires mainnet legacy P2PKH addresses.");
     return "76a914"+C.bytesToHex(bytes.slice(1))+"88ac";
   }
+  // Native witness v0 destinations (BIP173); signing inputs remain legacy P2PKH.
+  const BECH32="qpzry9x8gf2tvdw0s3jn54khce6mua7l", GENERATORS=[0x3b6a57b2,0x26508e6d,0x1ea119fa,0x3d4233dd,0x2a1462b3];
+  function witnessV0Script(address){
+    if(typeof address!=="string"||address.length>90||
+       (address!==address.toLowerCase()&&address!==address.toUpperCase()))throw Error("Invalid or mixed-case SegWit address.");
+    const value=address.toLowerCase();
+    if(!value.startsWith("bc1")||value.length<14)throw Error("Expected a Bitcoin mainnet SegWit address.");
+    const data=Array.from(value.slice(3),c=>BECH32.indexOf(c));
+    if(data.some(n=>n<0)||data[0]!==0)throw Error("Only Bitcoin mainnet witness version 0 recipients are supported.");
+    let check=1;
+    for(const n of [3,3,0,2,3,...data]){
+      const top=check>>>25;
+      check=((check&0x1ffffff)<<5)^n;
+      for(let i=0;i<5;i++)if((top>>>i)&1)check^=GENERATORS[i];
+    }
+    if(check!==1)throw Error("Invalid SegWit address checksum.");
+    const bytes=[];let acc=0,bits=0;
+    for(const n of data.slice(1,-6)){
+      acc=(acc<<5)|n;bits+=5;
+      while(bits>=8){bits-=8;bytes.push((acc>>>bits)&255);}
+      acc&=(1<<bits)-1;
+    }
+    if(bits>=5||acc!==0||![20,32].includes(bytes.length))throw Error("Invalid witness v0 program length or padding.");
+    return "00"+bytes.length.toString(16).padStart(2,"0")+C.bytesToHex(new Uint8Array(bytes));
+  }
+  async function outputScriptForAddress(address){
+    if(typeof address!=="string")throw Error("Expected Bitcoin recipient address.");
+    if(/^bc1/i.test(address))return witnessV0Script(address);
+    return scriptFor(address);
+  }
   const READ_APIS=[["mempool.space",API],["blockstream.info","https://blockstream.info/api"]];
   function retryHint(api){
     const seconds=root.CHISEL_NETWORK_DIAGNOSTICS?.retryAfterSeconds?.(api)||0;
@@ -58,7 +88,7 @@
     const inputs=Math.max(1,Number(values.inputCount)||1), extra=Math.max(0,Number(values.extraRecipientCount)||0);
     const data=String(values.opReturnHex||"").length/2;
     // Conservative upper bound for compressed or uncompressed legacy inputs.
-    const bytes=10+180*inputs+34*(1+extra)+(data?12+data:0);
+    const bytes=10+180*inputs+34+43*extra+(data?12+data:0);
     return Math.max(Number(fee)||0,Math.ceil(bytes*FEE_RATE));
   }
   async function createRaw(_client,_values,vin,vout){
@@ -82,7 +112,7 @@
       }
       const units=base.coinToUnits(vout[key]);
       if(units<DUST)throw Error("Bitcoin P2PKH output is below the 546-sat dust threshold.");
-      output(units,await scriptFor(key));
+      output(units,await outputScriptForAddress(key));
     }
     if(!outputs.length)throw Error("Bitcoin transaction needs an output.");
     return "02000000"+C.varInt(inputs.length)+inputs.join("")+C.varInt(outputs.length)+outputs.join("")+"00000000";
@@ -90,8 +120,9 @@
   const coin=Object.assign({},base,{
     ACCOUNT_ONLY:false,CAN_SEND:true,DEFAULT_FEE:"0.00000600",DEFAULT_BURN_AMOUNT:"0.00000600",
     HERO_TEXT:"Legacy P2PKH Bitcoin Send. Public OP_RETURN records, verified inputs, local signing and reviewed broadcast.",
-    HELP_TEXT:"Mainnet legacy P2PKH only (1… addresses). 80-byte OP_RETURN compatibility limit. Default fee estimate: 3 sat/vB with a conservative input size; adjust before review if needed. IPFS CIDs belong in OP_RETURN ASCII, not the Ravencoin IPFS field.",
+    HELP_TEXT:"Inputs: mainnet legacy P2PKH (1… addresses). Recipients: legacy P2PKH or native witness v0 (bc1q…). 80-byte OP_RETURN compatibility limit. Default fee estimate: 3 sat/vB with a conservative input size; adjust before review if needed. IPFS CIDs belong in OP_RETURN ASCII, not the Ravencoin IPFS field.",
     getRequiredFeeUnits:requiredFee,
+    outputScriptForAddress,
     async getAddressUtxos(_client,_values,address){
       await scriptFor(address);
       return readWithFallback("UTXO lookup","/address/"+encodeURIComponent(address)+"/utxo",false,rows=>{

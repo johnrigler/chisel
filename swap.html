@@ -6,7 +6,7 @@
 <meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'self'; style-src 'self'; base-uri 'none'; form-action 'none'; object-src 'none'">
 <title data-chisel-release-title="Swap review">Chisel · Swap review</title>
 <link rel="stylesheet" href="chisel.swap.css?rev=20261224-swap-v21122">
-<script defer src="js/chisel.version.js?rev=20261224-v21122"></script>
+<script defer src="js/chisel.version.js?rev=20261224-v21123"></script>
 <script defer src="vendor/ethers-6.6.0.umd.min.js"></script>
 <script defer src="js/chisel.identity.accounts.js?rev=20261224-bch-cashaddr-v21122"></script>
 <script defer src="js/chisel.swap.js?rev=20261224-swap-v21122"></script>
@@ -38,7 +38,7 @@
 <li>Confirm the sell network is Bitcoin and the receive network is Bitcoin Cash.</li>
 <li>Use your own BCH receiving address. Compare the expected BCH, recommended minimum, total swap fees and the separate BTC miner fee.</li>
 <li>Choose External Wallet Mode if available. Read and verify its final deposit instructions, including the exact amount, address, any required memo or memo-free route, and expiry. A quote or pool address alone is not a payment instruction.</li>
-<li>Only if the official instructions permit using an external wallet and match Chisel’s capabilities, return to Chisel Send. Choose Bitcoin and enter the exact required recipient and amount as a spendable extra recipient, with the exact OP_RETURN ASCII memo if one is required. Independently review all outputs, change and fees before you sign. Never reuse an expired quote or send a plain deposit when a memo is required.</li>
+<li>Only if the official instructions permit using an external wallet and match Chisel’s capabilities, return to Chisel Send. Choose Bitcoin and enter the exact required recipient and amount as a spendable extra recipient, with the exact OP_RETURN ASCII memo if one is required. Chisel can now review native mainnet bc1q recipients, with only legacy P2PKH funding inputs. For a whole-balance payment the recipient plus reviewed miner fee must equal the selected inputs exactly; nonzero dust change is rejected. Independently review all outputs, change and fees before you sign. Never reuse an expired quote or send a plain deposit when a memo is required.</li>
 </ol>
 <a class="button secondary" href="index.html?mode=send">Return to Chisel Send</a>
 <p class="hint">This first version opens a live quote on the official site. It does not generate, store or auto-fill a payment address or memo, sign, broadcast, or perform a swap. THORChain is a separate protocol with liquidity, vault, slippage and refund risks.</p>
