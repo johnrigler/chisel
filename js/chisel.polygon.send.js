@@ -25,9 +25,33 @@
   }
   const local = root.CHISEL_EVM_LOCAL.createLocalWallet(root.ethers);
   const writer = root.CHISEL_EVM_WRITE.createWriter({registry:root.CHISEL_EVM_CONTRACTS, ethers:root.ethers});
+  const walletApi=root.CHISEL_BROWSER_WALLETS, discovery=walletApi?.discovery;
+  const walletSelect=$("polygonSendWallet"), walletRefresh=$("polygonSendRefreshWallets"), walletControls=$("polygonSendWalletControls");
   let provider = null, reviewed = null, generation = 0, busy = false, unresolved = "";
   // Only the loaded local identity has a saveable secret. Never persist it in app storage.
   let loadedSecret = "";
+  function updateWalletControls() {
+    const external=method.value!=="local";
+    walletControls.hidden=!external;
+    $("polygonSendWalletLabel").hidden=!external;
+    walletSelect.disabled=busy||!external;
+    walletRefresh.disabled=busy||!external;
+    key.disabled=busy||external;
+  }
+  function renderWallets(){
+    const previous=walletSelect.value, items=discovery?.list()||[];
+    walletSelect.replaceChildren();
+    const blank=document.createElement("option");
+    blank.value=""; blank.textContent=items.length?"Choose browser wallet":"No browser wallet detected";
+    walletSelect.appendChild(blank);
+    for(const item of items){const option=document.createElement("option");option.value=item.id;option.textContent=item.name;walletSelect.appendChild(option);}
+    if(items.some(item=>item.id===previous))walletSelect.value=previous;
+    updateWalletControls();
+  }
+  walletSelect.onchange=()=>{disconnect();message("Wallet selection changed. Connect again.");};
+  walletRefresh.onclick=()=>{discovery?.refresh();renderWallets();};
+  discovery?.subscribe(renderWallets);
+  discovery?.onChange(item=>{if(provider===item.provider){disconnect();message("Wallet account or network changed. Connect again.");}});
   function updateCredentialButtons() {
     saveKey.disabled = busy || method.value !== "local" || provider !== local || !loadedSecret || !address.value;
     restoreKey.disabled = busy || method.value !== "local";
@@ -120,7 +144,7 @@
   function updateFeeControls() {
     const walletManaged = method.value !== "local";
     [...feeFields, resetFees].forEach(el => el.disabled = busy || walletManaged);
-    if (walletManaged) feeSummary.textContent = "MetaMask sets and reviews fees in its own confirmation.";
+    if (walletManaged) feeSummary.textContent = "The browser wallet sets and reviews fees in its own confirmation.";
   }
   function feeChanged() {
     invalidate();
@@ -134,7 +158,7 @@
   function invalidate() {
     generation++; writer.invalidate(); local.invalidate(); reviewed = null;
     broadcast.disabled = true; preview.hidden = true; preview.textContent = "";
-    feeSummary.textContent = method.value === "local" ? "Review to calculate the fee and maximum POL cost." : "MetaMask sets and reviews fees in its own confirmation.";
+    feeSummary.textContent = method.value === "local" ? "Review to calculate the fee and maximum POL cost." : "The browser wallet sets and reviews fees in its own confirmation.";
   }
   function disconnect() {
     invalidate(); local.lock(); provider = null; loadedSecret = ""; address.value = ""; funds.textContent = "";
@@ -148,6 +172,7 @@
     broadcast.disabled = value || !reviewed;
     updateCredentialButtons();
     updateFeeControls();
+    updateWalletControls();
   }
   function sync() {
     const active = document.body.dataset.sendNetwork === "polygon";
@@ -173,6 +198,7 @@
   function loadSecret(value) {
     disconnect();
     method.value = "local";
+    updateWalletControls();
     // Preserve the canonical 32-byte secret rather than a network-specific WIF.
     const candidate = root.CHISEL_EVM_LOCAL.walletFromKey(value,root.ethers);
     assertIndexed(candidate.address);
@@ -226,7 +252,7 @@
     if (document.body.dataset.sendNetwork === "polygon") takeDraft(event.detail.content);
   });
   key.addEventListener("input", () => { disconnect(); message("Key changed. Load key to continue."); });
-  method.addEventListener("change", () => { disconnect(); key.value = ""; updateFeeControls(); message("Connect the selected signing method."); });
+  method.addEventListener("change", () => { disconnect(); key.value = ""; updateFeeControls(); updateWalletControls(); message("Connect the selected signing method."); });
   clear.onclick = () => { disconnect(); key.value = ""; message("Identity cleared."); };
   text.addEventListener("input", updateText);
   load.onclick = async function() {
@@ -236,15 +262,16 @@
       if (method.value === "local") {
         if (key.value.trim()) loadSecret(key.value);
         if (!provider || provider !== local) throw Error("Enter a 64-hex private key or WIF.");
-      } else {
-        disconnect();
-        const injected = root.ethereum;
-        provider = injected && ((injected.providers || []).find(p => p.isMetaMask) || injected);
-        if (!provider) throw Error("No injected wallet. Open Chisel in the MetaMask browser.");
-      }
-      const connected = await writer.connect(provider);
+      } else disconnect();
+      const chosen=method.value==="local"?provider:discovery?.list().find(item=>item.id===walletSelect.value)?.provider;
+      if(!chosen)throw Error("Choose a browser wallet. Open Chisel in a wallet-enabled browser if none is detected.");
+      const token=generation;
+      const connected = await writer.connect(chosen);
+      if (chosen!==local) await walletApi.verifyConnection(chosen,connected);
+      if(token!==generation || (chosen!==local && discovery?.list().find(item=>item.id===walletSelect.value)?.provider!==chosen)) throw Error("Wallet choice changed. Connect again.");
       if (connected.chainId !== 137) throw Error("Select Polygon mainnet (137) in your wallet.");
       assertIndexed(connected.from);
+      provider=chosen;
       address.value = connected.from;
       headerUpdate();
       message("Connected to Polygon. Enter a record and review.");
@@ -273,6 +300,7 @@
       const data = root.CHISEL_EVM_SHARE.encodeText(text.value).hex;
       const result = await writer.prepare(provider,{deploymentId:"chisel.polygon.137",functionName:"logRecord",args:{logData:data}});
       $("polygonSendBytes").textContent = new TextEncoder().encode(text.value).length + " UTF-8 bytes";
+      if(token!==generation || result.from.toLowerCase()!==address.value.toLowerCase()) throw Error("Wallet account changed. Connect again.");
       assertIndexed(result.from);
       const fees = provider === local ? await local.quote({from:result.from,to:result.to,data:result.data,value:result.value},result.gasEstimate, {
         priorityGwei:priority.value, maxFeeGwei:maxFee.value, gasLimit:gasLimit.value
@@ -336,6 +364,7 @@
     url.searchParams.delete("qrKey");
     root.history.replaceState(root.history.state,"",url.href);
   }
+  renderWallets();discovery?.refresh();renderWallets();
   sync();
   updateText();
   updateCredentialButtons();

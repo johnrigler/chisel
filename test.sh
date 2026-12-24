@@ -67,6 +67,9 @@ case "${1:-all}" in
     node --check js/chisel.evm.contracts.js
     node --check js/chisel.evm.write.js
     node --check js/chisel.evm.write.ui.js
+    node --check js/chisel.browser-wallets.js
+    node --check js/chisel.browser-wallets.ui.js
+    node --check js/chisel.polygon.send.js
     node --check tools/evmFactory/factory.js
     node --check tools/evmFactory/app.js
     node --check js/chisel.evm.chisel.js

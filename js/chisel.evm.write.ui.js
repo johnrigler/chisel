@@ -91,48 +91,15 @@
     }
   ];
 
-  function addWallet(provider, name, id) {
-    if (!provider || typeof provider.request !== "function" ||
-        wallets.some(function (entry) { return entry.provider === provider; })) return;
-    const item = {
-      provider, name: String(name || "Injected EVM wallet").slice(0, 80),
-      id: String(id || "wallet-" + wallets.length)
-    };
-    if (wallets.some(function (entry) { return entry.id === item.id; })) item.id += "-" + wallets.length;
-    wallets.push(item);
-    if (typeof provider.on === "function") {
-      provider.on("accountsChanged", function () {
-        panels.forEach(function (panel) { panel.disconnect("Wallet account changed. Reconnect and review again."); });
-      });
-      provider.on("chainChanged", function () {
-        panels.forEach(function (panel) { panel.disconnect("Wallet network changed. Reconnect and review again."); });
-      });
-      provider.on("disconnect", function () {
-        panels.forEach(function (panel) { panel.disconnect("Wallet disconnected. Reconnect and review again."); });
-      });
-    }
+  const walletApi=root.CHISEL_BROWSER_WALLETS, discovery=walletApi?.discovery;
+  const localItem=local?{provider:local,name:"Chisel local key (Polygon)",id:"local"}:null;
+  function syncWallets(){
+    wallets.splice(0,wallets.length,...(discovery?.list()||[]),...(localItem?[localItem]:[]));
+    panels.forEach(panel=>panel.renderWallets());
   }
-
-  function injectedWalletName(provider) {
-    if (provider && (provider.isBackpack || provider.isBackpackWallet)) return "Backpack";
-    if (provider && provider.isMetaMask) return "MetaMask";
-    return "Injected wallet";
-  }
-
-  function discover() {
-    if (root.backpack && root.backpack.ethereum) addWallet(root.backpack.ethereum, "Backpack", "backpack");
-    if (root.ethereum) addWallet(root.ethereum, injectedWalletName(root.ethereum), "injected");
-    if (local) addWallet(local, "Chisel local key (Polygon)", "local");
-    panels.forEach(function (panel) { panel.renderWallets(); });
-    root.dispatchEvent(new Event("eip6963:requestProvider"));
-  }
-
-  root.addEventListener("eip6963:announceProvider", function (event) {
-    const detail = event.detail || {};
-    if (!detail.provider) return;
-    addWallet(detail.provider, detail.info && detail.info.name, detail.info && detail.info.uuid);
-    panels.forEach(function (panel) { panel.renderWallets(); });
-  });
+  function discover(){discovery?.refresh();syncWallets();}
+  discovery?.subscribe(syncWallets);
+  discovery?.onChange((item,type)=>panels.forEach(panel=>panel.providerChanged(item.provider,type)));
 
   function createPanel(config) {
     const get = function (suffix) {
@@ -167,7 +134,12 @@
       const select = get("Wallet");
       const previous = select.value;
       select.replaceChildren();
-      wallets.filter(wallet => wallet.id !== "local" || config.prefix === "chisel").forEach(function (wallet) {
+      const choices=wallets.filter(wallet => wallet.id !== "local" || config.prefix === "chisel");
+      if(choices.length){
+        const blank=root.document.createElement("option");
+        blank.value="";blank.textContent="Choose wallet";select.appendChild(blank);
+      }
+      choices.forEach(function (wallet) {
         const option = root.document.createElement("option");
         option.value = wallet.id;
         option.textContent = wallet.name;
@@ -216,6 +188,7 @@
           if (!local.address) throw Error("Enter a 64-hex private key or WIF in the local signing field.");
         }
         const connected = await writer.connect(wallet.provider);
+        if(wallet.provider!==local)await walletApi.verifyConnection(wallet.provider,connected);
         if (token !== revision || selectedWallet() !== wallet) return;
         connection = {wallet, from: connected.from, chainId: connected.chainId};
         const funds = wallet.provider === local ? " · " + await local.balance() + " POL" : "";
@@ -259,6 +232,7 @@
         const token = revision;
         const review = await writer.prepare(wallet.provider, config.parameters(get));
         if (token !== revision || !connection || connection.wallet !== wallet) return;
+        if(review.from.toLowerCase()!==connection.from.toLowerCase() || review.chainId!==connection.chainId){disconnect("Wallet account or network changed. Reconnect and review.");return;}
         const fees = wallet.provider === local ? await local.quote({from:review.from,to:review.to,data:review.data,value:review.value}, review.gasEstimate) : undefined;
         if (token !== revision || !connection || connection.wallet !== wallet) { if (fees) local.invalidate(); return; }
         get("Review").textContent = JSON.stringify({
@@ -308,7 +282,10 @@
       } catch (error) { status(error.message || String(error), "bad"); }
     });
 
-    return Object.freeze({disconnect, renderWallets, invalidate});
+    function providerChanged(provider,type){
+      if(connection?.wallet.provider===provider)disconnect("Wallet "+(type==="chainChanged"?"network":type==="accountsChanged"?"account":"connection")+" changed. Reconnect and review again.");
+    }
+    return Object.freeze({disconnect, renderWallets, invalidate,providerChanged});
   }
 
   configurations.forEach(function (config) { panels.push(createPanel(config)); });

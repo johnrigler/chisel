@@ -83,6 +83,23 @@ a { color: #a5b4fc; }
     </div>
   </nav>
 
+  <section class="panel" id="browserWallet">
+    <h2>Browser wallet (Ethereum / Polygon)</h2>
+    <p class="muted">Connect MetaMask, Backpack, or another compatible EVM extension to view its public address and current chain. Select Connect yourself; Chisel never asks the extension for a seed or private key.</p>
+    <label for="browserWalletSelect">Browser wallet</label>
+    <select id="browserWalletSelect"><option value="">Detecting wallets…</option></select>
+    <div class="actions">
+      <button id="browserWalletRefresh" type="button">REFRESH WALLETS</button>
+      <button id="browserWalletConnect" class="primary" type="button" disabled>CONNECT WALLET</button>
+      <button id="browserWalletDisconnect" type="button" disabled>DISCONNECT HERE</button>
+    </div>
+    <p id="browserWalletStatus" role="status" class="muted">Choose a wallet, then Connect.</p>
+    <code id="browserWalletPublic" aria-live="polite"></code>
+    <p id="browserWalletChiselComparison" class="muted" aria-live="polite"></p>
+    <p class="muted">This connection is separate from your signed Chisel identity. An outside game requests its own account permission; Chisel cannot sign in to another website on your behalf. In Polygon Send, you can select the extension as a signer and review before broadcasting.</p>
+    <div class="actions"><a class="navButton" href="index.html?ecosystem=ethereum">ETHEREUM</a><a class="navButton" href="index.html?mode=send&amp;coin=polygon&amp;chain=137">POLYGON SEND</a></div>
+  </section>
+
   <section class="panel">
     <h2>Create or recover</h2>
     <div class="actions">
@@ -216,7 +233,7 @@ a { color: #a5b4fc; }
   </section>
 </main>
 
-<script src="js/chisel.version.js?rev=20261224-v21128"></script>
+<script src="js/chisel.version.js?rev=20261224-v21129"></script>
 <script src="vendor/ethers-6.6.0.umd.min.js"></script>
 <script src="js/chisel.js?rev=20261017-security1"></script>
 <script src="js/chisel.sign.js?rev=20261209-shared-keys-v2982"></script>
@@ -731,5 +748,7 @@ a { color: #a5b4fc; }
   }
 })();
 </script>
+<script src="js/chisel.browser-wallets.js?rev=20261224-browser-wallet-v21129"></script>
+<script src="js/chisel.browser-wallets.ui.js?rev=20261224-browser-wallet-v21129"></script>
 </body>
 </html>

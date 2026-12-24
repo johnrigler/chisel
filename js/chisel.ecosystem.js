@@ -11,8 +11,8 @@
       ["WhatsOnChain","https://whatsonchain.com/"], ["Twetch","https://twetch.com/"]]},
     {id:"polygon", name:"Polygon", ticker:"POL", coin:"evm", chain:137, about:"Explore Polygon mainnet calldata, contracts, Gomez, Jethro, Chisel and Thunderwords. The Polygon workbench remains available for contract inspection and wallet-reviewed writes.", links:[
       ["Chisel address explorer","polygon.html"],["PolygonScan","https://polygonscan.com/"]]},
-    {id:"ethereum", name:"Ethereum", ticker:"ETH", coin:"evm", chain:1, about:"Explore loaded Ethereum mainnet records. Only records identified as chain ID 1 appear here; Chisel's current Polygon catalogs are not Ethereum indexes. Coverage may be empty.", links:[
-      ["Etherscan","https://etherscan.io/"]]},
+    {id:"ethereum", name:"Ethereum", ticker:"ETH", coin:"evm", chain:1, about:"Explore loaded Ethereum mainnet records. Only records identified as chain ID 1 appear here; Chisel's current Polygon catalogs are not Ethereum indexes. Coverage may be empty. The Ethereum identity can also connect a browser wallet; applications request their own wallet permission.", links:[
+      ["Etherscan","https://etherscan.io/"],["Ethereum browser-wallet identity","identity.html#browserWallet"],["Orthoverse (official game)","https://orthoverse.land/play/"]]},
     {id:"bitcoin", name:"Bitcoin", ticker:"BTC", coin:"bitcoin", about:"Browse Bitcoin mainnet content, OP_RETURN records and Thunderwords.", links:[["Chisel address explorer","bitcoin.html"],["Mempool.space","https://mempool.space/"]]},
     {id:"litecoin", name:"Litecoin", ticker:"LTC", coin:"litecoin", about:"Browse Litecoin public content and Thunderwords.", links:[["Explorer","https://blockchair.com/litecoin"]]},
     {id:"digibyte", name:"DigiByte", ticker:"DGB", coin:"digibyte", about:"Browse DigiByte public records and Chisel's address-based Thunderwords.", links:[]},
