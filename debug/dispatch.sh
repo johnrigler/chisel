@@ -1607,6 +1607,18 @@ if [[ "$status" == current && "$sync_enabled" == true && "$sync_status" == not-n
     exit 0
 fi
 
+# Apply the reviewed Content Guard release after verified v1.0.33 receipt.
+if [[ "$status" == current && "$sync_enabled" == true && "$sync_status" == not-needed ]] &&
+   [[ $(git -C "$core" rev-parse "$local_rev:debug/fileproxy-release-1-0-33-v1.ts" 2>/dev/null || true) == 04d26fd8ce8ccdefa7940771e92f26b8e98476d8 ]] &&
+   git -C "$core" show "$local_rev:debug/fileproxy-release-1-0-33-v1.ts" 2>/dev/null |
+       grep -Fxq 'CHISEL FILEPROXY ROLLOUT EXIT CODE=0' &&
+   ! git -C "$core" cat-file -e "$local_rev:debug/fileproxy-release-1-0-34-v1.ts" 2>/dev/null; then
+    if ! bash "$core/debug/dispatch-fileproxy-release-1-0-34.sh" "$core" "$state" "$local_rev"; then
+        printf 'Content Guard rollout needs review.\n' >&2
+    fi
+    exit 0
+fi
+
 # Reconcile the operator-requested pinned legacy LTC/RVN records using only
 # existing Git custody, no ledger scanning or alternative archive trees.
 if [[ "$status" == current && "$sync_enabled" == true && "$sync_status" == not-needed ]] &&
