@@ -1619,6 +1619,15 @@ if [[ "$status" == current && "$sync_enabled" == true && "$sync_status" == not-n
     exit 0
 fi
 
+# Run an aggregate local custody audit, without retrieving transaction blobs.
+if [[ "$status" == current && "$sync_enabled" == true && "$sync_status" == not-needed ]] &&
+   ! git -C "$core" cat-file -e "$local_rev:debug/content-guard-audit-v1.ts" 2>/dev/null; then
+    if ! bash "$core/debug/dispatch-content-guard-audit.sh" "$core" "$state" "$local_rev"; then
+        printf 'Content Guard metadata audit needs review.\n' >&2
+    fi
+    exit 0
+fi
+
 # Reconcile the operator-requested pinned legacy LTC/RVN records using only
 # existing Git custody, no ledger scanning or alternative archive trees.
 if [[ "$status" == current && "$sync_enabled" == true && "$sync_status" == not-needed ]] &&
