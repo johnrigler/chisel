@@ -82,3 +82,36 @@ test('unknown EVM contracts and ordinary transfers still need content evidence',
   const message = {coin:'evm', summary:{opReturnText:'An intentional message'}};
   assert.equal(ctx.portalRowIsVisible(message,filter()),true);
 });
+
+test('PSVTEST exclusion matches the three exported records, including catalog-only rows, and is not restricted to BSV', async()=>{
+  vm.runInContext(await readFile(new URL('../js/chisel.bitcoin-visibility.js',import.meta.url),'utf8'),ctx);
+  const records=[
+    ['e5fa1cac6b4aa3409d69bec8616c8e2ac18615c86242b962365964228b293cca','PSVTEST|1|BSV|1798118551|567112046'],
+    ['9bb06eb8554d3a094fb14bca08ee05b39563c7a1e76e89d9306c94a16d65ef1b','PSVTEST|1|BSV|1798118553|567112048'],
+    ['1fdcd76f97a16041c85ce0238755901d4c94385229b78f5327ab4746ebd11719','PSVTEST|1|BSV|1798118552|567112047']
+  ];
+  const prefs=ctx.CHISEL_BITCOIN_VISIBILITY.prefs;
+  const hidden=filter({contentOnly:false,bitcoinVisibility:prefs.snapshot()});
+  for(const [txid,text] of records){
+    for(const coin of ['bsv','ecash','mvc','evm']){
+      const row={coin,txid,summary:{title:text,blockHeight:981244}};
+      assert.equal(ctx.portalRowIsVisible(row,hidden),false);
+      row.summary.opReturnText=text;
+      assert.equal(ctx.portalRowIsVisible(row,hidden),false);
+      assert.equal(ctx.portalRowIsVisible(row,filter({bitcoinVisibility:{...prefs.snapshot(),psvtest:false}})),true);
+    }
+  }
+  assert.equal(ctx.portalRowIsVisible({coin:'bsv',summary:{title:'A note',opReturnText:'Discuss PSVTEST|1|BSV|1798118551|567112046'}},hidden),true);
+  assert.equal(ctx.portalRowIsVisible({coin:'bsv',draftRecord:{},summary:{title:records[0][1]}},hidden),true);
+  const cache=new WeakMap();
+  ctx.portalRowCacheFor=row=>{if(!cache.has(row))cache.set(row,{});return cache.get(row);};
+  let reads=0;
+  ctx.extractOutputs=raw=>{reads++;return raw.outputs;};
+  const mutable={coin:'bsv',summary:{title:'Transaction'},raw:{outputs:[{opReturnText:records[0][1]}]}};
+  assert.equal(ctx.portalRowIsVisible(mutable,hidden),false);
+  assert.equal(ctx.portalRowIsVisible(mutable,hidden),false);
+  assert.equal(reads,1);
+  mutable.raw={outputs:[{opReturnText:'Human message'}]};
+  assert.equal(ctx.portalRowIsVisible(mutable,hidden),true);
+  assert.equal(reads,2);
+});

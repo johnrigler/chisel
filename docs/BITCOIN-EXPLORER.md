@@ -73,7 +73,14 @@ card and **Unhide** beside the saved item to restore it. A record can still be
 opened directly while hidden from the history. Settings are shared by the
 Portal and Explorer on the same origin and browser profile, not across
 devices; they do not change transaction totals, the linked archive, or the
-ledger. The group filter remains independent of individual hides.
+ledger. The group filters remain independent of individual hides.
+
+**Hide PSVTEST (all currencies)** is enabled by default beside ProofOfWork.me.
+It matches the complete version-one message `PSVTEST|1|<currency>|<digits>|<digits>`,
+regardless of the record’s chain, year, block or transaction ID. A mention of
+PSVTEST in ordinary prose is not a match. Uncheck it to restore these rows.
+The Portal stream and gallery use the same filter; direct record access and
+archive custody remain intact.
 
 ## Vocaroo
 

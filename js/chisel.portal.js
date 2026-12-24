@@ -5097,8 +5097,30 @@
     return portalRowHasContent(row);
   }
 
+  function portalPsvTestForRow(row) {
+    const match=window.CHISEL_BITCOIN_VISIBILITY?.isPsvTestText;
+    if(!match || row.draftRecord) return false;
+    const s=row.summary||{};
+    const texts=[s.opReturnText,s.originalText,s.cleanText];
+    // Catalog titles can hold the exact message before hydration. Do not
+    // treat a mention in prose, a note or a generic title as a test payload.
+    if(texts.some(match)) return true;
+    if(!texts.some(t=>typeof t==="string"&&t.trim()) && match(s.title)) return true;
+    if(!row.raw) return false;
+    // Cache only native decoding; reevaluate summary fields after enrichment.
+    const cache=portalRowCacheFor(row);
+    if(cache.psvTestRaw!==row.raw){
+      const d=rawDecodedForRow(row)||{};
+      cache.psvTestRaw=row.raw;
+      cache.psvTestRecord=[d.message,d.text,d.body].some(match) ||
+        extractOutputs(row.raw).some(o=>match(o.opReturnText));
+    }
+    return cache.psvTestRecord;
+  }
+
   function portalRowIsVisible(row, filter) {
     const preferences=filter.bitcoinVisibility;
+    if(preferences?.psvtest && portalPsvTestForRow(row)) return false;
     if(preferences && canonicalCoinForRow(row)==="bitcoin" &&
       (preferences.records.has(String(row.txid || "").toLowerCase()) ||
         preferences.pow && (!!proofOfWorkForRow(row) || proofOfWorkHints(row).length))) return false;

@@ -120,8 +120,8 @@
     const preferences=visibility?.prefs.snapshot();
     const rows=[];
     let removed=0;
-    for(const [id,{node,data,pow,direct}] of cards){
-      const hidden=Boolean(preferences?.records.has(id)||preferences?.pow&&pow);
+    for(const [id,{node,data,pow,psvtest,direct}] of cards){
+      const hidden=Boolean(preferences?.records.has(id)||preferences?.pow&&pow||preferences?.psvtest&&psvtest);
       node.hidden=hidden&&!direct;
       if(node.hidden)removed++;
       else rows.push(data);
@@ -390,7 +390,7 @@
       }));
       article.append(controls);
     }
-    return {node:article,data,pow:Boolean(pow),direct};
+    return {node:article,data,pow:Boolean(pow),psvtest:contents.some(p=>visibility?.isPsvTestText(p.text)),direct};
   }
   function feature(items,address){
     const post=latestYoutube(items,address);
