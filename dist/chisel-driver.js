@@ -4317,6 +4317,7 @@ var ChiselNoble = (() => {
       total = sum(selected.map(function (row) { return row.satoshis; }));
       const fee = opts.feeForInputs(selected.length);
       checkFee(fee, opts.limitForFee(fee, selected.length));
+      if (opts.allowExactSweep === true && opts.recipientUnits > 0 && total === sum([opts.recipientUnits, fee])) return { utxos: selected, totalUnits: total, feeUnits: fee };
       if (total >= sum([opts.recipientUnits, fee, opts.minimumChange || 547])) return { utxos: selected, totalUnits: total, feeUnits: fee };
     }
     throw new Error('Not enough verified balance for the recipients, fee, and non-dust change.');
@@ -4327,6 +4328,10 @@ var ChiselNoble = (() => {
     for (const key of Object.keys(vout)) {
       if (key === 'ipfs') continue; // Node-specific zero-value IPFS output is displayed verbatim in review.
       if (key === 'data') { outputs.push({ script: C.buildOpReturnScript(vout[key]), value: 0 }); continue; }
+      if (typeof coin.outputScriptForAddress === "function") {
+        outputs.push({script: await coin.outputScriptForAddress(key), value: coin.coinToUnits(vout[key]), address:key});
+        continue;
+      }
       const payload = await C.base58CheckDecode(key);
       if (payload.length !== 21) throw new Error('Only plain P2PKH address outputs are supported.');
       outputs.push({ script: '76a914' + C.bytesToHex(payload.slice(1)) + '88ac', value: coin.coinToUnits(vout[key]), address: key });
