@@ -1607,6 +1607,16 @@ if [[ "$status" == current && "$sync_enabled" == true && "$sync_status" == not-n
     exit 0
 fi
 
+# Reconcile the operator-requested pinned legacy LTC/RVN records using only
+# existing Git custody, no ledger scanning or alternative archive trees.
+if [[ "$status" == current && "$sync_enabled" == true && "$sync_status" == not-needed ]] &&
+   ! git -C "$core" cat-file -e "$local_rev:debug/legacy-ltc-rvn-import-v1.ts" 2>/dev/null; then
+    if ! bash "$core/debug/dispatch-legacy-ltc-rvn-import.sh" "$core" "$state" "$local_rev"; then
+        printf 'Legacy LTC/RVN import needs review.\n' >&2
+    fi
+    exit 0
+fi
+
 # Drain only explicit authenticated Mogwai receipts into the verified private
 # Daisy inbox. No public transcript per personal share; status stays private.
 if [[ "$status" == current && "$sync_enabled" == true && "$sync_status" == not-needed ]] &&
