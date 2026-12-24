@@ -71,3 +71,42 @@ test('withdrawn record does not fetch raw archive bytes', async()=>{
   assert.equal(nodes['archive-status'].textContent,'Content unavailable.');
   assert.deepEqual(calls,['data/index/archive-v2/bsv/1/1000.json']);
 });
+
+test('block cards prioritize categorized records and reject stale metadata',()=>{
+  const {blockCards}=globalThis.CHISEL_ARCHIVE_V2;
+  const b='b'.repeat(64),c='c'.repeat(64),rev='d'.repeat(40);
+  const catalog={revision:rev,records:{[txid]:{kind:'text',title:'Memory',text:'你好'},[b]:{kind:'image'}}};
+  const rows=blockCards([txid,b,c],catalog,rev);
+  assert.deepEqual(rows.map(x=>x.kind),['image','text','generic']);
+  assert.equal(rows[1].text,'你好');
+  assert.equal(blockCards([txid],catalog,'e'.repeat(40))[0].kind,'generic');
+});
+
+test('block page renders adjacent metadata, excludes withdrawn, and reloads on a new revision',async()=>{
+  const {readFileSync}=await import('node:fs');
+  const {runInNewContext}=await import('node:vm');
+  const make=()=>({children:[],textContent:'',attrs:{},append(x){this.children.push(x);},replaceChildren(){this.children=[];},setAttribute(k,v){this.attrs[k]=v;}});
+  const nodes=Object.fromEntries(['archive-source','archive-nav','archive-status','archive-record','archive-preview'].map(n=>[n,make()]));
+  const b='b'.repeat(64),c='c'.repeat(64),rev='d'.repeat(40);
+  nodes['archive-source'].textContent=JSON.stringify({rawBase:'https://raw.githubusercontent.com/johnrigler/chisel_2026/'+rev+'/',revision:rev});
+  const calls=[],events={};let reloads=0;
+  const location={hash:'#bsv/1000',href:'https://example.test/#bsv/1000',reload(){reloads++;}};
+  const context={Uint8Array,TextDecoder,URL,URLSearchParams,AbortController,location,
+    addEventListener(n,f){events[n]=f;},setInterval(){},
+    document:{visibilityState:'visible',getElementById:n=>nodes[n],createElement:make,addEventListener(n,f){events[n]=f;}},
+    CHISEL_CONTENT_GUARD:{available:async(id)=>id!==c},
+    async fetch(url){calls.push(url);
+      if(url.endsWith('revision.json'))return new Response(JSON.stringify({revision:'e'.repeat(40)}));
+      if(url.endsWith('.summary.json'))return new Response(JSON.stringify({revision:rev,records:{[txid]:{kind:'text',title:'Memory',text:'<script>safe text</script>'},[c]:{kind:'image'}}}));
+      return new Response(JSON.stringify({[txid]:1,[b]:1,[c]:1}));
+    }};
+  runInNewContext(readFileSync(new URL('../js/chisel.archive.v2.js',import.meta.url),'utf8'),context);
+  for(let i=0;i<30&&!nodes['archive-record'].children.length;i++)await new Promise(r=>setTimeout(r,5));
+  assert.match(nodes['archive-preview'].children[0].textContent,/2 archived · 1 categorized · 1 generic/);
+  const card=nodes['archive-record'].children[0].children[0];
+  assert.equal(card.children[2].textContent,'<script>safe text</script>');
+  assert.equal(nodes['archive-record'].children[1].children[1].children.length,1);
+  assert.deepEqual(calls,['data/index/archive-v2/bsv/1/1000.json','data/index/archive-v2/bsv/1/1000.summary.json']);
+  await events.visibilitychange();
+  assert.equal(reloads,1);
+});

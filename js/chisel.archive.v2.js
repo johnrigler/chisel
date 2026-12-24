@@ -49,7 +49,18 @@ function recordLinks(messages){
   }
   return [...urls];
 }
-root.CHISEL_ARCHIVE_V2=Object.freeze({parse,fileOf,claimedIdentity,recordLinks});
+const blockKinds=['image','text','json','yaml','code','file','encrypted'];
+function blockCards(ids, catalog, revision){
+  const rows=catalog?.revision===revision&&catalog.records&&typeof catalog.records==='object'?catalog.records:{};
+  return ids.map(id=>{
+    const r=rows[id];
+    const kind=blockKinds.includes(r?.kind)?r.kind:'generic';
+    return {id,kind,title:kind==='generic'?'Archived transaction':String(r.title||r.label||(kind==='image'?'View archived image':kind[0].toUpperCase()+kind.slice(1)+' record')).slice(0,120),
+      text:kind==='generic'?'':typeof r.text==='string'?r.text.slice(0,240):'',
+      bytes:kind!=='generic'&&Number.isSafeInteger(r.bytes)&&r.bytes>=0?r.bytes:null};
+  }).sort((a,b)=>(blockKinds.includes(a.kind)?blockKinds.indexOf(a.kind):99)-(blockKinds.includes(b.kind)?blockKinds.indexOf(b.kind):99)||a.id.localeCompare(b.id));
+}
+root.CHISEL_ARCHIVE_V2=Object.freeze({parse,fileOf,claimedIdentity,recordLinks,blockCards});
 if(typeof document==='undefined')return;
 const data=document.getElementById('archive-source');
 if(!data)return;
@@ -104,7 +115,37 @@ async function show(){
     if(!txid){
       const ids=Object.keys(records).sort(), visible=[];
       for(const id of ids){if(await root.CHISEL_CONTENT_GUARD.available(id))visible.push(id);if(ctl.signal.aborted)return;}
-      links(visible,id=>'#'+network+'/'+height+'/'+id);status.textContent='Archived transactions';return;
+      const summaryPath=base+network+'/'+Math.floor(height/1000)+'/'+height+'.summary.json';
+      let catalog=null;
+      try{catalog=await json(summaryPath,ctl.signal);}catch(_){}
+      if(ctl.signal.aborted)return;
+      const rows=blockCards(visible,catalog,source.revision);
+      const haveCatalog=catalog?.revision===source.revision;
+      const described=rows.filter(r=>r.kind!=='generic').length;
+      const counts=new Map();for(const r of rows)counts.set(r.kind,(counts.get(r.kind)||0)+1);
+      const tally=document.createElement('p');tally.className='archive-block-counts';
+      tally.textContent=rows.length+' archived · '+described+' categorized · '+(rows.length-described)+' generic'+
+        (described?' | '+blockKinds.filter(k=>counts.has(k)).map(k=>counts.get(k)+' '+k).join(' · '):'');
+      preview.append(tally);
+      const grid=document.createElement('section');grid.className='archive-block-cards';
+      for(const row of rows.filter(r=>r.kind!=='generic')){
+        const card=document.createElement('article');card.className='archive-block-card';card.setAttribute('data-kind',row.kind);
+        const label=document.createElement('small');label.textContent=row.kind.toUpperCase()+(row.bytes!==null?' · '+row.bytes.toLocaleString()+' bytes':'');card.append(label);
+        link(card,row.title,'#'+network+'/'+height+'/'+row.id);
+        if(row.text){const p=document.createElement('p');p.textContent=row.text;card.append(p);}
+        const id=document.createElement('small');id.textContent=row.id.slice(0,12)+'…';card.append(id);
+        grid.append(card);
+      }
+      out.append(grid);
+      const generic=rows.filter(r=>r.kind==='generic');
+      if(generic.length){
+        const details=document.createElement('details'), heading=document.createElement('summary');
+        heading.textContent='Other archived transactions ('+generic.length+')';details.append(heading);details.open=described===0;
+        const ul=document.createElement('ul');for(const r of generic){const li=document.createElement('li');link(li,r.id,'#'+network+'/'+height+'/'+r.id);ul.append(li);}
+        details.append(ul);out.append(details);
+      }
+      status.textContent=haveCatalog?'Archived block · revision '+String(source.revision).slice(0,8):'Archived block · descriptions not available for this revision';
+      return;
     }
     await root.CHISEL_CONTENT_GUARD.requireAvailable(txid);if(ctl.signal.aborted)return;
     const path=fileOf(route,records[txid]);if(!path)throw Error('Transaction is not in the pinned block catalog.');
@@ -169,5 +210,23 @@ async function show(){
     }catch(e){const p=document.createElement('p');p.textContent='Shared interpretation unavailable. The archived JSON remains readable.';preview.append(p);}
   }catch(e){if(!ctl.signal.aborted)status.textContent=e.message;}
 }
-root.addEventListener('hashchange',show);show();
+root.addEventListener('hashchange',show);
+let revisionCheck=false;
+async function checkRevision(){
+  const route=parse(location.hash);
+  if(revisionCheck||!route?.network||route.height===undefined||route.txid||document.visibilityState==='hidden'||!source.revision||source.rawBase==='./')return;
+  revisionCheck=true;
+  try{
+    const response=await fetch('data/index/archive-v2/revision.json',{cache:'no-store',credentials:'omit'});
+    if(!response.ok)return;
+    const next=await response.json();
+    if(/^[0-9a-f]{40}$/.test(next.revision)&&next.revision!==source.revision)location.reload();
+  }catch(_){}finally{revisionCheck=false;}
+}
+if(typeof document.addEventListener==='function'){
+  document.addEventListener('visibilitychange',checkRevision);
+  root.addEventListener('focus',checkRevision);root.addEventListener('pageshow',checkRevision);
+  if(typeof root.setInterval==='function')root.setInterval(checkRevision,60000);
+}
+show();
 })(typeof globalThis!=='undefined'?globalThis:window);

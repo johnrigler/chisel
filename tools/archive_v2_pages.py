@@ -1,5 +1,6 @@
 """Read-only V2 site builder; marker and Git tree are always revision-pinned."""
 from collections import defaultdict
+import hashlib
 import json
 from pathlib import Path
 import re
@@ -65,6 +66,54 @@ def inventory(entries):
     return networks, accepted
 
 
+
+DISPLAY_KINDS = {"text", "json", "yaml", "code", "image", "file", "encrypted"}
+# Same withdrawn-content fingerprint as the shared reader. Never project its
+# metadata into a public summary; no raw transaction content is read here.
+WITHDRAWN = {"5bd022144af5c5a045aa333a8fad82b9870027ff13b74a77510040c6129c8dd4"}
+
+def block_summaries(catalog, networks):
+    result = defaultdict(dict)
+    def bounded(value, limit):
+        return re.sub(r"[\ud800-\udfff]", "\ufffd", value[:limit]) if isinstance(value, str) else ""
+    for row in catalog.get("transactions", []):
+        if not isinstance(row, dict) or row.get("archivePathBase") != "root":
+            continue
+        path = row.get("rawPath")
+        loc = coordinates(path) if isinstance(path, str) else None
+        if not loc or loc[2] is None or loc[3] not in {"tx", "json"}:
+            continue
+        network, height, txid, fmt = loc
+        mask = networks.get(network, {}).get(height, {}).get(txid, 0)
+        if not mask & (1 if fmt == "tx" else 2) or row.get("txid") != txid:
+            continue
+        summary = row.get("summary")
+        if not isinstance(summary, dict) or summary.get("txid") != txid or summary.get("blockHeight") != height:
+            continue
+        if hashlib.sha256(("chisel-restriction-v1:" + txid).encode()).hexdigest() in WITHDRAWN:
+            continue
+        kind = summary.get("recordKind")
+        if not isinstance(kind, str) or kind not in DISPLAY_KINDS:
+            continue
+        item = {"kind": kind}
+        title = bounded(summary.get("title"), 120)
+        text = bounded(summary.get("opReturnText"), 240)
+        rtype = summary.get("recordType")
+        label = bounded(rtype.get("name"), 100) if isinstance(rtype, dict) else ""
+        if title: item["title"] = title
+        if text and kind in {"text", "json", "yaml", "code"}: item["text"] = text
+        if label: item["label"] = label
+        size = summary.get("transactionBytes")
+        if isinstance(size, int) and not isinstance(size, bool) and size >= 0: item["bytes"] = size
+        key = (network, height)
+        if txid in result[key] and result[key][txid] != item:
+            # Conflicting presentation metadata must not be merged.
+            result[key][txid] = None
+        else:
+            result[key][txid] = item
+    return result
+
+
 def build(checkout, output, repo, revision, portable=False):
     from archive_browse import render, STYLE, MAX_BYTES
     if not re.fullmatch(r"johnrigler/chisel_20(?:19|2[0-7])", repo) or not re.fullmatch(r"[0-9a-f]{40}", revision):
@@ -81,6 +130,17 @@ def build(checkout, output, repo, revision, portable=False):
     if entries_map.get(MARKER) != "100644":
         raise ValueError("Archive marker must be a regular file")
     networks, paths = inventory(entries)
+    catalog_path = "data/index/portal.index.json"
+    summaries = {}
+    if catalog_path in entries_map:
+        if entries_map[catalog_path] != "100644":
+            raise ValueError("Nonregular Portal catalog")
+        # The workflow fetches only this pinned derived catalog in addition to
+        # vendor code. No transaction payloads enter the static build.
+        if int(git("cat-file", "-s", revision+":"+catalog_path)) > 128*1024*1024:
+            raise ValueError("Portal catalog exceeds summary input budget")
+        catalog = json.loads(git("show", revision+":"+catalog_path))
+        summaries = block_summaries(catalog, networks)
     output.mkdir(parents=True, exist_ok=False)
     byte_count = 0
     def write(path, data):
@@ -94,10 +154,16 @@ def build(checkout, output, repo, revision, portable=False):
     def write_json(path, value):
         write(path, json.dumps(value, separators=(",", ":"), sort_keys=True)+"\n")
     write_json(MARKER, SCHEMA)
+    write_json("data/index/archive-v2/revision.json", {"revision":revision})
     write_json("data/index/archive-v2/networks.json", {n: sorted(b) for n,b in networks.items()})
     for network, blocks in networks.items():
         for height, records in blocks.items():
-            write_json(f"data/index/archive-v2/{network}/{height//1000}/{height}.json", records)
+            base = f"data/index/archive-v2/{network}/{height//1000}/{height}"
+            write_json(base+".json", records)
+            # Every block has the same simple companion contract; blank is a
+            # legitimate result for a block not yet interpreted.
+            selected = {k:v for k,v in summaries.get((network,height),{}).items() if v is not None}
+            write_json(base+".summary.json", {"revision":revision,"records":selected})
     if portable:
         import shutil
         # Reject unpublished worktree bytes rather than mixing them into a pinned result.
@@ -122,6 +188,15 @@ def build(checkout, output, repo, revision, portable=False):
 .archive-rich-card:has(> :only-child){grid-template-columns:1fr}
 .archive-rich-image{margin:0}.archive-rich-image img{display:block;width:100%;height:auto}
 .archive-rich-body{min-width:0}.archive-rich-body a{display:block;overflow-wrap:anywhere;margin:.35rem 0}
+.archive-block-cards{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,260px),1fr));gap:.7rem;margin:1rem 0}
+.archive-block-card{border:1px solid #38414b;border-radius:8px;padding:.8rem;min-width:0;background:#141b22;display:grid;gap:.35rem}
+.archive-block-card a{font-weight:bold;overflow-wrap:anywhere}
+.archive-block-card p{margin:0;white-space:pre-wrap;overflow-wrap:anywhere}
+.archive-block-card small{color:#9aaabb;overflow-wrap:anywhere}
+.archive-block-counts{line-height:1.7;overflow-wrap:anywhere}
+.archive-block-card[data-kind="image"]{border-color:#bea768}
+.archive-block-card[data-kind="text"]{border-color:#5890ab}
+.archive-block-card[data-kind="encrypted"]{border-color:#8b79a8}
 .archive-message{white-space:pre-wrap;overflow-wrap:anywhere;font-family:monospace}
 .chiselYouTubeFrame iframe{width:100%;aspect-ratio:16/9;border:0}.chisel-vocaroo-card audio{max-width:100%}
 details pre{white-space:pre-wrap;overflow-wrap:anywhere}
