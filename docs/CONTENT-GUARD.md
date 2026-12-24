@@ -49,3 +49,38 @@ Those require separate platform handling where appropriate.
 This is a narrowly scoped content-safety mechanism, not a general censorship
 or identity-based filter. Ordinary ledger reading and user-controlled filtering
 remain distinct. Synthetic fixtures are used for tests, never the restricted media.
+
+
+## Discussion and security literature
+
+Early reports of unlawful visual material on public ledgers made an important
+distinction visible: a consensus system can validate a transaction without
+judging the meaning or legality of its payload. The consequences of retaining
+and redistributing that payload are borne by participants and downstream
+applications. One interpretation is that deliberately objectionable material
+could be used as a governance stress test, forcing an ostensibly neutral
+network to face an externality. This is a threat-model hypothesis, not a verified
+claim about any particular author's intentions, nor a claim that such material
+is prevalent.
+
+Relevant research and historical context (bibliographic/abstract pages):
+
+- [Matzutt et al., *Thwarting Unwanted Blockchain Content Insertion* (2018)](https://www.comsys.rwth-aachen.de/publication/2018/2018_matzutt_thwarting-unwanted-blockchain-content/):
+  treats unwanted data insertion as a security problem for permissionless
+  networks and node operators.
+- [Matzutt et al., *Illicit Blockchain Content: Its Different Shapes, Consequences, and Remedies* (2024)](https://roman-matzutt.de/publication/2024-blockchains-matzutt-contents-survey.html):
+  surveys Bitcoin, Bitcoin Cash and Bitcoin SV, including the different
+  technical and legal consequences of unwanted data and possible remedies.
+- [RWTH Aachen, *A Moderation Framework for ...* (2022)](https://www.comsys.rwth-aachen.de/publication/2022/2022_matzutt_a-moderation-framework-for/):
+  explores consensus-level moderation and accountable decisions. Chisel takes
+  a narrower application-level approach: it excludes known restricted
+  content from retrieval, storage, indexing and display without purporting
+  to rewrite consensus or police lawful commentary.
+- [Google Safe Browsing local list model](https://developers.google.com/safe-browsing/reference/Local.List.Mode):
+  a useful precedent for hash-prefix lookup followed by exact confirmation.
+
+Discuss policy, prevention, responsible reporting, and architectural tradeoffs
+here, without publishing restricted identifiers, links, payloads, or
+instructions for finding them. A hash match is a known-item safety control,
+not a judgment about everything else on the ledger. No claim of universal
+detection or erasure follows from a successful local exclusion.
