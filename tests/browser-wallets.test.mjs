@@ -48,7 +48,7 @@ class Control {
  replaceChildren(){this.children=[];this.value="";}
  appendChild(option){this.children.push(option);if(this.children.length===1)this.value=option.value;}
 }
-function mount(providers, prior="", {referrer="", legacy=false}={}){
+function mount(providers, prior="", {referrer="", legacy=false, mogwai=false}={}){
  const setupResult=setup(providers),{host,context}=setupResult,els=new Map();
  const docListeners=new Map(),document={referrer,getElementById(id){if(!els.has(id))els.set(id,new Control());return els.get(id);},createElement(){return new Control();},
  addEventListener(type,fn){docListeners.set(type,fn);}};
@@ -64,6 +64,7 @@ function mount(providers, prior="", {referrer="", legacy=false}={}){
    const link={href:"https://example.invalid/chisel/identity.html#browserWallet"};
    docListeners.get("click")({button:0,target:{closest:()=>link},preventDefault(){}});
  }
+ if(mogwai){here="https://johnrigler.github.io/chisel/identity.html?mogwaiSession=1#browserWallet";host.location.origin="https://johnrigler.github.io";}
  if(legacy){here="https://example.invalid/chisel/identity.html?return=https%3A%2F%2Fexternal.invalid%2F#browserWallet";}
 
  vm.runInContext(ui,context);return {...setupResult,returned,store,sessionStorage,el:id=>document.getElementById("browserWallet"+id)};
@@ -113,4 +114,13 @@ test("legacy external callback and direct entry cannot auto-return on public wal
  m.el("Select").value=m.discovery.list()[0].id;m.el("Select").onchange();await m.el("Connect").onclick();
  assert.equal(m.returned.length,0);assert.equal(m.el("Public").textContent,A);
  }
+});
+
+test("direct Mogwai request offers only fixed explicit home return after public connection",async()=>{
+ const a=wallet(),m=mount([a],"",{mogwai:true});
+ m.el("Select").value=m.discovery.list()[0].id;m.el("Select").onchange();await m.el("Connect").onclick();
+ assert.equal(m.returned.length,0);assert.equal(m.el("Public").textContent,A);
+ assert.equal(m.el("Continue").href,"https://johnrigler.github.io/mogwai/app/");
+ assert.equal(m.el("Continue").textContent,"RETURN TO MOGWAI HOME");
+ assert.match(m.el("ReturnNotice").textContent,/does not select a signed Chisel identity/);
 });

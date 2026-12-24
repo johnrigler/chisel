@@ -14,9 +14,14 @@
   // manual fallback only, never an automatic navigation or exact hash claim.
   let previous="";
   try{if(!target&&!new URL(root.location.href).searchParams.has("resume"))previous=resume?.safeTarget(document.referrer,root.location.href)||"";}catch{}
+  let mogwaiHome=false;
+  try{const entry=new URL(root.location.href);mogwaiHome=entry.origin==="https://johnrigler.github.io"&&entry.pathname==="/chisel/identity.html"&&entry.searchParams.get("mogwaiSession")==="1"&&!entry.searchParams.has("return")&&!entry.searchParams.has("signDigest")&&!entry.searchParams.has("resume");}catch{}
   if(target||previous){
     for(const link of [prior,next])if(link){link.href=target||previous;link.textContent="BACK TO PREVIOUS CHISEL PAGE";if(target)link.onclick=event=>{event.preventDefault();if(!resume.go()){link.href="index.html";link.textContent="CONTINUE TO CHISEL";link.onclick=null;}};}
     if(notice){notice.hidden=false;notice.textContent=target?"Successful connection returns you to the page you opened Identity from.":"Use Back to return to the previous Chisel page.";}
+  }else if(mogwaiHome){
+    if(next){next.href="https://johnrigler.github.io/mogwai/app/";next.textContent="RETURN TO MOGWAI HOME";}
+    if(notice){notice.hidden=false;notice.textContent="Return to Mogwai whenever ready. Connecting this wallet does not select a signed Chisel identity.";}
   }
   if(!select || !discovery) return;
   let connection=null, generation=0, busy=false;
