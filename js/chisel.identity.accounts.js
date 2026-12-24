@@ -16,26 +16,40 @@
     {id:"ethereum",name:"Ethereum",symbol:"ETH",prefix:null,decimals:18}
   ].map(Object.freeze));
   const alphabet="qpzry9x8gf2tvdw0s3jn54khce6mua7l",gen=[0x98f2bc8e61n,0x79b76d99e2n,0xf33e5fb3c4n,0xae2eabe2a8n,0x1e4f43e470n];
-  function cashPolymod(data){
+  function cashPolymod(data,prefix="ecash"){
     let c=1n;
-    for(const v of [..."ecash"].map(x=>x.charCodeAt(0)&31).concat(0,data)){
+    for(const v of [...prefix].map(x=>x.charCodeAt(0)&31).concat(0,data)){
       const top=c>>35n;c=((c&0x07ffffffffn)<<5n)^BigInt(v);
       for(let i=0;i<5;i++)if((top>>BigInt(i))&1n)c^=gen[i];
     }
     return c;
   }
-  function cashAddress(publicKey){
-    publicKeyOnly(publicKey);
+  function cashAddressFromHash(hash,prefix="ecash"){
+    if(!["ecash","bitcoincash"].includes(prefix)||!/^0x[0-9a-f]{40}$/i.test(hash))throw Error("Expected a 20-byte public-key hash.");
     const data=[];let acc=0,bits=0;
-    for(const b of E.getBytes("0x00"+E.ripemd160(E.sha256(publicKey)).slice(2))){
+    for(const b of E.getBytes("0x00"+hash.slice(2))){
       acc=(acc<<8)|b;bits+=8;
       while(bits>=5){bits-=5;data.push((acc>>>bits)&31);}
       acc&=(1<<bits)-1;
     }
     if(bits)data.push(acc<<(5-bits));
-    const checksum=cashPolymod(data.concat(Array(8).fill(0)))^1n;
+    const checksum=cashPolymod(data.concat(Array(8).fill(0)),prefix)^1n;
     for(let i=7;i>=0;i--)data.push(Number((checksum>>BigInt(i*5))&31n));
-    return "ecash:"+data.map(v=>alphabet[v]).join("");
+    return prefix+":"+data.map(v=>alphabet[v]).join("");
+  }
+  function cashAddress(publicKey){
+    publicKeyOnly(publicKey);
+    return cashAddressFromHash(E.ripemd160(E.sha256(publicKey)));
+  }
+  function legacyToBitcoinCash(address){
+    // Public Base58Check mainnet P2PKH only. Never reinterpret P2SH, SegWit or keys.
+    if(typeof address!=="string"||!/^1[1-9A-HJ-NP-Za-km-z]{24,34}$/.test(address))throw Error("Enter a legacy Bitcoin mainnet P2PKH public address.");
+    const hex=E.toBeHex(E.decodeBase58(address),25);
+    const bytes=E.getBytes(hex);
+    const leading=bytes.findIndex(b=>b!==0);
+    if(bytes[0]!==0||leading<1||"1".repeat(leading)+E.encodeBase58(bytes)!==address||
+       hex.slice(-8)!==E.sha256(E.sha256("0x"+hex.slice(2,-8))).slice(2,10))throw Error("Invalid legacy address checksum.");
+    return cashAddressFromHash("0x"+hex.slice(4,-8),"bitcoincash");
   }
   function publicKeyOnly(value){
     if(!/^0x(?:0[23][a-f0-9]{64}|04[a-f0-9]{128})$/i.test(value))throw Error("Expected a public key.");
@@ -209,5 +223,5 @@
     });
     return {setRows,clear:()=>setRows([])};
   }
-  root.CHISEL_IDENTITY_ACCOUNTS=Object.freeze({networks,cashAddress,rowsForPublicKeys,rowsForKey,readBalance,isPublicAddress,mount});
+  root.CHISEL_IDENTITY_ACCOUNTS=Object.freeze({networks,cashAddress,legacyToBitcoinCash,rowsForPublicKeys,rowsForKey,readBalance,isPublicAddress,mount});
 })(typeof window!=="undefined"?window:globalThis);

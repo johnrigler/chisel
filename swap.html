@@ -1,0 +1,47 @@
+<!doctype html>
+<html lang="en"><head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="referrer" content="no-referrer">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'self'; style-src 'self'; base-uri 'none'; form-action 'none'; object-src 'none'">
+<title data-chisel-release-title="Swap review">Chisel · Swap review</title>
+<link rel="stylesheet" href="chisel.swap.css?rev=20261224-swap-v21122">
+<script defer src="js/chisel.version.js?rev=20261224-v21122"></script>
+<script defer src="vendor/ethers-6.6.0.umd.min.js"></script>
+<script defer src="js/chisel.identity.accounts.js?rev=20261224-bch-cashaddr-v21122"></script>
+<script defer src="js/chisel.swap.js?rev=20261224-swap-v21122"></script>
+</head>
+<body>
+<header><a href="index.html?mode=send">← Chisel Send</a><span>Native swap</span></header>
+<main>
+<h1>Swap review</h1>
+<p>Start with Bitcoin → Bitcoin Cash. Both are native assets, not wrapped tokens.</p>
+<section class="panel">
+<label for="swapAmount">Bitcoin amount (BTC)</label>
+<input id="swapAmount" type="text" inputmode="decimal" autocomplete="off" maxlength="18" placeholder="0.0001">
+<p id="swapSats" role="status">Enter an amount or continue to the quote page without one.</p>
+<a class="button" id="swapQuote" href="https://swap.thorchain.org/sell-BTC-buy-BCH" target="_blank" rel="noopener noreferrer">Open official THORChain quote ↗</a>
+<p class="hint">The amount is the only information passed to THORChain. Your receiving address is entered there; no keys, identity or wallet information are forwarded.</p>
+</section>
+<section class="panel">
+<h2>Same identity on BCH</h2>
+<label for="swapLegacyAddress">Legacy Bitcoin public address (optional)</label>
+<input id="swapLegacyAddress" type="text" autocomplete="off" spellcheck="false" maxlength="35" placeholder="1…">
+<p id="swapCashStatus" role="status">Only mainnet P2PKH addresses are accepted. Conversion is local.</p>
+<code id="swapCashAddress" hidden></code>
+<button type="button" id="swapCopyCash" class="button secondary" hidden>Copy BCH address</button>
+<p class="hint">Only use this destination if you control the corresponding private key. The address is never included in the quote link.</p>
+</section>
+<section class="panel">
+<h2>Review before creating a transaction</h2>
+<ol>
+<li>Confirm the sell network is Bitcoin and the receive network is Bitcoin Cash.</li>
+<li>Use your own BCH receiving address. Compare the expected BCH, recommended minimum, total swap fees and the separate BTC miner fee.</li>
+<li>Choose External Wallet Mode if available. Read and verify its final deposit instructions, including the exact amount, address, any required memo or memo-free route, and expiry. A quote or pool address alone is not a payment instruction.</li>
+<li>Only if the official instructions permit using an external wallet and match Chisel’s capabilities, return to Chisel Send. Choose Bitcoin and enter the exact required recipient and amount as a spendable extra recipient, with the exact OP_RETURN ASCII memo if one is required. Independently review all outputs, change and fees before you sign. Never reuse an expired quote or send a plain deposit when a memo is required.</li>
+</ol>
+<a class="button secondary" href="index.html?mode=send">Return to Chisel Send</a>
+<p class="hint">This first version opens a live quote on the official site. It does not generate, store or auto-fill a payment address or memo, sign, broadcast, or perform a swap. THORChain is a separate protocol with liquidity, vault, slippage and refund risks.</p>
+</section>
+<p><a href="https://swap.thorchain.org/developers/quickstart" target="_blank" rel="noopener noreferrer">Protocol quote and handoff documentation ↗</a> · <a href="https://thorchain.org/terms-of-use" target="_blank" rel="noopener noreferrer">Terms of use ↗</a></p>
+</main></body></html>
