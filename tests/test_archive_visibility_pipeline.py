@@ -250,6 +250,59 @@ class VisibilityPipelineTests(unittest.TestCase):
             with self.assertRaisesRegex(CaptureReconcileBlocked,"capture-entry-mismatch"):
                 plan(root,invalid,public,tree(root,invalid)[0],b,lambda _:None)
 
+    def test_metadata_only_capture_union_preserves_existing_public_custody(self):
+        with tempfile.TemporaryDirectory() as td:
+            root=Path(td)/"archive";root.mkdir();remote=Path(td)/"remote.git"
+            def git(*args):
+                return subprocess.check_output(["git","-C",str(root),*args],stderr=subprocess.DEVNULL).decode().strip()
+            def write(rel,val):
+                p=root/rel;p.parent.mkdir(parents=True,exist_ok=True);p.write_text(val if isinstance(val,str) else json.dumps(val))
+            def commit(msg):
+                git("add",".");git("commit","-qm",msg);return git("rev-parse","HEAD")
+            git("init","-q","-b","main");git("config","user.name","Test");git("config","user.email","test@example.invalid")
+            from archive_visibility_capture_reconcile import merkle_root
+            ids=["a"*64,"c"*64,"d"*64];stamp=1796589005;parent="mvc/1/1000";inv_path=parent+"/archive.json"
+            block={"schema":"chisel-block-inventory-v1","coin":"mvc","height":1000,"blockTime":stamp,"blockHash":"b"*64,"transactionCount":3,"ordering":"consensus","merkleRoot":merkle_root(ids),"txids":ids,"source":SOURCE,"calendarYear":2026,"isoWeek":"2026-W49"}
+            write("archive-layout.json",'{"schema":"chisel-archive-layout-v2","pathBase":"root"}')
+            write(parent+"/block.json",block)
+            desc={}
+            for i,txid in enumerate(ids):
+                raw=f"{parent}/{txid}.tx";write(raw,"fixture"+str(i))
+                write(raw.removesuffix(".tx")+".meta.json",{"schema":"chisel-native-transaction-v1","txid":txid,"coin":"mvc","size":8,"version":10,"txidAlgorithm":"mvc-metatxid","wireSha256":"e"*64,"source":SOURCE,"blockHeight":1000,"blockTime":stamp,"blockHash":block["blockHash"],"blockOrdinal":i,"txidVerified":True})
+                desc[txid]={"path":raw,"format":"native","verification":"txid-and-provider-merkle"}
+            def inv(selected):
+                return {"schema":"chisel-block-captures-v1","coin":"mvc","chainId":None,"height":1000,"blockTime":stamp,"archiveYear":"2026","captures":{tx:desc[tx] for tx in selected}}
+            base=commit("base custody shared")
+            git("switch","-qc","public");write(inv_path,inv(ids[:2]))
+            unrelated="litecoin/3185/3185458/"+"f"*64+".json";write(unrelated,"public LTC")
+            public=commit("public inventory and LTC custody")
+            subprocess.check_call(["git","init","-q","--bare",str(remote)])
+            git("remote","add","origin",str(remote));git("push","-q","origin",public+":refs/heads/main")
+            git("switch","-q","main");write(inv_path,inv(ids[1:]));local=commit("local metadata only")
+            a,_=tree(root,local);b,_=tree(root,public)
+            paths,additions=plan(root,local,public,a,b,lambda _:None)
+            self.assertEqual(paths,[inv_path]);self.assertEqual(set(additions),{inv_path})
+            with patch("archive_visibility_capture_reconcile.current_tip",side_effect=lambda _:git("ls-remote","origin","refs/heads/main").split()[0]):
+                target=publish(root,public,additions)
+            merged=json.loads(git("show",target+":"+inv_path))
+            self.assertEqual(merged["captures"],desc)
+            self.assertEqual(git("rev-parse",target+"^"),public)
+            self.assertEqual(git("rev-parse",target+":"+unrelated),git("rev-parse",public+":"+unrelated))
+            self.assertEqual(tree(root,target)[0],b)
+            self.assertEqual(plan(root,local,target,a,tree(root,target)[0],lambda _:None)[1],{})
+            # A malformed public entry must not be replaced silently.
+            git("switch","-q","public");bad=inv(ids[:2]);bad["captures"][ids[0]]={**desc[ids[0]],"path":"bad"};write(inv_path,bad);invalid=commit("invalid public inventory")
+            with self.assertRaisesRegex(CaptureReconcileBlocked,"native-capture-entry-identity"):
+                plan(root,local,invalid,a,tree(root,invalid)[0],lambda _:None)
+            # User content guard must prevent carrying restricted captures.
+            def guard(txid):
+                if txid==ids[0]:raise CaptureReconcileBlocked("restricted")
+            with self.assertRaisesRegex(CaptureReconcileBlocked,"restricted"):
+                plan(root,local,public,a,b,guard)
+            git("switch","-q","main");switch_preserving_history(root,local,target,assert_clean)
+            self.assertEqual(git("rev-parse","HEAD"),target)
+            self.assertEqual(git("rev-parse","archive-visibility-saved-"+local[:12]),local)
+
     def test_native_capture_reconciliation_merges_public_catalog_not_local_history(self):
         with tempfile.TemporaryDirectory() as td:
             root=Path(td)/"archive";root.mkdir();remote=Path(td)/"public.git"

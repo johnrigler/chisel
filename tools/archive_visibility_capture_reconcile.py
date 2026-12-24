@@ -80,7 +80,25 @@ def plan(repo,local,public,a,b,guard):
                 raise CaptureReconcileBlocked("capture-sidecar-mismatch")
         existing=git(repo,"rev-parse","--verify",public+":"+rel,check=False)
         if existing.returncode==0:
-            if existing.stdout.decode().strip()!=oid:raise CaptureReconcileBlocked("public-capture-metadata-differs")
+            if existing.stdout.decode().strip()!=oid:
+                # A capture-only divergence can also be two independently
+                # published metadata selections referring to the same already
+                # public native custody. Reuse the stricter native-reconcile
+                # inventory union, never replace one writer's list with another.
+                from archive_visibility_native_reconcile import (
+                    checked_block, checked_inventory, checked_entry,
+                    committed_blob, inventory_union)
+                block_path=parent+"/block.json"
+                if committed_blob(repo,local,block_path)!=committed_blob(repo,public,block_path):
+                    raise CaptureReconcileBlocked("existing-block-inventory-differs")
+                ids=checked_block(block,height)
+                for txid,desc in checked_inventory(capture,height,block).items():
+                    checked_entry(repo,local,a,parent,height,block,ids,txid,desc,guard)
+                public_capture=bounded_doc(repo,public,rel,64*1024)
+                if committed_blob(repo,public,rel)!=existing.stdout.decode().strip():
+                    raise CaptureReconcileBlocked("unsafe-public-capture-metadata")
+                merged=inventory_union(repo,public,rel,capture,public_capture,b,block,ids,guard)
+                if merged:additions[rel]=merged
         else:additions[rel]=oid
     return paths,additions
 
