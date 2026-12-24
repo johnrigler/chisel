@@ -48,3 +48,21 @@ Other established timestamp protocols can be supported separately (e.g.
 [Proof of Existence](https://github.com/proofofexistence/docs), which documents its
 DOCPROOF marker followed by a file SHA-256 digest). Do not label generic
 DOCPROOF records as TuneStamp.
+
+## Independent discovery test (2026-12-24 UTC)
+
+A bounded read-only test against [Chaingraph's BCH index](https://chaingraph.cash/)
+searched eight OP_RETURN locking-bytecode prefixes: four casing variants of the
+ASCII word `tunestamp`, each as a nine-byte first push or the beginning of a
+41-byte push (marker plus 32-byte digest). All returned zero matches. The same
+endpoint and indexed prefix search returned a result for each positive control:
+Memo's `6a026d01` and DOCPROOF's `6a28444f4350524f4f46`. Results were
+limited to output indices/transaction hashes; no transaction payloads retrieved.
+
+This is a limited negative result, not evidence that TuneStamp has no BCH
+records. It may have a different marker, output format, or no marker at all.
+The important durability test is whether a user with only the original file,
+public protocol specification, and BCH ledger can derive the lookup key and
+independently reconstruct/verify the first qualifying confirmed commitment
+without a company API, account, or proprietary index. An authoritative example
+file/hash/address/transaction tuple remains necessary to demonstrate that.
