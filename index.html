@@ -2317,6 +2317,8 @@
     .testnetFunding { margin:.75rem 0; padding:.75rem; border:1px solid #738443; border-radius:.5rem; }
     .headerAccountCoin { display:inline-flex; padding:4px 8px; align-items:center; border:1px solid #49638a; border-radius:6px; background:#192b40; color:#d7e9ff; font-size:12px; font-weight:700; }
     .headerBrand { flex:0 0 auto; min-width:0; }
+    .headerSharedSelection { display:block; font-size:10px; max-width:18ch; white-space:nowrap; overflow:hidden; text-overflow:ellipsis; color:#b8c7d6; }
+    .headerSharedSelection[hidden] { display:none !important; }
     .headerIdentity { margin-left:auto; min-width:0; display:flex; flex-direction:column; align-items:flex-end; gap:2px; text-align:right; font-size:12px; }
     .headerIdentityName { white-space:nowrap; overflow:hidden; text-overflow:ellipsis; max-width:25ch; color:#e6edf3; font-weight:700; }
     .headerIdentityBalance { white-space:nowrap; font-size:11px; color:#91a4b7; }
@@ -2520,7 +2522,7 @@
     <div class="shell">
       <div class="topBar">
         <a class="headerIcon" id="headerParentLink" aria-label="Go to GitHub Pages home" title="Go to GitHub Pages home" referrerpolicy="no-referrer" hidden>←</a>
-        <div class="headerBrand"><h1>Chisel</h1><p id="version" class="muted">chisel v2.9.68</p></div>
+        <div class="headerBrand"><h1>Chisel</h1><p id="version" class="muted">chisel v2.9.68</p><span data-chisel-client-identity data-identity-hide-empty hidden class="headerSharedSelection"><span data-identity-display aria-label="Shared selected identity"></span></span></div>
         <span id="portalHeaderScope" aria-label="Portal browsing scope">Multi-currency</span>
         <div class="headerIdentity" id="headerIdentity" title="Current public identity; open menu for account actions">
           <label class="headerCurrencyLabel" for="headerCurrency">Currency</label>
@@ -2538,7 +2540,6 @@
           <span id="headerAccountCoin" class="headerAccountCoin" aria-label="Loaded public account network" hidden></span>
           <span class="headerIdentityName" id="headerIdentityName">Public viewer</span>
           <span class="headerIdentityBalance" id="headerIdentityBalance">Balance: —</span>
-          <span data-chisel-client-identity data-identity-hide-empty hidden style="font-size:10px"><span data-identity-display aria-label="Shared selected identity"></span></span>
         </div>
         <button class="headerIcon" id="headerAddressQrButton" type="button" aria-label="Show current public address QR code" title="Show the loaded account address, or the current Send address, as a QR code" disabled>▦</button>
         <a class="headerIcon" href="identity.html" aria-label="Create, recover, or scan Chisel identity" title="Chisel identity">♙</a>
@@ -2615,7 +2616,7 @@
       setInterval(tick, 1000);
     })();
   </script>
-  <script src="js/chisel.version.js?rev=20261224-v21125"></script>
+  <script src="js/chisel.version.js?rev=20261224-v21126"></script>
   <main inert>
     <section class="panel">
       <div class="modeNav" aria-label="Chisel modes">

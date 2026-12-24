@@ -36,3 +36,10 @@ test('tampered payload, proof, unknown secret fields and future selection are re
  }
  assert.equal(await a.verify(e,origin,now-1),false);
 });
+
+test('public shared identity badge is outside Portal-hidden Send identity panel',async()=>{
+ const html=await readFile(new URL('../index.html',import.meta.url),'utf8');
+ const brand=html.match(/<div class="headerBrand">[^\n]+<\/div>/)?.[0]||'';
+ assert.match(brand,/data-chisel-client-identity data-identity-hide-empty hidden class="headerSharedSelection"/);
+ assert.match(html,/\.headerSharedSelection\[hidden\] \{ display:none !important; \}/);
+});
