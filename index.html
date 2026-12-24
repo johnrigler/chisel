@@ -2538,6 +2538,7 @@
           <span id="headerAccountCoin" class="headerAccountCoin" aria-label="Loaded public account network" hidden></span>
           <span class="headerIdentityName" id="headerIdentityName">Public viewer</span>
           <span class="headerIdentityBalance" id="headerIdentityBalance">Balance: —</span>
+          <span data-chisel-client-identity data-identity-hide-empty hidden style="font-size:10px"><span data-identity-display aria-label="Shared selected identity"></span></span>
         </div>
         <button class="headerIcon" id="headerAddressQrButton" type="button" aria-label="Show current public address QR code" title="Show the loaded account address, or the current Send address, as a QR code" disabled>▦</button>
         <a class="headerIcon" href="identity.html" aria-label="Create, recover, or scan Chisel identity" title="Chisel identity">♙</a>
@@ -2569,6 +2570,9 @@
             <textarea id="aiContextPreview" class="aiContextPreview" aria-label="Work Mode context for manual copying" readonly hidden rows="8"></textarea>
             <strong>Identity and pages</strong>
             <div id="identityMenuMount"></div>
+            <div data-chisel-client-identity><small data-identity-display role="status">Checking shared identity…</small>
+              <a href="identity.html?mogwaiSession=1">Choose shared identity</a>
+              <button type="button" data-identity-clear hidden>Clear shared selection</button></div>
             <a id="headerBitcoinHistory" hidden>Open your Bitcoin history</a>
             <strong>FileProxy</strong>
             <div id="portalFileProxyHealth" role="status" style="font-size:12px;color:#91a4b7">FileProxy: checking…</div>
@@ -2611,7 +2615,7 @@
       setInterval(tick, 1000);
     })();
   </script>
-  <script src="js/chisel.version.js?rev=20261224-v21124"></script>
+  <script src="js/chisel.version.js?rev=20261224-v21125"></script>
   <main inert>
     <section class="panel">
       <div class="modeNav" aria-label="Chisel modes">
@@ -4062,6 +4066,7 @@
 <script src="js/chisel.secp256k1.noble.js?20261017-security1"></script>
 <script src="js/chisel.sign.backend.js?20261017-security1"></script>
   <script src="js/chisel.identity.js?rev=20261209-signature-v2983"></script>
+  <script src="js/chisel.identity-session.js?rev=20261224-client-identity-v21125"></script>
   <script src="js/chisel.ravencoin.js?rev=20261017-security1"></script>
   <script src="js/chisel.digibyte.js?rev=20261017-security1"></script>
   <script src="js/chisel.litecoin.js?rev=20261212-chain-context-v29111"></script>

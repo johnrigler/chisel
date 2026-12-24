@@ -21,6 +21,7 @@ case "${1:-all}" in
     node tools/build-driver.mjs --check
     node --check js/chisel.sign.js
     node --check js/chisel.identity.js
+    node --check js/chisel.identity-session.js
     node --check js/chisel.wallet.js
     node --check js/chisel.identity.accounts.js
     node --check js/chisel.derivation.ui.js
@@ -83,7 +84,7 @@ case "${1:-all}" in
     node --input-type=module --check < js/ctp500-print.js
     node --input-type=module --check < tools/keyPrint/key-print.js
     node tests/check-inline-scripts.mjs tools/recorder/index.html tools/qrField/index.html records.html
-    node tests/check-inline-scripts.mjs index.html evm.html qrScan.html
+    node tests/check-inline-scripts.mjs index.html evm.html qrScan.html identity.html
     ;;
   python)
     python3 -m py_compile tools/fileProxy/proxy.py tools/fileProxy/proxys.py tools/recast/render.py
