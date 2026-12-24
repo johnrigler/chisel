@@ -1,6 +1,6 @@
 # Chisel
 
-**[Content Guard](https://johnrigler.github.io/chisel/content-guard.html)** uses the Google Safe Browsing hash-prefix lookup model for Chisel's own opaque exclusion policy. Restricted locators are checked before retrieval and archival publication; Google is not contacted. [Policy and audit details](docs/CONTENT-GUARD.md).
+**[Security overview](https://johnrigler.github.io/chisel/security.html)** · **[Content Guard](https://johnrigler.github.io/chisel/content-guard.html)** uses the Google Safe Browsing hash-prefix lookup model for Chisel's own opaque exclusion policy. Restricted locators are checked before retrieval and archival publication; Google is not contacted. [Policy and audit details](docs/CONTENT-GUARD.md).
 
 **Use Chisel in your browser:** explore public ledger artifacts, construct transactions, inspect outputs, and use the QR and identity tools. No framework installation is required to open the hosted application.
 
