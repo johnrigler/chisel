@@ -162,6 +162,16 @@ def enrich_generic(old,new):
     return merged
 
 
+def display_text(value,limit):
+    """Keep valid Unicode; an unpaired UTF-16 code unit is not UTF-8 text.
+
+    The raw archived transaction remains unchanged. Only the bounded display
+    description replaces unpaired surrogates with the standard replacement
+    character, before SQLite and the UTF-8 weekly index receive it.
+    """
+    return re.sub(r"[\ud800-\udfff]","\ufffd",value[:limit])
+
+
 def make_row(txid,rel,meta,decoded):
     kind=decoded.get("kind")
     if kind not in KINDS or kind=="unknown":return None
@@ -172,10 +182,10 @@ def make_row(txid,rel,meta,decoded):
              "blockHeight":meta[4],"transactionBytes":meta[5],"recordKind":kind,
              "transformRevision":"shared-protocol-v3",
              "archiveRepresentation":"native" if rel.endswith(".tx") else "archived-json"}
-    if isinstance(title,str) and title:summary["title"]=title[:120]
-    if isinstance(text,str) and text:summary["opReturnText"]=text[:16384]
+    if isinstance(title,str) and title:summary["title"]=display_text(title,120)
+    if isinstance(text,str) and text:summary["opReturnText"]=display_text(text,16384)
     if isinstance(rtype,dict) and isinstance(rtype.get("id"),str) and isinstance(rtype.get("name"),str):
-        summary["recordType"]={"id":rtype["id"][:128],"name":rtype["name"][:256]}
+        summary["recordType"]={"id":display_text(rtype["id"],128),"name":display_text(rtype["name"],256)}
     # Keep only bounded descriptors. Never materialize a second copy of raw
     # embedded files or label an image as thumbnail-ready before it is rendered.
     files=[]
@@ -184,7 +194,7 @@ def make_row(txid,rel,meta,decoded):
         descriptor={}
         for k in ("output","part","bytes","complete","encrypted","mime","protocol","protocolLabel","name"):
             v=f.get(k)
-            if isinstance(v,str):descriptor[k]=v[:256]
+            if isinstance(v,str):descriptor[k]=display_text(v,256)
             elif isinstance(v,(bool,int)):descriptor[k]=v
         if descriptor:files.append(descriptor)
     if files:summary["files"]=files

@@ -31,6 +31,33 @@ class VisibilityPipelineTests(unittest.TestCase):
         self.assertIsNone(row_for_publish(txid,rel,digest,json.dumps(row),{rel:"c"*40},lambda _:None))
         self.assertIsNone(make_row(txid,rel,meta,{"kind":"unknown","title":""}))
 
+    def test_decoder_unpaired_surrogates_do_not_block_sqlite_or_weekly_utf8(self):
+        from archive_weekly import prepare
+        txid="a"*64;rel=f"bsv/976/976676/{txid}.tx"
+        meta=("bsv",0,bytes.fromhex(txid),1795388694,976676,42,rel)
+        decoded=json.loads(r'{"kind":"text","title":"鷹\ud800","text":"字\ud83d\ude00\udc00","recordType":{"id":"\ud800","name":"中文"},"files":[{"name":"a\udfff","mime":"text/plain"}]}')
+        with self.assertRaises(UnicodeEncodeError):
+            json.dumps(decoded,ensure_ascii=False).encode("utf-8")
+        row=make_row(txid,rel,meta,decoded)
+        expected=row["summary"]
+        self.assertEqual(expected["title"],"鷹\ufffd")
+        self.assertEqual(expected["opReturnText"],"字😀\ufffd")
+        self.assertEqual(expected["recordType"],{"id":"\ufffd","name":"中文"})
+        self.assertEqual(expected["files"][0]["name"],"a\ufffd")
+        with tempfile.TemporaryDirectory() as td:
+            state=Path(td);paths={rel:"b"*40,rel.removesuffix(".tx")+".meta.json":"c"*40}
+            digest=hashlib.sha256(("b"*40+":"+"c"*40).encode()).hexdigest()
+            with ensure_db(state/"s.sqlite3") as db:
+                db.execute("INSERT INTO classification VALUES (?,?,?,?,?,?,?)",
+                    (txid,rel,digest,"parser","eligible",json.dumps(row,ensure_ascii=False),123))
+                encoded=db.execute("SELECT row_json FROM classification").fetchone()[0]
+            self.assertEqual(row_for_publish(txid,rel,digest,encoded,paths,lambda _:None),row)
+            archive=state/"chisel_2026";catalog=archive/"data/index/portal.index.json"
+            catalog.parent.mkdir(parents=True);catalog.write_text(json.dumps({"transactions":[row]},ensure_ascii=False),encoding="utf-8")
+            _,_,weekly,_=prepare(archive)
+            self.assertEqual(json.loads(weekly["weekly.manifest.json"])["records"],1)
+            for value in weekly.values():value.decode("utf-8")
+
     def test_generic_summary_only_enrichment_preserves_identity_and_rich_rows(self):
         txid="a"*64;rel=f"bsv/976/976676/{txid}.tx"
         meta=("bsv",0,bytes.fromhex(txid),1795388694,976676,42,rel)
