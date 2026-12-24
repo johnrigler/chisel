@@ -29,6 +29,8 @@ from archive_weekly import prepare
 BASE="https://digiexplorer.info/api"
 ADDRESS="DBxYoUTUBEvCoMzzzzzzzzzzzzzzZ31xMU"
 EXPECTED=33
+# Pinned from locally verified provider records; independent of paging and capture time.
+EXPECTED_SOURCE_SHA256="789e402d2173296e4ab26439e5bad8a93082c770cb868fcb604f945771b78f8c"
 LIMIT=8*1024*1024
 ALPHABET="123456789ABCDEFGHJKLMNPQRSTUVWXYZabcdefghijkmnopqrstuvwxyz"
 SNAPSHOT="dgb-youtube-history-v1.json"
@@ -88,6 +90,11 @@ def inspect_record(j):
                     "txidVerified":True}}
     return year,path,row,matches[0]["value"]
 
+def source_fingerprint(snapshot):
+    objects=[row for page in snapshot["pages"] for row in page]
+    canonical=json.dumps(sorted(objects,key=lambda row:row["txid"]),ensure_ascii=False,sort_keys=True,separators=(",",":")).encode()
+    return hashlib.sha256(canonical).hexdigest()
+
 def check_snapshot(snapshot, expected=EXPECTED):
     if not isinstance(snapshot,dict) or snapshot.get("schema")!="chisel-dgb-address-history-v1" or snapshot.get("address")!=ADDRESS or snapshot.get("source")!=BASE:
         raise ValueError("snapshot-identity")
@@ -109,6 +116,7 @@ def check_snapshot(snapshot, expected=EXPECTED):
             seen.add(tid); previous=height;total+=value
             raw[path]=encode(obj);rows.append(row)
     if len(rows)!=expected or total!=chain["funded_txo_sum"]:raise ValueError("address-total-mismatch")
+    if expected==EXPECTED and source_fingerprint(snapshot)!=EXPECTED_SOURCE_SHA256:raise ValueError("pinned-source-mismatch")
     return raw,rows
 
 class API:
@@ -331,7 +339,7 @@ def publish(core,state):
         if len(roots)!=1:raise ValueError("ambiguous-archive-root")
         targets[year]=detect_layout(roots[0]).repo
     print(json.dumps({"stage":"dgb-capture-verified","providerRequests":requests,"records":len(rows),
-                      "snapshotSha256":hashlib.sha256(encode(snapshot)).hexdigest(),"counts":dict(Counter(r["archiveYear"] for r in rows)),
+                      "snapshotSha256":hashlib.sha256(encode(snapshot)).hexdigest(),"sourceRecordsSha256":source_fingerprint(snapshot),"counts":dict(Counter(r["archiveYear"] for r in rows)),
                       "kindCounts":dict(kinds),"anchor":ADDRESS},sort_keys=True),flush=True)
     for year,subset in sorted(byyear.items()):
         result=publish_year(targets[year],year,subset,raw,state)
@@ -346,7 +354,7 @@ def main():
         raw,rows=check_snapshot(s)
         print(json.dumps({"stage":"dgb-capture-verified","records":len(rows),"requests":req,
                           "years":dict(Counter(r["archiveYear"] for r in rows)),
-                          "snapshotSha256":hashlib.sha256(encode(s)).hexdigest()},sort_keys=True))
+                          "snapshotSha256":hashlib.sha256(encode(s)).hexdigest(),"sourceRecordsSha256":source_fingerprint(s)},sort_keys=True))
     else:publish(Path(sys.argv[1]).resolve(strict=True),Path(sys.argv[2]).resolve(strict=True))
 if __name__=="__main__":
     try:main()

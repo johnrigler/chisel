@@ -10,7 +10,7 @@ import tempfile
 from unittest.mock import patch
 import archive_dgb_history_import as importer
 from archive_dgb_history_import import (ADDRESS,BASE,MARKER,inspect_record,
-    check_snapshot,merge_custody,canonical_row,EXPECTED)
+    check_snapshot,merge_custody,canonical_row,source_fingerprint,EXPECTED)
 from archive_legacy_import import stripped_ltc,hash_id
 
 def synthetic():
@@ -53,6 +53,10 @@ class TestDGBHistory(unittest.TestCase):
           "mempool_stats":{"tx_count":0}},"pages":[[j],[]]}
         raw,rows=check_snapshot(snap,expected=1)
         self.assertEqual(len(raw),1);self.assertEqual(len(rows),1)
+        same=copy.deepcopy(snap);same['capturedAt']=123
+        self.assertEqual(source_fingerprint(snap),source_fingerprint(same))
+        same['pages'][0][0]['fee']+=1
+        self.assertNotEqual(source_fingerprint(snap),source_fingerprint(same))
         bad=copy.deepcopy(snap);bad["pages"][0].append(j)
         with self.assertRaises(ValueError):check_snapshot(bad,expected=1)
         bad=copy.deepcopy(snap);bad["addressStats"]["chain_stats"]["funded_txo_sum"]=2
