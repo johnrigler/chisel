@@ -1665,6 +1665,18 @@ if [[ "$status" == current && "$sync_enabled" == true && "$sync_status" == not-n
     exit 0
 fi
 
+# Repair the diagnosed unsafe native location using private service root only.
+if [[ "$status" == current && "$sync_enabled" == true && "$sync_status" == not-needed ]] &&
+   [[ $(git -C "$core" rev-parse "$local_rev:debug/mogwai-mail-preflight-v1.ts" 2>/dev/null || true) == 24bf671394882c8deadb3b273efe4e4ce28cb0fb ]] &&
+   git -C "$core" show "$local_rev:debug/mogwai-mail-preflight-v1.ts" 2>/dev/null |
+       grep -Fxq 'CHISEL MOGWAI MAIL PREFLIGHT EXIT CODE=0' &&
+   ! git -C "$core" cat-file -e "$local_rev:debug/fileproxy-release-1-0-38-v1.ts" 2>/dev/null; then
+    if ! bash "$core/debug/dispatch-fileproxy-release-1-0-38.sh" "$core" "$state" "$local_rev"; then
+        printf 'Private remote mail rollout needs review.\n' >&2
+    fi
+    exit 0
+fi
+
 # Run an aggregate local custody audit, without retrieving transaction blobs.
 if [[ "$status" == current && "$sync_enabled" == true && "$sync_status" == not-needed ]] &&
    ! git -C "$core" cat-file -e "$local_rev:debug/content-guard-audit-v1.ts" 2>/dev/null; then
