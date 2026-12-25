@@ -1687,6 +1687,19 @@ if [[ "$status" == current && "$sync_enabled" == true && "$sync_status" == not-n
     exit 0
 fi
 
+# Owner-authorized #13: install only pinned wheels in an owner-private venv.
+# Successful host preflight is required; no running service or credentials changed.
+if [[ "$status" == current && "$sync_enabled" == true && "$sync_status" == not-needed ]] &&
+   [[ $(git -C "$core" rev-parse "$local_rev:debug/mogwai-webrtc-peer-preflight-v1.ts" 2>/dev/null || true) == 29574033435df8ff221b55143e6d15abd564d15b ]] &&
+   git -C "$core" show "$local_rev:debug/mogwai-webrtc-peer-preflight-v1.ts" 2>/dev/null |
+       grep -Fxq 'CHISEL MOGWAI WEBRTC PREFLIGHT EXIT CODE=0' &&
+   ! git -C "$core" cat-file -e "$local_rev:debug/mogwai-webrtc-runtime-stage-v1.ts" 2>/dev/null; then
+    if ! bash "$core/debug/dispatch-mogwai-webrtc-runtime-stage.sh" "$core" "$state" "$local_rev"; then
+        printf 'Mogwai WebRTC runtime stage evidence pending.\n' >&2
+    fi
+    exit 0
+fi
+
 # Run an aggregate local custody audit, without retrieving transaction blobs.
 if [[ "$status" == current && "$sync_enabled" == true && "$sync_status" == not-needed ]] &&
    ! git -C "$core" cat-file -e "$local_rev:debug/content-guard-audit-v1.ts" 2>/dev/null; then
