@@ -1749,6 +1749,19 @@ if [[ "$status" == current && "$sync_enabled" == true && "$sync_status" == not-n
     exit 0
 fi
 
+# One-button Mogwai signaling, reviewed FileProxy release and private stage.
+if [[ "$status" == current && "$sync_enabled" == true && "$sync_status" == not-needed ]] &&
+   [[ $(git -C "$core" rev-parse "$local_rev:debug/mogwai-webrtc-signaling-stage-v1.ts" 2>/dev/null || true) == 6f2bfda3eee85f07e7c38622e0c6e058ceea39ce ]] &&
+   git -C "$core" show "$local_rev:debug/mogwai-webrtc-signaling-stage-v1.ts" 2>/dev/null |
+       grep -Fxq 'CHISEL MOGWAI WEBRTC SIGNALING STAGE EXIT CODE=0' &&
+   [[ $(git -C "$core" rev-parse "$local_rev:debug/fileproxy-release-1-0-38-v1.ts" 2>/dev/null || true) == ae779a09a0c45b88900237dfc49c280c951931c0 ]] &&
+   ! git -C "$core" cat-file -e "$local_rev:debug/fileproxy-release-1-0-39-v1.ts" 2>/dev/null; then
+    if ! bash "$core/debug/dispatch-fileproxy-release-1-0-39.sh" "$core" "$state" "$local_rev"; then
+        printf 'Signed signaling gateway rollout needs review.\n' >&2
+    fi
+    exit 0
+fi
+
 # Run an aggregate local custody audit, without retrieving transaction blobs.
 if [[ "$status" == current && "$sync_enabled" == true && "$sync_status" == not-needed ]] &&
    ! git -C "$core" cat-file -e "$local_rev:debug/content-guard-audit-v1.ts" 2>/dev/null; then
