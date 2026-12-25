@@ -1643,6 +1643,18 @@ if [[ "$status" == current && "$sync_enabled" == true && "$sync_status" == not-n
     exit 0
 fi
 
+# Browser-only mail uses a distinct dedicated header-read credential and the reviewed native helper.
+if [[ "$status" == current && "$sync_enabled" == true && "$sync_status" == not-needed ]] &&
+   [[ $(git -C "$core" rev-parse "$local_rev:debug/fileproxy-release-1-0-36-v1.ts" 2>/dev/null || true) == cab4de65cd8cdb888e60a2f13898179887ccd6d8 ]] &&
+   git -C "$core" show "$local_rev:debug/fileproxy-release-1-0-36-v1.ts" 2>/dev/null |
+       grep -Fxq 'CHISEL FILEPROXY ROLLOUT EXIT CODE=0' &&
+   ! git -C "$core" cat-file -e "$local_rev:debug/fileproxy-release-1-0-37-v1.ts" 2>/dev/null; then
+    if ! bash "$core/debug/dispatch-fileproxy-release-1-0-37.sh" "$core" "$state" "$local_rev"; then
+        printf 'Remote mail rollout needs review.\n' >&2
+    fi
+    exit 0
+fi
+
 # Run an aggregate local custody audit, without retrieving transaction blobs.
 if [[ "$status" == current && "$sync_enabled" == true && "$sync_status" == not-needed ]] &&
    ! git -C "$core" cat-file -e "$local_rev:debug/content-guard-audit-v1.ts" 2>/dev/null; then
