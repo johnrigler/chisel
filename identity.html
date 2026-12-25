@@ -236,7 +236,7 @@ a { color: #a5b4fc; }
   </section>
 </main>
 
-<script src="js/chisel.version.js?rev=20261225-dialogue-link-v21134"></script>
+<script src="js/chisel.version.js?rev=20261225-dialogue-link-v21135"></script>
 <script src="vendor/ethers-6.6.0.umd.min.js"></script>
 <script src="js/chisel.js?rev=20261017-security1"></script>
 <script src="js/chisel.sign.js?rev=20261209-shared-keys-v2982"></script>
@@ -283,8 +283,8 @@ a { color: #a5b4fc; }
   const requestedNonce = String(requestParams.get("request") || "").trim();
   const returnToCaller = () => {try{return CHISEL_CLIENT_IDENTITY.resume.peek(sessionStorage,location.href);}catch{return "";}};
   const linkMode = ["1","dialogue"].includes(requestParams.get("mogwaiLink"));
-  const linkAudience = requestParams.get("mogwaiLink")==="dialogue"?CHISEL_MOGWAI_LINK.DIALOGUE:CHISEL_MOGWAI_LINK.AUDIENCE;
-  const linkKeys = CHISEL_MOGWAI_LINK.scopeKeys(linkAudience);
+  const linkAudience = linkMode ? (requestParams.get("mogwaiLink")==="dialogue"?CHISEL_MOGWAI_LINK.DIALOGUE:CHISEL_MOGWAI_LINK.AUDIENCE) : null;
+  const linkKeys = linkMode ? CHISEL_MOGWAI_LINK.scopeKeys(linkAudience) : null;
   const linkRequest = linkMode && location.origin===CHISEL_MOGWAI_LINK.ORIGIN ? CHISEL_MOGWAI_LINK.read(sessionStorage,linkKeys.pending) : null;
   const hasSignRequest = linkMode || (/^[0-9a-f]{64}$/.test(requestedDigest) && requestedType.length > 0);
   if (hasSignRequest || requestParams.get("return") || clientSession) document.getElementById("identityEntryLinks").classList.add("hidden");
