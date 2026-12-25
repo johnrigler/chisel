@@ -1655,6 +1655,16 @@ if [[ "$status" == current && "$sync_enabled" == true && "$sync_status" == not-n
     exit 0
 fi
 
+# Diagnose the single blocked mail enrollment without modifying services, files or mailbox.
+if [[ "$status" == current && "$sync_enabled" == true && "$sync_status" == not-needed ]] &&
+   [[ $(git -C "$core" rev-parse "$local_rev:debug/fileproxy-release-1-0-37-v1.ts" 2>/dev/null || true) == e0c6f3753408795fd221632c9fffca5e3678e27a ]] &&
+   ! git -C "$core" cat-file -e "$local_rev:debug/mogwai-mail-preflight-v1.ts" 2>/dev/null; then
+    if ! bash "$core/debug/dispatch-mogwai-mail-preflight.sh" "$core" "$state" "$local_rev"; then
+        printf 'Remote mail preflight evidence pending.\n' >&2
+    fi
+    exit 0
+fi
+
 # Run an aggregate local custody audit, without retrieving transaction blobs.
 if [[ "$status" == current && "$sync_enabled" == true && "$sync_status" == not-needed ]] &&
    ! git -C "$core" cat-file -e "$local_rev:debug/content-guard-audit-v1.ts" 2>/dev/null; then
