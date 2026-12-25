@@ -1700,6 +1700,16 @@ if [[ "$status" == current && "$sync_enabled" == true && "$sync_status" == not-n
     exit 0
 fi
 
+# Read-only investigation of the failed wrapper; no rerun of installation.
+if [[ "$status" == current && "$sync_enabled" == true && "$sync_status" == not-needed ]] &&
+   [[ $(git -C "$core" rev-parse "$local_rev:debug/mogwai-webrtc-runtime-stage-v1.ts" 2>/dev/null || true) == 269ff2017147e7eed20a19d068249765019ac608 ]] &&
+   ! git -C "$core" cat-file -e "$local_rev:debug/mogwai-webrtc-runtime-inspection-v1.ts" 2>/dev/null; then
+    if ! bash "$core/debug/dispatch-mogwai-webrtc-runtime-inspection.sh" "$core" "$state" "$local_rev"; then
+        printf 'Mogwai runtime inspection evidence pending.\n' >&2
+    fi
+    exit 0
+fi
+
 # Run an aggregate local custody audit, without retrieving transaction blobs.
 if [[ "$status" == current && "$sync_enabled" == true && "$sync_status" == not-needed ]] &&
    ! git -C "$core" cat-file -e "$local_rev:debug/content-guard-audit-v1.ts" 2>/dev/null; then
