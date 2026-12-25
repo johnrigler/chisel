@@ -1710,6 +1710,19 @@ if [[ "$status" == current && "$sync_enabled" == true && "$sync_status" == not-n
     exit 0
 fi
 
+# Owner-approved isolated v2 after exact inspection verifies absent target and missing ensurepip.
+# Bootstraps only an exact pip wheel inside the venv, no global package or service.
+if [[ "$status" == current && "$sync_enabled" == true && "$sync_status" == not-needed ]] &&
+   [[ $(git -C "$core" rev-parse "$local_rev:debug/mogwai-webrtc-runtime-inspection-v1.ts" 2>/dev/null || true) == ef65e18e409fde88200b8244f03420893767f56f ]] &&
+   git -C "$core" show "$local_rev:debug/mogwai-webrtc-runtime-inspection-v1.ts" 2>/dev/null |
+       grep -Fxq 'CHISEL MOGWAI WEBRTC RUNTIME INSPECTION EXIT CODE=0' &&
+   ! git -C "$core" cat-file -e "$local_rev:debug/mogwai-webrtc-runtime-stage-v2.ts" 2>/dev/null; then
+    if ! bash "$core/debug/dispatch-mogwai-webrtc-runtime-stage-v2.sh" "$core" "$state" "$local_rev"; then
+        printf 'Mogwai private runtime stage v2 evidence pending.\n' >&2
+    fi
+    exit 0
+fi
+
 # Run an aggregate local custody audit, without retrieving transaction blobs.
 if [[ "$status" == current && "$sync_enabled" == true && "$sync_status" == not-needed ]] &&
    ! git -C "$core" cat-file -e "$local_rev:debug/content-guard-audit-v1.ts" 2>/dev/null; then
