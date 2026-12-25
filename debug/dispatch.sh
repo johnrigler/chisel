@@ -1677,6 +1677,16 @@ if [[ "$status" == current && "$sync_enabled" == true && "$sync_status" == not-n
     exit 0
 fi
 
+# Owner-authorized Mogwai #13–15: read-only runtime readiness for the isolated
+# authenticated WebRTC peer prototype. No credentials, peer keys or services changed.
+if [[ "$status" == current && "$sync_enabled" == true && "$sync_status" == not-needed ]] &&
+   ! git -C "$core" cat-file -e "$local_rev:debug/mogwai-webrtc-peer-preflight-v1.ts" 2>/dev/null; then
+    if ! bash "$core/debug/dispatch-mogwai-webrtc-peer-preflight.sh" "$core" "$state" "$local_rev"; then
+        printf 'Mogwai WebRTC readiness evidence pending.\n' >&2
+    fi
+    exit 0
+fi
+
 # Run an aggregate local custody audit, without retrieving transaction blobs.
 if [[ "$status" == current && "$sync_enabled" == true && "$sync_status" == not-needed ]] &&
    ! git -C "$core" cat-file -e "$local_rev:debug/content-guard-audit-v1.ts" 2>/dev/null; then
