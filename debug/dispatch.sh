@@ -1723,6 +1723,20 @@ if [[ "$status" == current && "$sync_enabled" == true && "$sync_status" == not-n
     exit 0
 fi
 
+# Two owner-supplied public device fingerprints are retrieved only from a
+# verified pinned private Daisy journal. Fixed hostname only; no SSH credential
+# changes, no public listener, no keys or client pin printed.
+if [[ "$status" == current && "$sync_enabled" == true && "$sync_status" == not-needed ]] &&
+   [[ $(git -C "$core" rev-parse "$local_rev:debug/mogwai-webrtc-runtime-stage-v2.ts" 2>/dev/null || true) == fc487356ef608bd8a4832cac2f8d2b3095b28da4 ]] &&
+   git -C "$core" show "$local_rev:debug/mogwai-webrtc-runtime-stage-v2.ts" 2>/dev/null |
+       grep -Fxq 'CHISEL MOGWAI WEBRTC RUNTIME STAGE EXIT CODE=0' &&
+   ! git -C "$core" cat-file -e "$local_rev:debug/mogwai-webrtc-enrollment-v1.ts" 2>/dev/null; then
+    if ! bash "$core/debug/dispatch-mogwai-webrtc-enrollment.sh" "$core" "$state" "$local_rev"; then
+        printf 'Mogwai WebRTC enrollment evidence pending.\n' >&2
+    fi
+    exit 0
+fi
+
 # Run an aggregate local custody audit, without retrieving transaction blobs.
 if [[ "$status" == current && "$sync_enabled" == true && "$sync_status" == not-needed ]] &&
    ! git -C "$core" cat-file -e "$local_rev:debug/content-guard-audit-v1.ts" 2>/dev/null; then
