@@ -1762,6 +1762,18 @@ if [[ "$status" == current && "$sync_enabled" == true && "$sync_status" == not-n
     exit 0
 fi
 
+# Owner explicitly requested crypto-address proof over the existing enrolled WebRTC peer.
+if [[ "$status" == current && "$sync_enabled" == true && "$sync_status" == not-needed ]] &&
+   [[ $(git -C "$core" rev-parse "$local_rev:debug/fileproxy-release-1-0-40-v1.ts" 2>/dev/null || true) == 47ea0f5ec9b6afc69178f1146f844e5af5df8d0d ]] &&
+   git -C "$core" show "$local_rev:debug/fileproxy-release-1-0-40-v1.ts" 2>/dev/null |
+       grep -Eq 'EXIT CODE=0$' &&
+   ! git -C "$core" cat-file -e "$local_rev:debug/mogwai-webrtc-crypto-link-stage-v1.ts" 2>/dev/null; then
+    if ! bash "$core/debug/dispatch-mogwai-webrtc-crypto-link.sh" "$core" "$state" "$local_rev"; then
+        printf 'Mogwai crypto identity link receipt pending.\n' >&2
+    fi
+    exit 0
+fi
+
 # Owner-authorized signed Daisy share admission; existing dispatcher only.
 if [[ "$status" == current && "$sync_enabled" == true && "$sync_status" == not-needed ]] &&
    [[ $(git -C "$core" rev-parse "$local_rev:debug/fileproxy-release-1-0-39-v1.ts" 2>/dev/null || true) == f192178f4f65d15816a5014fe82f67573668d5df ]] &&

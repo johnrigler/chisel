@@ -71,6 +71,7 @@ a { color: #a5b4fc; }
 <main>
   <section class="panel">
     <h1>Chisel identity</h1>
+    <p id="mogwaiLinkIntro" hidden>Link a compressed Litecoin identity to the current Mogwai device. Recover or import your existing key locally; choose the correct derivation and check the address. No funds move. <a href="https://johnrigler.github.io/mogwai/app/tools/media-notes/#headless-peer">Cancel and return to Mogwai</a>.</p>
     <p class="muted">Create an identity you can use with Lantern and other Chisel tools. You do not need to put any money in it. Your recovery words are the part you must keep private.</p>
   </section>
 
@@ -235,7 +236,7 @@ a { color: #a5b4fc; }
   </section>
 </main>
 
-<script src="js/chisel.version.js?rev=20261224-v21132"></script>
+<script src="js/chisel.version.js?rev=20261225-crypto-link-v21133"></script>
 <script src="vendor/ethers-6.6.0.umd.min.js"></script>
 <script src="js/chisel.js?rev=20261017-security1"></script>
 <script src="js/chisel.sign.js?rev=20261209-shared-keys-v2982"></script>
@@ -244,6 +245,7 @@ a { color: #a5b4fc; }
 <script src="js/chisel.secp256k1.noble.js?20261017-security1"></script>
 <script src="js/chisel.sign.backend.js?20261017-security1"></script>
 <script src="js/chisel.identity.js?rev=20261209-signature-v2983"></script>
+<script src="js/chisel.mogwai-link.js?rev=20261225-link-v1"></script>
 <script src="js/chisel.identity-session.js?rev=20261224-resume-v21131"></script>
 <script src="js/chisel.wallet.js?rev=20261221-bip39-seed-v21090"></script>
 <script src="js/chisel.networks.js?rev=20261209-shared-keys-v2982"></script>
@@ -280,7 +282,9 @@ a { color: #a5b4fc; }
   const expectedIdentity = String(requestParams.get("expectedIdentity") || "").toLowerCase();
   const requestedNonce = String(requestParams.get("request") || "").trim();
   const returnToCaller = () => {try{return CHISEL_CLIENT_IDENTITY.resume.peek(sessionStorage,location.href);}catch{return "";}};
-  const hasSignRequest = /^[0-9a-f]{64}$/.test(requestedDigest) && requestedType.length > 0;
+  const linkMode = requestParams.get("mogwaiLink")==="1";
+  const linkRequest = linkMode && location.origin===CHISEL_MOGWAI_LINK.ORIGIN ? CHISEL_MOGWAI_LINK.read(sessionStorage,CHISEL_MOGWAI_LINK.PENDING) : null;
+  const hasSignRequest = linkMode || (/^[0-9a-f]{64}$/.test(requestedDigest) && requestedType.length > 0);
   if (hasSignRequest || requestParams.get("return") || clientSession) document.getElementById("identityEntryLinks").classList.add("hidden");
 
   const derivationMode = document.getElementById("derivationMode");
@@ -293,7 +297,8 @@ a { color: #a5b4fc; }
   const keyModeHelp = document.getElementById("keyModeHelp");
   const derivedPath = document.getElementById("derivedPath");
   derivationMode.value = (hasSignRequest || requestParams.get("return")) ? "legacy" : "bip44";
-  if (hasSignRequest && CHISEL_CLIENT_IDENTITY.isIdentity(expectedIdentity)) {
+  if(linkMode){addressNetwork.value="litecoin";derivationMode.value="bip44";document.getElementById("mogwaiLinkIntro").hidden=false;document.getElementById("browserWallet").hidden=true;}
+  if (!linkMode && hasSignRequest && CHISEL_CLIENT_IDENTITY.isIdentity(expectedIdentity)) {
     const network=requestParams.get("identityNetwork"), path=requestParams.get("identityPath")||"";
     if(Array.from(addressNetwork.options).some(o=>o.value===network))addressNetwork.value=network;
     if(/^m\/44'\/\d+'\/0'\/0\/(0|[1-9]\d*)$/.test(path) && path!=="m/44'/0'/0'/0/0"){
@@ -513,7 +518,14 @@ a { color: #a5b4fc; }
     renderPublicAddress();
     identityOut.textContent = CHISEL.shortIdentity(currentIdentity);
     identityOut.title = currentIdentity;
-    if (hasSignRequest) {
+    if (linkMode) {
+      signRequest.classList.remove("hidden");
+      signRequestText.textContent="Link this Litecoin key to the Mogwai device for rigler.org WebRTC identity proof (seven days). No transaction, funds, or new server permissions. Verify the address and device fingerprint before signing.";
+      signRequestDigest.textContent=linkRequest?.devicePublicKey?"Device public key: "+linkRequest.devicePublicKey:"No valid Mogwai request. Return to Mogwai and start again.";
+      if(CHISEL_MOGWAI_LINK.validRequest(linkRequest))CHISEL.sha256Hex(linkRequest.devicePublicKey).then(hash=>{signRequestDigest.textContent="Device fingerprint: msie:v0:"+hash;signRequestDigest.title=linkRequest.devicePublicKey;}).catch(()=>{});
+      continueButton.textContent="SIGN IDENTITY LINK & RETURN";
+      continueButton.disabled=!CHISEL_MOGWAI_LINK.validRequest(linkRequest)||addressNetwork.value!=="litecoin"||!currentCompression;
+    } else if (hasSignRequest) {
       signRequestText.textContent = (requestedApp || "An application") + " is asking this identity to sign a " + requestedType + " artifact.";
       signRequestDigest.textContent = requestedDigest.slice(0, 12) + "…" + requestedDigest.slice(-12);
       signRequestDigest.title = requestedDigest;
@@ -644,6 +656,18 @@ a { color: #a5b4fc; }
   continueButton.addEventListener("click", async () => {
     if (!currentPrivateKey) return;
 
+    if (linkMode) {
+      continueButton.disabled=true;
+      try {
+        const request=CHISEL_MOGWAI_LINK.read(sessionStorage,CHISEL_MOGWAI_LINK.PENDING);
+        if(location.origin!==CHISEL_MOGWAI_LINK.ORIGIN||!CHISEL_MOGWAI_LINK.validRequest(request)||JSON.stringify(request)!==JSON.stringify(linkRequest)||addressNetwork.value!=="litecoin"||!currentCompression)throw Error("Invalid or expired Litecoin link request.");
+        const key=currentPrivateKey, selected=currentIdentity, generation=seedOperation;
+        const proof=await CHISEL_MOGWAI_LINK.sign(request,key);
+        if(generation!==seedOperation||selected!==currentIdentity||addressNetwork.value!=="litecoin"||!currentCompression||proof.identity!==selected)throw Error("Identity changed before signing completed.");
+        sessionStorage.setItem(CHISEL_MOGWAI_LINK.RESULT,JSON.stringify(proof));resetIdentity();location.replace(CHISEL_MOGWAI_LINK.RETURN);
+      }catch(e){alert(e.message||"Could not sign identity link.");continueButton.disabled=false;}
+      return;
+    }
     if (hasSignRequest) {
       continueButton.disabled = true;
       try {
