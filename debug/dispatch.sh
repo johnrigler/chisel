@@ -2086,6 +2086,16 @@ if [[ "$status" == current && "$sync_enabled" == true && "$sync_status" == not-n
     exit 0
 fi
 
+# Capture one new private physical attempt on the original Cue PeerJS defaults.
+if [[ "$status" == current && "$sync_enabled" == true && "$sync_status" == not-needed ]] &&
+   [[ $(git -C "$core" rev-parse "$local_rev:debug/fileproxy-release-1-0-53-v1.ts" 2>/dev/null || true) == 759117a382adb04c697c8b5e7593f9444befbaec ]] &&
+   ! git -C "$core" cat-file -e "$local_rev:debug/mogwai-direct-diagnostic-export-v5.ts" 2>/dev/null; then
+    diag_upstream_status=0
+    bash "$core/debug/dispatch-mogwai-direct-diagnostic-export-v5.sh" "$core" "$state" "$local_rev" || diag_upstream_status=$?
+    if [[ "$diag_upstream_status" == 10 ]]; then exit 0; fi
+    if [[ "$diag_upstream_status" != 0 ]]; then printf 'Private upstream PeerJS parity snapshot pending verification.\n' >&2; fi
+fi
+
 # Drain only explicit authenticated Mogwai receipts into the verified private
 # Daisy inbox. No public transcript per personal share; status stays private.
 if [[ "$status" == current && "$sync_enabled" == true && "$sync_status" == not-needed ]] &&
