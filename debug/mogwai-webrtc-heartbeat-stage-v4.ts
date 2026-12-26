@@ -1,0 +1,3 @@
+{"ackGraceSeconds": 120, "ackPauseSeconds": 12, "existingPeerChanged": false, "intervalSeconds": 3, "launcherSha256": "39d05736615c17dc4b2ef4cfe73410c6f0ce3e26424b211be1a24842e6008f45", "liveContinuous": true, "maxPendingFrames": 4, "maximumConcurrentPeers": 2, "ownerEnrollmentChanged": false, "ready": true, "schema": "mogwai-webrtc-heartbeat-stage-v4", "serviceRestarted": false, "sourceRevision": "99d2dd17d8607ce3a4822ed9e74e1624d1af1dd2", "tests": {"test_crypto_identity.py": 4, "test_webrtc_peer.py": 19, "test_webrtc_signaling.py": 11}, "threeRemoteFrames": true}
+
+CHISEL MOGWAI WEBRTC HEARTBEAT STAGE V4 EXIT CODE=0
