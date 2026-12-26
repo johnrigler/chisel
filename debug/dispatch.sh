@@ -1924,6 +1924,18 @@ if [[ "$status" == current && "$sync_enabled" == true && "$sync_status" == not-n
     exit 0
 fi
 
+# Activate reviewed screen-lock-resilient helper using the existing fixed gateway.
+if [[ "$status" == current && "$sync_enabled" == true && "$sync_status" == not-needed ]] &&
+   [[ $(git -C "$core" rev-parse "$local_rev:debug/mogwai-webrtc-heartbeat-stage-v4.ts" 2>/dev/null || true) == 3b058061198255d23ba7614f44cf1e19afcf8832 ]] &&
+   git -C "$core" show "$local_rev:debug/mogwai-webrtc-heartbeat-stage-v4.ts" 2>/dev/null |
+       grep -Fxq 'CHISEL MOGWAI WEBRTC HEARTBEAT STAGE V4 EXIT CODE=0' &&
+   ! git -C "$core" cat-file -e "$local_rev:debug/fileproxy-release-1-0-47-v1.ts" 2>/dev/null; then
+    if ! bash "$core/debug/dispatch-fileproxy-release-1-0-47.sh" "$core" "$state" "$local_rev"; then
+        printf 'FileProxy sleep-grace heartbeat rollout evidence pending.\n' >&2
+    fi
+    exit 0
+fi
+
 # Drain only explicit authenticated Mogwai receipts into the verified private
 # Daisy inbox. No public transcript per personal share; status stays private.
 if [[ "$status" == current && "$sync_enabled" == true && "$sync_status" == not-needed ]] &&
