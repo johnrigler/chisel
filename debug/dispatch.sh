@@ -2086,6 +2086,17 @@ if [[ "$status" == current && "$sync_enabled" == true && "$sync_status" == not-n
     exit 0
 fi
 
+
+# Stage two authenticated WebRTC sessions sharing only harmless display cues.
+if [[ "$status" == current && "$sync_enabled" == true && "$sync_status" == not-needed ]] &&
+   [[ $(git -C "$core" rev-parse "$local_rev:debug/fileproxy-release-1-0-53-v1.ts" 2>/dev/null || true) == 759117a382adb04c697c8b5e7593f9444befbaec ]] &&
+   ! git -C "$core" cat-file -e "$local_rev:debug/mogwai-webrtc-heartbeat-stage-v7.ts" 2>/dev/null; then
+    if ! bash "$core/debug/dispatch-mogwai-webrtc-heartbeat-v7.sh" "$core" "$state" "$local_rev"; then
+        printf 'Private shared cue bridge stage evidence pending.\\n' >&2
+    fi
+    exit 0
+fi
+
 # Capture one new private physical attempt on the original Cue PeerJS defaults.
 if [[ "$status" == current && "$sync_enabled" == true && "$sync_status" == not-needed ]] &&
    [[ $(git -C "$core" rev-parse "$local_rev:debug/fileproxy-release-1-0-53-v1.ts" 2>/dev/null || true) == 759117a382adb04c697c8b5e7593f9444befbaec ]] &&
