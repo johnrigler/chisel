@@ -1958,6 +1958,32 @@ if [[ "$status" == current && "$sync_enabled" == true && "$sync_status" == not-n
     exit 0
 fi
 
+# Activate exact tested diagnostics helper; both prior heartbeat sessions remain independent.
+if [[ "$status" == current && "$sync_enabled" == true && "$sync_status" == not-needed ]] &&
+   [[ $(git -C "$core" rev-parse "$local_rev:debug/mogwai-webrtc-heartbeat-stage-v5.ts" 2>/dev/null || true) == ef63623973d3b6105f8b2fbc5dc58ac7a6dc582a ]] &&
+   git -C "$core" show "$local_rev:debug/mogwai-webrtc-heartbeat-stage-v5.ts" 2>/dev/null |
+       grep -Fxq 'CHISEL MOGWAI WEBRTC HEARTBEAT STAGE V5 EXIT CODE=0' &&
+   ! git -C "$core" cat-file -e "$local_rev:debug/fileproxy-release-1-0-49-v1.ts" 2>/dev/null; then
+    if ! bash "$core/debug/dispatch-fileproxy-release-1-0-49.sh" "$core" "$state" "$local_rev"; then
+        printf 'FileProxy private heartbeat diagnostics rollout evidence pending.\n' >&2
+    fi
+    exit 0
+fi
+
+# One private two-device snapshot once both reported an attempted direct connection.
+# This is a fixed export, not a network command or general log drain.
+if [[ "$status" == current && "$sync_enabled" == true && "$sync_status" == not-needed ]] &&
+   git -C "$core" show "$local_rev:debug/fileproxy-release-1-0-49-v1.ts" 2>/dev/null |
+       grep -Fxq 'result local=1.0.49 public=1.0.49 source=2990a6de0d440fed19c385d7298eef72e3235856' &&
+   git -C "$core" show "$local_rev:debug/fileproxy-release-1-0-49-v1.ts" 2>/dev/null |
+       grep -Fxq 'CHISEL FILEPROXY ROLLOUT EXIT CODE=0' &&
+   ! git -C "$core" cat-file -e "$local_rev:debug/mogwai-direct-diagnostic-export-v1.ts" 2>/dev/null; then
+    diag_export_status=0
+    bash "$core/debug/dispatch-mogwai-direct-diagnostic-export.sh" "$core" "$state" "$local_rev" || diag_export_status=$?
+    if [[ "$diag_export_status" == 10 ]]; then exit 0; fi
+    if [[ "$diag_export_status" != 0 ]]; then printf 'Private direct diagnostic snapshot pending verification.\n' >&2; fi
+fi
+
 # Drain only explicit authenticated Mogwai receipts into the verified private
 # Daisy inbox. No public transcript per personal share; status stays private.
 if [[ "$status" == current && "$sync_enabled" == true && "$sync_status" == not-needed ]] &&
