@@ -1995,6 +1995,29 @@ if [[ "$status" == current && "$sync_enabled" == true && "$sync_status" == not-n
     if [[ "$diag_compare_status" != 0 ]]; then printf 'Private PeerJS ICE comparison snapshot pending verification.\n' >&2; fi
 fi
 
+# Owner-requested same actual PeerJS example transport; rigler brokers signed IDs.
+if [[ "$status" == current && "$sync_enabled" == true && "$sync_status" == not-needed ]] &&
+   [[ $(git -C "$core" rev-parse "$local_rev:debug/mogwai-direct-diagnostic-export-v2.ts" 2>/dev/null || true) == c4849ba2a2783b79116f75809515b7800a24c5f6 ]] &&
+   ! git -C "$core" cat-file -e "$local_rev:debug/fileproxy-release-1-0-50-v1.ts" 2>/dev/null; then
+    if ! bash "$core/debug/dispatch-fileproxy-release-1-0-50.sh" "$core" "$state" "$local_rev"; then
+        printf 'FileProxy signed PeerJS ID rollout evidence pending.\n' >&2
+    fi
+    exit 0
+fi
+
+# Capture only a new correlated physical attempt after actual PeerJS introduction.
+if [[ "$status" == current && "$sync_enabled" == true && "$sync_status" == not-needed ]] &&
+   git -C "$core" show "$local_rev:debug/fileproxy-release-1-0-50-v1.ts" 2>/dev/null |
+       grep -Fxq 'result local=1.0.50 public=1.0.50 source=3953e3061e79c73514ed87855ad284309d053d0e' &&
+   git -C "$core" show "$local_rev:debug/fileproxy-release-1-0-50-v1.ts" 2>/dev/null |
+       grep -Fxq 'CHISEL FILEPROXY ROLLOUT EXIT CODE=0' &&
+   ! git -C "$core" cat-file -e "$local_rev:debug/mogwai-direct-diagnostic-export-v3.ts" 2>/dev/null; then
+    diag_native_status=0
+    bash "$core/debug/dispatch-mogwai-direct-diagnostic-export-v3.sh" "$core" "$state" "$local_rev" || diag_native_status=$?
+    if [[ "$diag_native_status" == 10 ]]; then exit 0; fi
+    if [[ "$diag_native_status" != 0 ]]; then printf 'Private native PeerJS diagnostic snapshot pending verification.\n' >&2; fi
+fi
+
 # Drain only explicit authenticated Mogwai receipts into the verified private
 # Daisy inbox. No public transcript per personal share; status stays private.
 if [[ "$status" == current && "$sync_enabled" == true && "$sync_status" == not-needed ]] &&
