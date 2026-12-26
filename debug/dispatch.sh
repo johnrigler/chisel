@@ -2096,6 +2096,16 @@ if [[ "$status" == current && "$sync_enabled" == true && "$sync_status" == not-n
     if [[ "$diag_upstream_status" != 0 ]]; then printf 'Private upstream PeerJS parity snapshot pending verification.\n' >&2; fi
 fi
 
+# Owner-requested automatic retry test: one fresh private diagnostic snapshot.
+if [[ "$status" == current && "$sync_enabled" == true && "$sync_status" == not-needed ]] &&
+   [[ $(git -C "$core" rev-parse "$local_rev:debug/mogwai-direct-diagnostic-export-v5.ts" 2>/dev/null || true) == 816fd78145e7ba7dbe4ed40b335f5b4abe4c6a5b ]] &&
+   ! git -C "$core" cat-file -e "$local_rev:debug/mogwai-direct-diagnostic-export-v6.ts" 2>/dev/null; then
+    diag_auto_retry_status=0
+    bash "$core/debug/dispatch-mogwai-direct-diagnostic-export-v6.sh" "$core" "$state" "$local_rev" || diag_auto_retry_status=$?
+    if [[ "$diag_auto_retry_status" == 10 ]]; then exit 0; fi
+    if [[ "$diag_auto_retry_status" != 0 ]]; then printf 'Private automatic retry snapshot pending verification.\n' >&2; fi
+fi
+
 # Drain only explicit authenticated Mogwai receipts into the verified private
 # Daisy inbox. No public transcript per personal share; status stays private.
 if [[ "$status" == current && "$sync_enabled" == true && "$sync_status" == not-needed ]] &&
