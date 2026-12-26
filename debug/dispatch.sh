@@ -1836,6 +1836,18 @@ if [[ "$status" == current && "$sync_enabled" == true && "$sync_status" == not-n
     exit 0
 fi
 
+# Owner-authorized fixed Cue sender over pinned loopback SSH; exact tested release.
+if [[ "$status" == current && "$sync_enabled" == true && "$sync_status" == not-needed ]] &&
+   [[ $(git -C "$core" rev-parse "$local_rev:debug/mogwai-cue-cli-stage-v1.ts" 2>/dev/null || true) == cb689f0be0769ea75061484f62468f76c09d4050 ]] &&
+   git -C "$core" show "$local_rev:debug/mogwai-cue-cli-stage-v1.ts" 2>/dev/null |
+       grep -Fxq 'CHISEL MOGWAI CUE CLI STAGE EXIT CODE=0' &&
+   ! git -C "$core" cat-file -e "$local_rev:debug/fileproxy-release-1-0-43-v1.ts" 2>/dev/null; then
+    if ! bash "$core/debug/dispatch-fileproxy-release-1-0-43.sh" "$core" "$state" "$local_rev"; then
+        printf 'FileProxy Cue SSH rollout evidence pending.\n' >&2
+    fi
+    exit 0
+fi
+
 # Drain only explicit authenticated Mogwai receipts into the verified private
 # Daisy inbox. No public transcript per personal share; status stays private.
 if [[ "$status" == current && "$sync_enabled" == true && "$sync_status" == not-needed ]] &&
