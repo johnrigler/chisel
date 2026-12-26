@@ -2074,6 +2074,18 @@ if [[ "$status" == current && "$sync_enabled" == true && "$sync_status" == not-n
     exit 0
 fi
 
+# Owner-requested exact original Cue PeerJS defaults, accept signed cloud IDs.
+if [[ "$status" == current && "$sync_enabled" == true && "$sync_status" == not-needed ]] &&
+   [[ $(git -C "$core" rev-parse "$local_rev:debug/fileproxy-release-1-0-52-v2.ts" 2>/dev/null || true) == 379b58db8f119b6aaee23193c715980f46057347 ]] &&
+   git -C "$core" show "$local_rev:debug/fileproxy-release-1-0-52-v2.ts" 2>/dev/null |
+       grep -Fxq 'CHISEL FILEPROXY ROLLOUT EXIT CODE=0' &&
+   ! git -C "$core" cat-file -e "$local_rev:debug/fileproxy-release-1-0-53-v1.ts" 2>/dev/null; then
+    if ! bash "$core/debug/dispatch-fileproxy-release-1-0-53.sh" "$core" "$state" "$local_rev"; then
+        printf 'Original Cue cloud-ID parity rollout evidence pending.\n' >&2
+    fi
+    exit 0
+fi
+
 # Drain only explicit authenticated Mogwai receipts into the verified private
 # Daisy inbox. No public transcript per personal share; status stays private.
 if [[ "$status" == current && "$sync_enabled" == true && "$sync_status" == not-needed ]] &&
