@@ -2018,6 +2018,29 @@ if [[ "$status" == current && "$sync_enabled" == true && "$sync_status" == not-n
     if [[ "$diag_native_status" != 0 ]]; then printf 'Private native PeerJS diagnostic snapshot pending verification.\n' >&2; fi
 fi
 
+# Owner-requested fresh Join preempts stale per-device pending invitations.
+if [[ "$status" == current && "$sync_enabled" == true && "$sync_status" == not-needed ]] &&
+   [[ $(git -C "$core" rev-parse "$local_rev:debug/fileproxy-release-1-0-50-v1.ts" 2>/dev/null || true) == 6a275e726e71364c4f9dec91508af089ea7fcde6 ]] &&
+   ! git -C "$core" cat-file -e "$local_rev:debug/fileproxy-release-1-0-51-v1.ts" 2>/dev/null; then
+    if ! bash "$core/debug/dispatch-fileproxy-release-1-0-51.sh" "$core" "$state" "$local_rev"; then
+        printf 'FileProxy fresh Join preemption rollout evidence pending.\n' >&2
+    fi
+    exit 0
+fi
+
+# One new private physical trace after fresh Join replacement is live.
+if [[ "$status" == current && "$sync_enabled" == true && "$sync_status" == not-needed ]] &&
+   git -C "$core" show "$local_rev:debug/fileproxy-release-1-0-51-v1.ts" 2>/dev/null |
+       grep -Fxq 'result local=1.0.51 public=1.0.51 source=2ecd35ab3456ff76032b9613a25056baa1715d07' &&
+   git -C "$core" show "$local_rev:debug/fileproxy-release-1-0-51-v1.ts" 2>/dev/null |
+       grep -Fxq 'CHISEL FILEPROXY ROLLOUT EXIT CODE=0' &&
+   ! git -C "$core" cat-file -e "$local_rev:debug/mogwai-direct-diagnostic-export-v4.ts" 2>/dev/null; then
+    diag_restart_status=0
+    bash "$core/debug/dispatch-mogwai-direct-diagnostic-export-v4.sh" "$core" "$state" "$local_rev" || diag_restart_status=$?
+    if [[ "$diag_restart_status" == 10 ]]; then exit 0; fi
+    if [[ "$diag_restart_status" != 0 ]]; then printf 'Private fresh Join diagnostic snapshot pending verification.\n' >&2; fi
+fi
+
 # Drain only explicit authenticated Mogwai receipts into the verified private
 # Daisy inbox. No public transcript per personal share; status stays private.
 if [[ "$status" == current && "$sync_enabled" == true && "$sync_status" == not-needed ]] &&
