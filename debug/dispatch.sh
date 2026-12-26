@@ -2063,6 +2063,17 @@ if [[ "$status" == current && "$sync_enabled" == true && "$sync_status" == not-n
     exit 0
 fi
 
+# Retry only the verified preflight typo; first attempt stopped before changing service.
+if [[ "$status" == current && "$sync_enabled" == true && "$sync_status" == not-needed ]] &&
+   [[ $(git -C "$core" rev-parse "$local_rev:debug/fileproxy-release-1-0-52-v1.ts" 2>/dev/null || true) == 11afe98bac845849bf0322df08e0dd6981809866 ]] &&
+   [[ $(git -C "$core" rev-parse "$local_rev:debug/mogwai-webrtc-heartbeat-stage-v6.ts" 2>/dev/null || true) == 9acc64695b326cb1497c0fd4179db9d85b966d47 ]] &&
+   ! git -C "$core" cat-file -e "$local_rev:debug/fileproxy-release-1-0-52-v2.ts" 2>/dev/null; then
+    if ! bash "$core/debug/dispatch-fileproxy-release-1-0-52-v2.sh" "$core" "$state" "$local_rev"; then
+        printf 'Peer-request notice rollout retry evidence pending.\n' >&2
+    fi
+    exit 0
+fi
+
 # Drain only explicit authenticated Mogwai receipts into the verified private
 # Daisy inbox. No public transcript per personal share; status stays private.
 if [[ "$status" == current && "$sync_enabled" == true && "$sync_status" == not-needed ]] &&
