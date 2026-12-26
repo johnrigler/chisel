@@ -1984,6 +1984,17 @@ if [[ "$status" == current && "$sync_enabled" == true && "$sync_status" == not-n
     if [[ "$diag_export_status" != 0 ]]; then printf 'Private direct diagnostic snapshot pending verification.\n' >&2; fi
 fi
 
+# Owner explicitly requested identical PeerJS ICE servers as a comparison.
+# Export the first newer correlated private attempt, leaving the original intact.
+if [[ "$status" == current && "$sync_enabled" == true && "$sync_status" == not-needed ]] &&
+   [[ $(git -C "$core" rev-parse "$local_rev:debug/mogwai-direct-diagnostic-export-v1.ts" 2>/dev/null || true) == 199f2716e7141a55ee66a00ffeb0aa057c69ddcb ]] &&
+   ! git -C "$core" cat-file -e "$local_rev:debug/mogwai-direct-diagnostic-export-v2.ts" 2>/dev/null; then
+    diag_compare_status=0
+    bash "$core/debug/dispatch-mogwai-direct-diagnostic-export-v2.sh" "$core" "$state" "$local_rev" || diag_compare_status=$?
+    if [[ "$diag_compare_status" == 10 ]]; then exit 0; fi
+    if [[ "$diag_compare_status" != 0 ]]; then printf 'Private PeerJS ICE comparison snapshot pending verification.\n' >&2; fi
+fi
+
 # Drain only explicit authenticated Mogwai receipts into the verified private
 # Daisy inbox. No public transcript per personal share; status stays private.
 if [[ "$status" == current && "$sync_enabled" == true && "$sync_status" == not-needed ]] &&
