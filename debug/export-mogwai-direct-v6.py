@@ -33,29 +33,42 @@ def main():
     for slot in (1,2):
         path=private/f"device-{slot}.json"
         try:data=gateway.decode(gateway.private_bytes(path,32768))
-        except FileNotFoundError:return 3
+        except FileNotFoundError:
+            rows.append({"schema":SCHEMA,"device":slot,"events":[]});continue
         if (not isinstance(data,dict) or set(data)!={"schema","device","events"} or data["schema"]!=SCHEMA or
             data["device"]!=slot or not isinstance(data["events"],list) or not 1<=len(data["events"])<=64):
             raise ValueError("invalid diagnostics snapshot")
+        # A series of retries can exhaust the per-heartbeat diagnostic budget
+        # before a terminal event, or leave one slot on a preceding attempt.
+        # Export fresh events only and label incompleteness; never fabricate a pair.
+        fresh=[]
         for event in data["events"]:
-            if not isinstance(event,dict) or type(event.get("receivedAt")) is not int or not max(MIN_RECEIVED,now-7200)<=event["receivedAt"]<=now+5:
-                return 3
+            if not isinstance(event,dict) or type(event.get("receivedAt")) is not int:
+                raise ValueError("invalid diagnostic time")
+            if not max(MIN_RECEIVED,now-7200)<=event["receivedAt"]<=now+5:
+                continue
             validate_diagnostic({"schema":"mogwai-ssh-peer-v1","type":"direct-diagnostic",**{k:v for k,v in event.items() if k!="receivedAt"}})
-        rows.append(data)
+            fresh.append(event)
+        rows.append({"schema":SCHEMA,"device":slot,"events":fresh})
+    observed=[d for d in rows if d["events"]]
+    if not observed:return 3
+    latest=max(d["events"][-1]["receivedAt"] for d in observed)
+    terminal=[any(e["event"] in ("failure","stop","heartbeat") for e in d["events"]) for d in rows]
+    # The owner has reported a failed attempt. If no final event survived the
+    # bounded stream, retain the latest idle partial report after 30 seconds.
+    if not all(terminal) and now-latest<30:return 3
     pairsets=[{e["pair"] for e in d["events"] if e["pair"]} for d in rows]
     shared=pairsets[0]&pairsets[1]
     if len(shared)==1:
         pair=next(iter(shared));correlation="signed-pair"
-    elif not shared:
-        # Registration may fail before either device receives a pair tag.
-        # Capture overlapping fresh reports, not a claimed verified pairing.
-        if abs(rows[0]["events"][0]["receivedAt"]-rows[1]["events"][0]["receivedAt"])>90:return 3
+    elif len(observed)==1:
+        pair="";correlation="one-device-fresh-only"
+    elif abs(rows[0]["events"][0]["receivedAt"]-rows[1]["events"][0]["receivedAt"])<=90:
         pair="";correlation="overlapping-different-pairs" if pairsets[0] and pairsets[1] else "overlapping-attempts-only"
-    else:return 3
-    terminal=[any(e["event"] in ("failure","stop","heartbeat") for e in d["events"]) for d in rows]
-    if not any(terminal):return 3
-    if not all(terminal) and now-max(d["events"][-1]["receivedAt"] for d in rows)<20:return 3
-    snapshot={"schema":"mogwai-direct-private-snapshot-v1","pair":pair,"correlation":correlation,"devices":rows}
+    else:
+        pair="";correlation="different-time-windows"
+    snapshot={"schema":"mogwai-direct-private-snapshot-v1","pair":pair,"correlation":correlation,"devices":rows,
+              "terminalByDevice":terminal,"partial":not all(terminal) or len(observed)!=2}
     payload=(json.dumps(snapshot,ensure_ascii=True,sort_keys=True,indent=2)+"\n").encode("ascii")
     verify_private()
     endpoint="repos/"+ROOT+"/contents/"+DEST
@@ -72,7 +85,7 @@ def main():
         # snapshot is terminal evidence for this explicit one-shot request.
         old=json.loads(entry_bytes(existing))
         if old.get("schema")!="mogwai-direct-private-snapshot-v1":raise ValueError("private path conflict")
-    print(json.dumps({"stage":"private-direct-diagnostics-export","privateRepoVerified":True,"snapshotReadbackVerified":True,"twoDevices":True,"publicTraceWritten":False}))
+    print(json.dumps({"stage":"private-direct-diagnostics-export","privateRepoVerified":True,"snapshotReadbackVerified":True,"snapshotSaved":True,"publicTraceWritten":False}))
     return 0
 if __name__=="__main__":
     try:sys.exit(main())
