@@ -1848,6 +1848,16 @@ if [[ "$status" == current && "$sync_enabled" == true && "$sync_status" == not-n
     exit 0
 fi
 
+# Owner-authorized bounded remote heartbeat, parallel private stage preserves current gateway.
+if [[ "$status" == current && "$sync_enabled" == true && "$sync_status" == not-needed ]] &&
+   [[ $(git -C "$core" rev-parse "$local_rev:debug/fileproxy-release-1-0-43-v1.ts" 2>/dev/null || true) == e4b484372ab4266f5b71090b21d5907c40eaffe5 ]] &&
+   ! git -C "$core" cat-file -e "$local_rev:debug/mogwai-webrtc-heartbeat-stage-v1.ts" 2>/dev/null; then
+    if ! bash "$core/debug/dispatch-mogwai-webrtc-heartbeat.sh" "$core" "$state" "$local_rev"; then
+        printf 'Mogwai heartbeat private stage evidence pending.\n' >&2
+    fi
+    exit 0
+fi
+
 # Drain only explicit authenticated Mogwai receipts into the verified private
 # Daisy inbox. No public transcript per personal share; status stays private.
 if [[ "$status" == current && "$sync_enabled" == true && "$sync_status" == not-needed ]] &&
