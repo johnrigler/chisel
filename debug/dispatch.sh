@@ -2028,6 +2028,16 @@ if [[ "$status" == current && "$sync_enabled" == true && "$sync_status" == not-n
     exit 0
 fi
 
+# Owner-requested pending Join notice, opt-in on existing authenticated live heartbeat.
+if [[ "$status" == current && "$sync_enabled" == true && "$sync_status" == not-needed ]] &&
+   [[ $(git -C "$core" rev-parse "$local_rev:debug/fileproxy-release-1-0-51-v1.ts" 2>/dev/null || true) == 51927d87ed6caba6efa46350bd360048ee229404 ]] &&
+   ! git -C "$core" cat-file -e "$local_rev:debug/mogwai-webrtc-heartbeat-stage-v6.ts" 2>/dev/null; then
+    if ! bash "$core/debug/dispatch-mogwai-webrtc-heartbeat-v6.sh" "$core" "$state" "$local_rev"; then
+        printf 'Private authenticated peer-request notice stage evidence pending.\n' >&2
+    fi
+    exit 0
+fi
+
 # One new private physical trace after fresh Join replacement is live.
 if [[ "$status" == current && "$sync_enabled" == true && "$sync_status" == not-needed ]] &&
    git -C "$core" show "$local_rev:debug/fileproxy-release-1-0-51-v1.ts" 2>/dev/null |
