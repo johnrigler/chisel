@@ -1880,6 +1880,18 @@ if [[ "$status" == current && "$sync_enabled" == true && "$sync_status" == not-n
     exit 0
 fi
 
+# Verified continuous heartbeat stage; only acknowledged data channel stays alive.
+if [[ "$status" == current && "$sync_enabled" == true && "$sync_status" == not-needed ]] &&
+   [[ $(git -C "$core" rev-parse "$local_rev:debug/mogwai-webrtc-heartbeat-stage-v2.ts" 2>/dev/null || true) == 53fdd89e00da8faa239c015a1e22a7494d7a9981 ]] &&
+   git -C "$core" show "$local_rev:debug/mogwai-webrtc-heartbeat-stage-v2.ts" 2>/dev/null |
+       grep -Fxq 'CHISEL MOGWAI WEBRTC HEARTBEAT STAGE V2 EXIT CODE=0' &&
+   ! git -C "$core" cat-file -e "$local_rev:debug/fileproxy-release-1-0-45-v1.ts" 2>/dev/null; then
+    if ! bash "$core/debug/dispatch-fileproxy-release-1-0-45.sh" "$core" "$state" "$local_rev"; then
+        printf 'FileProxy continuous heartbeat rollout evidence pending.\n' >&2
+    fi
+    exit 0
+fi
+
 # Drain only explicit authenticated Mogwai receipts into the verified private
 # Daisy inbox. No public transcript per personal share; status stays private.
 if [[ "$status" == current && "$sync_enabled" == true && "$sync_status" == not-needed ]] &&
