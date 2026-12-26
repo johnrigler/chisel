@@ -2051,6 +2051,18 @@ if [[ "$status" == current && "$sync_enabled" == true && "$sync_status" == not-n
     if [[ "$diag_restart_status" != 0 ]]; then printf 'Private fresh Join diagnostic snapshot pending verification.\n' >&2; fi
 fi
 
+# Activate the verified pending Join notice helper on enrolled live heartbeats.
+if [[ "$status" == current && "$sync_enabled" == true && "$sync_status" == not-needed ]] &&
+   [[ $(git -C "$core" rev-parse "$local_rev:debug/mogwai-webrtc-heartbeat-stage-v6.ts" 2>/dev/null || true) == 9acc64695b326cb1497c0fd4179db9d85b966d47 ]] &&
+   git -C "$core" show "$local_rev:debug/mogwai-webrtc-heartbeat-stage-v6.ts" 2>/dev/null |
+       grep -Fxq 'CHISEL MOGWAI WEBRTC HEARTBEAT STAGE V6 EXIT CODE=0' &&
+   ! git -C "$core" cat-file -e "$local_rev:debug/fileproxy-release-1-0-52-v1.ts" 2>/dev/null; then
+    if ! bash "$core/debug/dispatch-fileproxy-release-1-0-52.sh" "$core" "$state" "$local_rev"; then
+        printf 'FileProxy live peer-request notice rollout evidence pending.\n' >&2
+    fi
+    exit 0
+fi
+
 # Drain only explicit authenticated Mogwai receipts into the verified private
 # Daisy inbox. No public transcript per personal share; status stays private.
 if [[ "$status" == current && "$sync_enabled" == true && "$sync_status" == not-needed ]] &&
