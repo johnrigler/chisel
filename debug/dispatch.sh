@@ -1914,6 +1914,16 @@ if [[ "$status" == current && "$sync_enabled" == true && "$sync_status" == not-n
     exit 0
 fi
 
+# Owner-requested screen-lock continuity: stage a bounded resumable heartbeat helper.
+if [[ "$status" == current && "$sync_enabled" == true && "$sync_status" == not-needed ]] &&
+   [[ $(git -C "$core" rev-parse "$local_rev:debug/fileproxy-release-1-0-46-v1.ts" 2>/dev/null || true) == 3de52a00c47651795897deafe142ce27611638a1 ]] &&
+   ! git -C "$core" cat-file -e "$local_rev:debug/mogwai-webrtc-heartbeat-stage-v4.ts" 2>/dev/null; then
+    if ! bash "$core/debug/dispatch-mogwai-webrtc-heartbeat-v4.sh" "$core" "$state" "$local_rev"; then
+        printf 'Screen-lock heartbeat private stage evidence pending.\n' >&2
+    fi
+    exit 0
+fi
+
 # Drain only explicit authenticated Mogwai receipts into the verified private
 # Daisy inbox. No public transcript per personal share; status stays private.
 if [[ "$status" == current && "$sync_enabled" == true && "$sync_status" == not-needed ]] &&
