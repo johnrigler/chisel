@@ -1892,6 +1892,16 @@ if [[ "$status" == current && "$sync_enabled" == true && "$sync_status" == not-n
     exit 0
 fi
 
+# Owner-requested two authenticated independent WebRTC sessions.
+if [[ "$status" == current && "$sync_enabled" == true && "$sync_status" == not-needed ]] &&
+   [[ $(git -C "$core" rev-parse "$local_rev:debug/fileproxy-release-1-0-45-v1.ts" 2>/dev/null || true) == 21efe1c9c7599d47918b41318c63ef06134d679a ]] &&
+   ! git -C "$core" cat-file -e "$local_rev:debug/mogwai-webrtc-heartbeat-stage-v3.ts" 2>/dev/null; then
+    if ! bash "$core/debug/dispatch-mogwai-webrtc-heartbeat-v3.sh" "$core" "$state" "$local_rev"; then
+        printf 'Parallel heartbeat private stage evidence pending.\n' >&2
+    fi
+    exit 0
+fi
+
 # Drain only explicit authenticated Mogwai receipts into the verified private
 # Daisy inbox. No public transcript per personal share; status stays private.
 if [[ "$status" == current && "$sync_enabled" == true && "$sync_status" == not-needed ]] &&
