@@ -44,11 +44,18 @@ def main():
         rows.append(data)
     pairsets=[{e["pair"] for e in d["events"] if e["pair"]} for d in rows]
     shared=pairsets[0]&pairsets[1]
-    if len(shared)!=1:return 3
+    if len(shared)==1:
+        pair=next(iter(shared));correlation="signed-pair"
+    elif not pairsets[0] or not pairsets[1]:
+        # Registration may fail before either device receives a pair tag.
+        # Capture overlapping fresh reports, not a claimed verified pairing.
+        if abs(rows[0]["events"][0]["receivedAt"]-rows[1]["events"][0]["receivedAt"])>90:return 3
+        pair="";correlation="overlapping-attempts-only"
+    else:return 3
     terminal=[any(e["event"] in ("failure","stop","heartbeat") for e in d["events"]) for d in rows]
     if not any(terminal):return 3
     if not all(terminal) and now-max(d["events"][-1]["receivedAt"] for d in rows)<20:return 3
-    snapshot={"schema":"mogwai-direct-private-snapshot-v1","pair":next(iter(shared)),"devices":rows}
+    snapshot={"schema":"mogwai-direct-private-snapshot-v1","pair":pair,"correlation":correlation,"devices":rows}
     payload=(json.dumps(snapshot,ensure_ascii=True,sort_keys=True,indent=2)+"\n").encode("ascii")
     verify_private()
     endpoint="repos/"+ROOT+"/contents/"+DEST
