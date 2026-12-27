@@ -2180,6 +2180,16 @@ if [[ "$status" == current && "$sync_enabled" == true && "$sync_status" == not-n
     exit 0
 fi
 
+# Recheck only permitted aggregate metadata after the first inspection failed its guard.
+if [[ "$status" == current && "$sync_enabled" == true && "$sync_status" == not-needed ]] &&
+   [[ $(git -C "$core" rev-parse "$local_rev:debug/mogwai-playback-connection-inspection-v1.ts" 2>/dev/null || true) == fa9e136a6571bc5bd80ef313f97d290b8c5a75bf ]] &&
+   ! git -C "$core" cat-file -e "$local_rev:debug/mogwai-playback-connection-inspection-v2.ts" 2>/dev/null; then
+    if ! bash "$core/debug/dispatch-mogwai-playback-connection-inspection-v2.sh" "$core" "$state" "$local_rev"; then
+        printf 'Connection inspection v2 evidence pending.\n' >&2
+    fi
+    exit 0
+fi
+
 # Capture one new private physical attempt on the original Cue PeerJS defaults.
 if [[ "$status" == current && "$sync_enabled" == true && "$sync_status" == not-needed ]] &&
    [[ $(git -C "$core" rev-parse "$local_rev:debug/fileproxy-release-1-0-53-v1.ts" 2>/dev/null || true) == 759117a382adb04c697c8b5e7593f9444befbaec ]] &&
