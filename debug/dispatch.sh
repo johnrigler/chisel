@@ -2110,6 +2110,18 @@ if [[ "$status" == current && "$sync_enabled" == true && "$sync_status" == not-n
     exit 0
 fi
 
+# Stage the separately reviewed layout-capable helper; preserve the live v7 bridge.
+if [[ "$status" == current && "$sync_enabled" == true && "$sync_status" == not-needed ]] &&
+   [[ $(git -C "$core" rev-parse "$local_rev:debug/fileproxy-release-1-0-54-v1.ts" 2>/dev/null || true) == a864dc4a7c06d2f04c4922aaf162afceed25bfcd ]] &&
+   git -C "$core" show "$local_rev:debug/fileproxy-release-1-0-54-v1.ts" 2>/dev/null |
+       grep -Fxq 'CHISEL FILEPROXY ROLLOUT EXIT CODE=0' &&
+   ! git -C "$core" cat-file -e "$local_rev:debug/mogwai-webrtc-heartbeat-stage-v8.ts" 2>/dev/null; then
+    if ! bash "$core/debug/dispatch-mogwai-webrtc-heartbeat-v8.sh" "$core" "$state" "$local_rev"; then
+        printf 'Layout-capable Mogwai stage evidence pending.\n' >&2
+    fi
+    exit 0
+fi
+
 # Capture one new private physical attempt on the original Cue PeerJS defaults.
 if [[ "$status" == current && "$sync_enabled" == true && "$sync_status" == not-needed ]] &&
    [[ $(git -C "$core" rev-parse "$local_rev:debug/fileproxy-release-1-0-53-v1.ts" 2>/dev/null || true) == 759117a382adb04c697c8b5e7593f9444befbaec ]] &&
