@@ -2308,6 +2308,18 @@ if [[ "$status" == current && "$sync_enabled" == true && "$sync_status" == not-n
     exit 0
 fi
 
+# One exact FileProxy release, gated on the tested owner-private stage.
+if [[ "$status" == current && "$sync_enabled" == true && "$sync_status" == not-needed ]] &&
+   [[ $(git -C "$core" rev-parse "$local_rev:debug/mogwai-webrtc-heartbeat-stage-v12.ts" 2>/dev/null || true) == b5fa7886a5a6b7153cd9b61b523bac703d9674ef ]] &&
+   git -C "$core" show "$local_rev:debug/mogwai-webrtc-heartbeat-stage-v12.ts" 2>/dev/null |
+       grep -Fxq 'CHISEL MOGWAI WEBRTC HEARTBEAT STAGE V12 EXIT CODE=0' &&
+   ! git -C "$core" cat-file -e "$local_rev:debug/fileproxy-release-1-0-60-v1.ts" 2>/dev/null; then
+    if ! bash "$core/debug/dispatch-fileproxy-release-1-0-60.sh" "$core" "$state" "$local_rev"; then
+        printf 'Mogwai controller rollout evidence pending.\n' >&2
+    fi
+    exit 0
+fi
+
 # Drain only explicit authenticated Mogwai receipts into the verified private
 # Daisy inbox. No public transcript per personal share; status stays private.
 if [[ "$status" == current && "$sync_enabled" == true && "$sync_status" == not-needed ]] &&
