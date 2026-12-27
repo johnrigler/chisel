@@ -1,0 +1,3 @@
+{"cueFreshness": {"agesSeconds": [0], "fresh": 1}, "cueFreshnessSecond": {"agesSeconds": [0], "fresh": 1}, "deviceLocks": {"count": 2, "held": 1, "truncated": false}, "heldSlots": 1, "helperProcessCounts": {"v10": 1, "v7": 0, "v8": 0, "v9": 0}, "media": {"hasHost": false, "hostReady": false}, "observedAt": 1798393326, "readOnly": true, "recentReplayEntries": 0, "rootVerified": true, "runtimeLog": {"offerStatusTail": [200, 200, 200, 429, 429, 200, 200, 200], "statusCounts": {"identity": {"200": 17}, "offer": {"200": 6, "429": 2}}}, "schema": "mogwai-playback-connection-inspection-v3", "stateVerified": true}
+
+CHISEL MOGWAI PLAYBACK CONNECTION INSPECTION EXIT CODE=0
