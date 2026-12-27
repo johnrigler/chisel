@@ -2158,6 +2158,18 @@ if [[ "$status" == current && "$sync_enabled" == true && "$sync_status" == not-n
     exit 0
 fi
 
+# Stage the pinned remote video selection peer after verified playback rollout.
+if [[ "$status" == current && "$sync_enabled" == true && "$sync_status" == not-needed ]] &&
+   [[ $(git -C "$core" rev-parse "$local_rev:debug/fileproxy-release-1-0-57-v1.ts" 2>/dev/null || true) == b493972140889d0d2b84543011ee834c8b47108c ]] &&
+   git -C "$core" show "$local_rev:debug/fileproxy-release-1-0-57-v1.ts" 2>/dev/null |
+       grep -Fxq 'CHISEL FILEPROXY ROLLOUT EXIT CODE=0' &&
+   ! git -C "$core" cat-file -e "$local_rev:debug/mogwai-webrtc-heartbeat-stage-v10.ts" 2>/dev/null; then
+    if ! bash "$core/debug/dispatch-mogwai-webrtc-heartbeat-v10.sh" "$core" "$state" "$local_rev"; then
+        printf 'Video selection peer stage evidence pending.\n' >&2
+    fi
+    exit 0
+fi
+
 # Activate the pinned v9 actual-player-state relay after its host tests.
 if [[ "$status" == current && "$sync_enabled" == true && "$sync_status" == not-needed ]] &&
    [[ $(git -C "$core" rev-parse "$local_rev:debug/mogwai-webrtc-heartbeat-stage-v9.ts" 2>/dev/null || true) == d1c08a9cb8a7ddc364c130d5ac4e9be4b6838fd6 ]] &&
