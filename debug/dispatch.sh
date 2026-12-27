@@ -2298,6 +2298,16 @@ if [[ "$status" == current && "$sync_enabled" == true && "$sync_status" == not-n
     exit 0
 fi
 
+# One private stage, with no listener restart or enrollment changes.
+if [[ "$status" == current && "$sync_enabled" == true && "$sync_status" == not-needed ]] &&
+   [[ $(git -C "$core" rev-parse "$local_rev:debug/fileproxy-release-1-0-59-v1.ts" 2>/dev/null || true) == 4a04ff4fa96e0fbb2b80a9d78f3ae0b07aef215d ]] &&
+   ! git -C "$core" cat-file -e "$local_rev:debug/mogwai-webrtc-heartbeat-stage-v12.ts" 2>/dev/null; then
+    if ! bash "$core/debug/dispatch-mogwai-webrtc-heartbeat-v12.sh" "$core" "$state" "$local_rev"; then
+        printf 'Mogwai controller staging evidence pending.\n' >&2
+    fi
+    exit 0
+fi
+
 # Drain only explicit authenticated Mogwai receipts into the verified private
 # Daisy inbox. No public transcript per personal share; status stays private.
 if [[ "$status" == current && "$sync_enabled" == true && "$sync_status" == not-needed ]] &&
