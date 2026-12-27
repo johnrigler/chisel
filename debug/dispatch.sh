@@ -2264,6 +2264,16 @@ if [[ "$status" == current && "$sync_enabled" == true && "$sync_status" == not-n
     exit 0
 fi
 
+# One bounded read-only snapshot after the owner confirmed v270 still cannot see the other device.
+if [[ "$status" == current && "$sync_enabled" == true && "$sync_status" == not-needed ]] &&
+   [[ $(git -C "$core" rev-parse "$local_rev:debug/fileproxy-release-1-0-58-v1.ts" 2>/dev/null || true) == 58867f44ece896ada40d97f3e31e75d932a93aaa ]] &&
+   ! git -C "$core" cat-file -e "$local_rev:debug/mogwai-playback-connection-inspection-v4.ts" 2>/dev/null; then
+    if ! bash "$core/debug/dispatch-mogwai-playback-connection-inspection-v4.sh" "$core" "$state" "$local_rev"; then
+        printf 'Connection inspection v4 evidence pending.\\n' >&2
+    fi
+    exit 0
+fi
+
 # Drain only explicit authenticated Mogwai receipts into the verified private
 # Daisy inbox. No public transcript per personal share; status stays private.
 if [[ "$status" == current && "$sync_enabled" == true && "$sync_status" == not-needed ]] &&
