@@ -66,19 +66,15 @@
     function baseDecode(text, alphabet) {
         if (typeof text !== 'string' || !text.length) throw new TypeError('Empty transport');
         const indexes = new Map(Array.from(alphabet, (ch, i) => [ch, BigInt(i)]));
-        let value = 0n;
-        for (const ch of text) {
-            if (!indexes.has(ch)) {
-                if (alphabet === ALPHABETS[0] && ch === '~') break;
-                throw new Error('Invalid transport character');
-            }
-            value = value * BigInt(alphabet.length) + indexes.get(ch);
-        }
         const marker = alphabet === ALPHABETS[0] ? '~' : alphabet[0];
         let zeros = 0;
         while (zeros < text.length && text[zeros] === marker) zeros++;
         const body = text.slice(zeros);
-        value = 0n;
+        let value = 0n;
+        for (const ch of body) {
+            if (!indexes.has(ch)) throw new Error('Invalid transport character');
+            value = value * BigInt(alphabet.length) + indexes.get(ch);
+        }
         for (const ch of body) {
             if (!indexes.has(ch)) throw new Error('Invalid transport character');
             value = value * BigInt(alphabet.length) + indexes.get(ch);
