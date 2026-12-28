@@ -1,6 +1,6 @@
-# McDougall meta-encoding v1 (proposal)
+# McDougall meta-encoding v1
 
-Status: protocol proposal and hand-test vectors; not yet implemented or interoperably tested.
+Status: browser-compatible reference codec and Node test fixtures implemented; interoperability and production adoption remain pending.
 Coordinate with the active M64 v3 artifact format in `docs/NEXT_DEVELOPMENT.md`. McDougall is a carrier/framing codec, not a replacement for M64 canonicalization, dictionary identity, artifact integrity or execution policy.
 
 ## Frame
@@ -12,43 +12,36 @@ Binary frame, all multi-byte integers unsigned big-endian:
 | Magic | 2 | ASCII `MD` (0x4d 0x44) |
 | Version | 1 | 0x01 |
 | Alphabet | 1 | 0=Base57, 1=Base58 |
-| Mode | 1 | 0=literal UTF-8, 1=ASCII, 2=UTF-8, 3=hex text, 4=binary, 5=dictionary ref, 6=picture |
+| Mode | 1 | 0=literal UTF-8, 1=ASCII, 2=UTF-8, 3=hex, 4=binary, 5=dictionary ref, 6=picture |
 | Length | 4 | Decoded payload byte length |
 | Payload | N | Exact bytes; no implicit terminator |
 
-The transport spelling is a separate ASCII encoding of the entire frame. Base58 uses the Bitcoin alphabet `123456789ABCDEFGHJKLMNPQRSTUVWXYZabcdefghijkmnopqrstuvwxyz`. Base57 v1 uses that alphabet with the character `1` removed; this deliberately avoids the zero-symbol ambiguity in Base58 leading-zero preservation. A future incompatible alphabet must receive a new ID, not silently redefine v1.
+Transport prefixes are `57:` and `58:`. Base58 uses the Bitcoin alphabet `123456789ABCDEFGHJKLMNPQRSTUVWXYZabcdefghijkmnopqrstuvwxyz`. Base57 v1 uses that alphabet with `1` removed (57 symbols); `~` is an out-of-alphabet leading-zero marker. The explicit prefix selects the alphabet and avoids ambiguous auto-detection. This corrects the earlier proposal's incomplete leading-zero rule. A future incompatible alphabet must receive a new ID, not silently redefine v1.
 
-Length is measured after mode decoding, in bytes, not Unicode code points or glyph count. Reject unknown version/alphabet/mode, noncanonical transport, truncated input, extra bytes, length mismatch, invalid UTF-8, oversized payloads and malformed mode-specific data. Preserve leading zero bytes exactly.
+Length is measured after mode decoding, in bytes, not Unicode code points or glyph count. Reject unknown version/alphabet/mode, noncanonical transport, truncated input, extra bytes, length mismatch, invalid UTF-8, oversized payloads and malformed mode-specific data. Preserve leading zero bytes exactly. The reference implementation caps payloads at 16 MiB.
 
 ## Mode contracts
 
 - 0 literal UTF-8: display text; never executable.
 - 1 ASCII: reject bytes above 0x7f.
 - 2 UTF-8: strict decoder; byte count is authoritative.
-- 3 hex text: ASCII hex, even digit count; decoded bytes are the represented data. Frame length counts those decoded bytes. Canonical lowercase hex.
-- 4 binary: raw bytes; UI may display hex/bit view but must not reinterpret.
-- 5 dictionary: opaque, versioned reference tuple (ledger/network, txid, output/index or content digest, dictionary version, term ID). Resolve locally/read-only; do not trust mutable labels as identity.
-- 6 picture: MIME/type code + width + height + byte length + content digest + opaque bytes or external content reference. Validate dimensions and decoded resource limits before rendering. External fetch is opt-in and content-guarded.
+- 3 hex: caller supplies canonical/even hex text; frame stores represented bytes and decoder returns lowercase hex.
+- 4 binary: caller supplies octet-aligned bit text or raw bytes; decoder returns a bit view and the exact raw payload is also exposed.
+- 5 dictionary: canonical JSON reference tuple `ledger, txid, vout, dictionaryVersion, termId`. Resolve locally/read-only; mutable labels are not identity.
+- 6 picture: MIME code + uint16 width + uint16 height + 32-byte SHA-256 digest + opaque image bytes. Dimensions are capped at 8192; rendering and digest verification are separate from decoding. External fetch is opt-in and content-guarded.
 
 Base57/Base58 are transport choices only. Mode, dictionary provenance and payload meaning are independent of the alphabet.
 
-## Round-trip fixtures
+## Reference implementation
 
-| Mode | Input | Expected decoded bytes |
-|---|---|---|
-| ASCII | `Proof of Me` | `Proof of Me` UTF-8 bytes, length 11 |
-| UTF-8 | `自我证明` | UTF-8 bytes, length 12 |
-| UTF-8 | `证` | UTF-8 bytes, length 3 |
-| Hex text | `00ff10` | bytes 00 ff 10, length 3 |
-| Binary | `00 01 7f 80 ff` | exact five bytes |
-| Dictionary | fixture ref + term 7 | canonical tuple bytes; resolution is separate |
-| Picture | PNG fixture | exact bytes and digest; decode/render is separate |
+- `js/chisel.mcdougall.js`: vanilla browser script; exports `McDougall` on the global object and a conditional CommonJS export for tests. Uses TextEncoder/TextDecoder, Uint8Array, BigInt and Web Crypto only; no package/runtime dependency.
+- `tests/mcdougall.test.mjs`: Node built-in test runner; `node --test tests/mcdougall.test.mjs`.
 
-For each fixture, test both alphabets, empty payload, leading zero, boundary lengths, invalid symbols, malformed UTF-8, overflow, truncation, trailing data and byte-for-byte encode/decode equality. No runtime code execution is part of this codec.
+Tests cover both alphabets, ASCII, Chinese UTF-8, hex, binary, leading zeros, canonical dictionary identity, picture metadata/SHA-256 verification, malformed transport and invalid mode inputs. Passing these tests is not yet cross-implementation interoperability.
 
 ## Trust and presentation
 
-Proof of Me / 自我证明 / 证 are three labels for a user-facing concept, not unique identifiers. Exact identity is ledger + network + txid + output index (or immutable content digest for non-transaction objects). Semantic collisions must remain distinct records.
+Proof of Me / 自我证明 / 证 are three labels for a user-facing concept, not unique identifiers. Exact identity is ledger + network + txid + output index (or immutable content digest for non-transaction objects). Semantic collisions remain distinct records.
 
 Trust is local, permission-scoped and attributable to a verified signer/key with provenance. A trust entry cannot grant code execution, signing, spending, broadcast, filesystem, network-fetch or payment permission. Ledger-defined actions are declarative allowlisted operations, shown to the user with source and target before confirmation.
 
@@ -65,7 +58,7 @@ A compact descriptor may reference a separate reviewed payload by digest and ide
 - permission scope and provenance;
 - allowed operation IDs, confirmation requirement and target binding.
 
-A descriptor's own signature authenticates its author, not the truth of claims or the safety of referenced content. Verify signer key provenance separately. Do not create a spendable transaction or broadcast as part of this prototype.
+A descriptor's signature authenticates its author, not the truth of claims or safety of referenced content. Verify signer key provenance separately. This codec does not build, sign, spend or broadcast transactions.
 
 ## Shared interaction descriptor
 
