@@ -75,10 +75,6 @@
             if (!indexes.has(ch)) throw new Error('Invalid transport character');
             value = value * BigInt(alphabet.length) + indexes.get(ch);
         }
-        for (const ch of body) {
-            if (!indexes.has(ch)) throw new Error('Invalid transport character');
-            value = value * BigInt(alphabet.length) + indexes.get(ch);
-        }
         const tail = [];
         while (value > 0n) {
             tail.push(Number(value & 255n));
