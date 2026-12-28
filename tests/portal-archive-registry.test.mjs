@@ -12,7 +12,8 @@ const code = source.slice(start, end);
 function fixture(loader, extra = {}) {
   const state = {portalLoadGeneration: 0, staticDatasetReports: []};
   const context = {state, configValue: (name, fallback) => config[name] ?? fallback,
-    loadStaticManifest: loader, URL, window:{location:{href:"https://example.test/chisel/",hash:""}},
+    loadStaticManifest: loader, URL, URLSearchParams, initialPortalFilters:new URLSearchParams(),
+    window:{location:{href:"https://example.test/chisel/",hash:""}},
     getPortalSearchText:()=>"", ...extra};
   vm.runInNewContext(code + '\nthis.api = {archiveManifestForYear, loadPortalArchiveYear};', context);
   return {state, ...context.api};
@@ -60,10 +61,15 @@ test('a failed archive load can be retried', async () => {
 
 test('weekly archive loads one bounded catalog and falls back when invalid', async () => {
   const calls = [];
-  const page = {path:"index/weekly/2026-W50/all-0001-aaaaaaaaaaaaaaaa.json",records:2};
+  const page = {path:"index/weekly/2026-W50/all-0001-aaaaaaaaaaaaaaaa.json",coin:"all",records:2};
+  const bsvPage = {path:"index/weekly/2026-W47/bsv-0001-bbbbbbbbbbbbbbbb.json",coin:"bsv",records:2};
   const manifest = {records:9,defaultIndex:page.path};
   const extra = {
-    staticData:{weeklyCatalogPages:()=>[page]},
+    initialPortalFilters:new URLSearchParams("sources=bsv"),
+    staticData:{
+      weeklyCatalogPages:()=>[page,bsvPage],
+      weeklyCatalogInitialPage:(pages,sources)=>pages.find(p=>p.coin===sources[0]) || pages.find(p=>p.coin==="all")
+    },
     staticTransport:{
       fetchCatalogJson:async url=>{calls.push(url); return url.endsWith("weekly.manifest.json")?manifest:{records:10};},
       loadManifest:async (url,settings,initial)=>{calls.push(initial.defaultIndex);return {baseUrl:"https://example.test/data/",index:{transactions:[{},{}]}};}
@@ -79,7 +85,7 @@ test('weekly archive loads one bounded catalog and falls back when invalid', asy
   assert.equal(first.total,2);
   assert.equal(first.snapshotRecords,9);
   assert.equal(fallbacks,0);
-  assert.equal(calls.filter(x=>x===page.path).length,1);
+  assert.equal(calls.filter(x=>x===bsvPage.path).length,1);
   extra.staticTransport.loadManifest=async()=>({index:{transactions:[]}});
   const fallback=await loadPortalArchiveYear("2026",{refresh:true});
   assert.equal(fallback.total,10);
