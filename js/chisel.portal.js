@@ -4824,10 +4824,13 @@
         const currentManifest = staticTransport.fetchCatalogJson(url, settings).catch(() => null);
         const manifest = await staticTransport.fetchCatalogJson(weeklyUrl, settings);
         const pages = staticData.weeklyCatalogPages(manifest, year);
-        const loaded = await staticTransport.loadManifest(weeklyUrl, settings, Object.assign({}, manifest, {baseUrl: undefined, remoteBaseUrls: []}));
-        const first = pages[0];
+        const selectedSources = initialPortalFilters.get("sources");
+        const first = staticData.weeklyCatalogInitialPage(pages,
+          selectedSources === null ? [] : selectedSources.split(","));
+        const loaded = await staticTransport.loadManifest(weeklyUrl, settings,
+          Object.assign({}, manifest, {baseUrl: undefined, remoteBaseUrls: [], defaultIndex: first ? first.path : manifest.defaultIndex}));
         const count = Array.isArray(loaded.index.transactions) ? loaded.index.transactions.length : -1;
-        if (count !== (first ? first.records : 0)) throw new Error("Weekly first page count mismatch");
+        if (count !== (first ? first.records : 0)) throw new Error("Weekly initial page count mismatch");
         if (generation !== state.portalLoadGeneration) return null;
         const rows = normalizeStaticDatasetRows(loaded.index, {baseUrl:loaded.baseUrl, sourceLabel:label, sourceBadge:"archive"});
         const report = mergeStaticRows(rows, {silent:true});
