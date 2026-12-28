@@ -25,6 +25,17 @@ test('Base57 and Base58 round-trip text and binary modes by decoded byte length'
     }
 });
 
+test('empty payloads and leading zero bytes are preserved', () => {
+    for (const alphabet of [57, 58]) {
+        const decoded = M.decode(M.encode('', { alphabet, mode: 'utf8' }));
+        assert.equal(decoded.value, '');
+        assert.equal(decoded.byteLength, 0);
+        const raw = new Uint8Array([0, 0, 1, 127]);
+        const chars = M.ALPHABETS[alphabet === 57 ? 0 : 1];
+        assert.deepEqual(M.baseDecode(M.baseEncode(raw, chars), chars), raw);
+    }
+});
+
 test('dictionary references preserve exact txid and canonical fields', () => {
     const ref = { ledger: 'bitcoin', txid: 'ab'.repeat(32), vout: 2, dictionaryVersion: 1, termId: 7 };
     for (const alphabet of [57, 58]) assert.deepEqual(M.decode(M.encode(ref, { alphabet, mode: 'dictionary' })).value, ref);
@@ -52,4 +63,6 @@ test('rejects malformed inputs and invalid mode data', () => {
     assert.throws(() => M.decode('58:0'));
     assert.throws(() => M.decode('57:0'));
     assert.throws(() => M.decode(M.encode('ok', { mode: 'utf8' }) + '1'));
+    const malformedUtf8 = new Uint8Array([0x4d, 0x44, 1, 1, 2, 0, 0, 0, 1, 0xff]);
+    assert.throws(() => M.decode('58:' + M.baseEncode(malformedUtf8, M.ALPHABETS[1])));
 });
