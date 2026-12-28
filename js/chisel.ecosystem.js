@@ -127,6 +127,26 @@
         if (id === "toolsEcosystemSelect" && !profile(select.value)) return;
         root.location.assign(homeUrl(select.value, root.location.href));
       });
+      // Horizontal swipes follow the existing profile order.
+      // Left selects the previous currency; right selects the next.
+      let swipeStart = null;
+      select.addEventListener("touchstart", event => {
+        const touch = event.changedTouches && event.changedTouches[0];
+        if (touch) swipeStart = {x:touch.clientX,y:touch.clientY};
+      }, {passive:true});
+      select.addEventListener("touchend", event => {
+        const touch = event.changedTouches && event.changedTouches[0];
+        if (!touch || !swipeStart) return;
+        const dx = touch.clientX - swipeStart.x, dy = touch.clientY - swipeStart.y;
+        swipeStart = null;
+        if (Math.abs(dx) < 55 || Math.abs(dx) < Math.abs(dy) * 1.25) return;
+        const current = profiles.findIndex(p => p.id === select.value);
+        if (current < 0) return;
+        const direction = dx < 0 ? -1 : 1;
+        const next = (current + direction + profiles.length) % profiles.length;
+        select.value = profiles[next].id;
+        select.dispatchEvent(new Event("change", {bubbles:true}));
+      }, {passive:true});
     }
     const header = doc.getElementById("portalHeaderScope");
     if (header) header.textContent = scope ? scope.name + " · " + scope.ticker : "Multi-currency";
