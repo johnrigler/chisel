@@ -30,3 +30,18 @@ test("weekly catalog accepts an empty snapshot but never a false total",()=>{
   assert.equal(validate({schema:"chisel-weekly-index-v1",year:2026,records:0,defaultIndex:"index/weekly/empty.json",pages:[]},2026).length,0);
   assert.throws(()=>validate({schema:"chisel-weekly-index-v1",year:2026,records:1,defaultIndex:"index/weekly/empty.json",pages:[]},2026));
 });
+
+const initialPage = window.CHISEL_PORTAL_STATIC_DATA.weeklyCatalogInitialPage;
+const bsv = page("2026-W47","bsv",1,250);
+const mvc = page("2026-W52","mvc",1,1);
+test("initial weekly shard follows the selected currency instead of the default all-currency page",()=>{
+  const pages=validate(manifest([latest,older,bsv,mvc]),2026);
+  assert.equal(initialPage(pages,["bsv"]).path,bsv.path);
+  assert.equal(initialPage(pages,["mvc"]).path,mvc.path);
+});
+test("initial weekly shard respects selected-source order and safely falls back to all",()=>{
+  const pages=validate(manifest([latest,older,bsv,mvc]),2026);
+  assert.equal(initialPage(pages,["mvc","bsv"]).path,mvc.path);
+  assert.equal(initialPage(pages,["unknown"]).path,latest.path);
+  assert.equal(initialPage(pages,[]).path,latest.path);
+});
