@@ -235,6 +235,20 @@
     return all.concat(pages.filter(p => p.coin !== "all").sort((a,b) => b.week.localeCompare(a.week) || a.coin.localeCompare(b.coin) || a.page-b.page));
   }
 
+  // Prefer the newest shard matching the initial currency filter. The
+  // weekly manifest's default is an all-currency shard and may contain only
+  // one chain even while older weeks contain the selected chain's records.
+  function weeklyCatalogInitialPage(pages, selectedSources) {
+    const list = Array.isArray(pages) ? pages : [];
+    const sources = (Array.isArray(selectedSources) ? selectedSources : String(selectedSources || "").split(","))
+      .map(value => String(value || "").trim().toLowerCase()).filter(Boolean);
+    for (const coin of sources) {
+      const page = list.find(item => item && item.coin === coin);
+      if (page) return page;
+    }
+    return list.find(item => item && item.coin === "all") || list[0] || null;
+  }
+
   function createTransport(options) {
     const deps = options || {};
     const fetchFn = deps.fetch;
@@ -759,6 +773,7 @@
     rawPathsForRow: rawPathsForRow,
     createNormalizer: createNormalizer,
     weeklyCatalogPages: weeklyCatalogPages,
+    weeklyCatalogInitialPage: weeklyCatalogInitialPage,
     createTransport: createTransport,
     installLiveLedgerRefresh: installLiveLedgerRefresh
   };
