@@ -109,11 +109,63 @@
     root.addEventListener("chisel:mode",update);
     update();
   }
-  const api = {profiles, profile, fromUrl, active, forRow, matches, homeUrl, homeForRow, updateRecordLink, loadedAccountForScope, bitcoinHistoryUrl};
+  const currencySwipeBound = new WeakSet();
+  function stepHeaderCurrency(select, direction) {
+    if (!select || ![-1, 1].includes(direction)) return false;
+    const options = Array.from(select.options || []);
+    const current = Number(select.selectedIndex);
+    if (!options.length || !Number.isInteger(current) || current < 0 || current >= options.length) return false;
+    for (let offset = 1; offset <= options.length; offset++) {
+      const index = (current + direction * offset + options.length * 2) % options.length;
+      const option = options[index];
+      if (option.disabled || option.hidden || option.parentElement?.disabled) continue;
+      if (index === current) return false;
+      select.selectedIndex = index;
+      select.dispatchEvent(new root.Event("change", {bubbles:true}));
+      return true;
+    }
+    return false;
+  }
+  function bindHeaderCurrencySwipe(doc) {
+    const select = doc?.getElementById("headerCurrency");
+    if (!select || currencySwipeBound.has(select)) return;
+    currencySwipeBound.add(select);
+    let gesture = null;
+    select.addEventListener("touchstart", event => {
+      if (event.touches?.length !== 1) { gesture = null; return; }
+      const touch = event.touches[0];
+      gesture = {id:touch.identifier, x:touch.clientX, y:touch.clientY, horizontal:false};
+    }, {passive:true});
+    select.addEventListener("touchmove", event => {
+      if (!gesture) return;
+      if (event.touches?.length !== 1 || event.touches[0].identifier !== gesture.id) { gesture = null; return; }
+      const touch = event.touches[0], dx = touch.clientX - gesture.x, dy = touch.clientY - gesture.y;
+      if (Math.abs(dx) > 12 && Math.abs(dx) > Math.abs(dy) * 1.25) {
+        gesture.horizontal = true;
+        if (event.cancelable) event.preventDefault();
+      } else if (Math.abs(dy) > 12 && Math.abs(dy) > Math.abs(dx) * 1.25) {
+        gesture = null;
+      }
+    }, {passive:false});
+    select.addEventListener("touchend", event => {
+      const start = gesture;
+      gesture = null;
+      if (!start || event.touches?.length) return;
+      const touch = Array.from(event.changedTouches || []).find(item => item.identifier === start.id);
+      if (!touch) return;
+      const dx = touch.clientX - start.x, dy = touch.clientY - start.y;
+      if (!start.horizontal || Math.abs(dx) < 55 || Math.abs(dx) <= Math.abs(dy) * 1.25) return;
+      if (event.cancelable) event.preventDefault();
+      stepHeaderCurrency(select, dx < 0 ? -1 : 1);
+    }, {passive:false});
+    select.addEventListener("touchcancel", () => { gesture = null; }, {passive:true});
+  }
+  const api = {profiles, profile, fromUrl, active, forRow, matches, homeUrl, homeForRow, updateRecordLink, loadedAccountForScope, bitcoinHistoryUrl, stepHeaderCurrency, bindHeaderCurrencySwipe};
   root.CHISEL_ECOSYSTEM = Object.freeze(api);
 
   function bind() {
     const doc = root.document, scope = active();
+    bindHeaderCurrencySwipe(doc);
     for (const id of ["portalEcosystemSelect", "toolsEcosystemSelect"]) {
       const select = doc.getElementById(id);
       if (!select) continue;
