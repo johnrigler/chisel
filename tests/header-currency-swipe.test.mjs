@@ -8,11 +8,11 @@ class FakeEvent {
   constructor(type, options = {}) { this.type = type; this.bubbles = !!options.bubbles; }
 }
 function fixture(values = ['DGB', 'LTC', 'BTC']) {
-  const handlers = new Map(), dispatched = [];
+  const handlers = new Map(), dispatched = [], registrations = [];
   const select = {
     options: values.map((value, index) => ({value, disabled:false, hidden:false, parentElement:null, index})),
     selectedIndex: 1,
-    addEventListener(type, callback) { handlers.set(type, callback); },
+    addEventListener(type, callback) { registrations.push(type); handlers.set(type, callback); },
     dispatchEvent(event) { dispatched.push(event); return true; }
   };
   const context = vm.createContext({Event:FakeEvent, URL, URLSearchParams});
@@ -31,7 +31,8 @@ function fixture(values = ['DGB', 'LTC', 'BTC']) {
     const end=send('touchend',{touches:[],changedTouches:[touch(100+dx,100+dy)]});
     return {move,end};
   }
-  return {select,dispatched,send,touch,swipe};
+  const doc = {getElementById:id => id === 'headerCurrency' ? select : null};
+  return {select,dispatched,send,touch,swipe,context,doc,registrations};
 }
 
 test('left selects previous and right selects next using the existing select option order',()=>{
@@ -82,15 +83,7 @@ test('multitouch and cancelled gestures do not dispatch a currency change',()=>{
 
 test('repeated binding does not register duplicate touch handlers',()=>{
   const f=fixture();
-  const context=vm.createContext({Event:FakeEvent,URL,URLSearchParams});
-  context.window=context;vm.runInContext(source,context);
-  const doc={getElementById:id=>id==='headerCurrency'?f.select:null};
-  context.CHISEL_ECOSYSTEM.bindHeaderCurrencySwipe(doc);
-  context.CHISEL_ECOSYSTEM.bindHeaderCurrencySwipe(doc);
-  const before=f.select.selectedIndex;
-  // A duplicate binding would dispatch two change events for one gesture.
-  const handlers=new Map();
-  f.select.addEventListener=(type,callback)=>handlers.set(type,callback);
-  // Binding is idempotent; the original fixture remains the sole listener set.
-  assert.equal(f.select.selectedIndex,before);
+  const before=f.registrations.length;
+  f.context.CHISEL_ECOSYSTEM.bindHeaderCurrencySwipe(f.doc);
+  assert.equal(f.registrations.length,before);
 });
