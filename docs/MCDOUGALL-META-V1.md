@@ -141,3 +141,26 @@ method, filesystem operation, signing or broadcast may be supplied by ledger
 content. Funding descriptors may only prepare a review object until a separate
 wallet confirmation authorizes a spend.
 
+### Unsigned Proof of Me reference payload
+
+The current review draft is `examples/proof-of-me-v1.unsigned.json`. It is
+read-only: the allowlist contains only `read-record` and `render-preview`,
+with mandatory confirmation. Include/exclude entries use exact
+`bitcoin:livenet:txid:vout` identities. The glyph/English default is
+simultaneous; the reader's language preference remains local.
+
+Current draft byte budget (before signer key, signature and provenance are
+filled):
+
+- Canonical descriptor JSON: 581 UTF-8 bytes.
+- McDougall v1 UTF-8 frame: 590 bytes (9-byte header plus payload).
+- Base57 transport: 812 characters including `57:`.
+- Base58 transport: 809 characters including `58:`.
+- CT1 OP_RETURN locator: 72 ASCII bytes.
+
+The CT1 digest in this fixture is a **draft digest only**. Adding the signer
+key and exact provenance changes the signed projection and requires a new
+digest/locator before signing. The null signature and provenance fields mean
+this fixture is not trusted and must not be broadcast. No Bitcoin transaction
+has been constructed.
+
