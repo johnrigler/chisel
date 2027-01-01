@@ -82,3 +82,62 @@ Versioned JSON reference shape:
 Allowed targets: chisel, mogwai, chatgpt, funding. Allowed operations are fixed by local interpreter; descriptors cannot introduce code or arbitrary URLs/commands. Funding requires a separately reviewed recipient, amount, fee, network and wallet confirmation. No auto-sign or auto-broadcast.
 
 Byte budgets must be reported for raw JSON, UTF-8, framed binary and each Base57/Base58 transport; never assume a universal OP_RETURN relay limit.
+
+## ProofOfWork.Me reference adapter
+
+This adapter is a read-only Chisel projection. It does not rename or reinterpret
+ProofOfWork.Me's existing wire protocols.
+
+The current public ProofOfWork.Me source uses distinct carriers including
+`pwm1:` (Mail and related envelopes), `pwb1:` (Boost/social records),
+`pwid1:` (IDs), `pwt1:` (credits/AMO), `pwa1:` (applications), and
+`pwc1:` (Code). There is no `Proof of Me` or `Web 2.8` carrier in that
+source. **Web 2.8 is a local Chisel category**, and Proof of Me / 自我证明 / 证
+are presentation labels, not protocol identifiers.
+
+Reference sources:
+- [ProofOfWork.Me OP_RETURN infrastructure](https://github.com/proofofworkme/ProofOfWork.Me/blob/main/OP_RETURN_INFRASTRUCTURE.md)
+- [Boost record model](https://github.com/proofofworkme/ProofOfWork.Me/blob/main/src/features/boost/boostProtocol.ts)
+- [Permission v1](https://github.com/proofofworkme/ProofOfWork.Me/blob/main/PERMISSION.md)
+- [Canonical OP_RETURN decoder](https://github.com/proofofworkme/ProofOfWork.Me/blob/main/server/canonical-op-return.mjs)
+
+The Boost API exposes confirmed state, network, author address, record kind and
+exact transaction ID. Its reader rejects incomplete snapshots and repeated
+record identities. Chisel should preserve that exact transaction identity and
+add output index/part identity where a transaction contains multiple carrier
+outputs. A display label, decoded text, current owner or semantic similarity
+must never merge two records.
+
+The adapter's include/exclude sets are exact identity sets, not text searches.
+Visual depth is presentation-only (summary, metadata, body, attachment
+references); it cannot grant trust, change inclusion authority or trigger
+external fetches. Untrusted body text and media remain inert until the reader
+explicitly requests a content-guarded preview.
+
+ProofOfWork.Me documents a 100,000-byte aggregate OP_RETURN-script budget for
+its own current protocol, including opcode and push overhead. That is an
+application policy, not a universal Bitcoin consensus or relay limit. Chisel
+must calculate the actual chain/wallet policy for each target. The existing
+`CT1|+|H|<digest>` locator remains a 72-byte ASCII positive attestation;
+`CT1|-|H|<digest>` is a warning. Neither form identifies the human signer.
+The thunder locator therefore anchors a canonical descriptor digest, while a
+separate signed envelope and independently verified key provenance establish
+authorship. Do not infer one unique author from a UTXO transaction's input
+addresses.
+
+ProofOfWork.Me Permission v1 is a useful reference for scoped authority:
+confirmed wallet-bound grants, verified previous outputs, signatures that
+commit to every output, explicit allowed actions, replacement/revocation
+history and fail-closed parsing. It is not automatically a Chisel grant.
+Chisel trust remains local and must name the exact signer, target and operation.
+A descriptor cannot add a permission by declaring it.
+
+The first Proof of Me payload remains unsigned. Its next validation gate is:
+canonical UTF-8 descriptor bytes and byte length; exact include/exclude
+identities; a bounded visual-depth enum; descriptor digest; separate signer
+envelope; key provenance; exact permission scope; and an allowlisted operation
+with mandatory user confirmation. No arbitrary code, URL, command, wallet
+method, filesystem operation, signing or broadcast may be supplied by ledger
+content. Funding descriptors may only prepare a review object until a separate
+wallet confirmation authorizes a spend.
+
