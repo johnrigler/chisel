@@ -8,8 +8,9 @@ const source = readFileSync(new URL("../js/chisel.gallery-status.js", import.met
 function run(statusData, pressed = "true", search = "") {
   const listeners = {};
   const status = {hidden: true, textContent: ""};
+  let currentPressed = pressed;
   const toggle = {
-    getAttribute: () => pressed,
+    getAttribute: () => currentPressed,
     addEventListener: (name, fn) => { listeners[name] = fn; }
   };
   const document = {
@@ -24,7 +25,7 @@ function run(statusData, pressed = "true", search = "") {
     fetch: async () => ({ok: true, json: async () => statusData})
   };
   vm.runInNewContext(source, context);
-  return {status, listeners};
+  return {status, listeners, setPressed: value => { currentPressed = value; }};
 }
 
 test("renders update time, image counts and both indexed heights", async () => {
@@ -44,6 +45,14 @@ test("renders update time, image counts and both indexed heights", async () => {
   assert.ok(status.textContent.includes("22 thumbnails (20 unique)"));
   assert.ok(status.textContent.includes("BSV 15 images / height 976,681"));
   assert.ok(status.textContent.includes("MVC 333 images / height 202,308"));
+});
+
+test("manual gallery toggle overrides an initial gallery URL", async () => {
+  const {status, listeners, setPressed} = run({schema: "chisel-gallery-status-v1"}, "true", "?mode=portal&view=gallery");
+  await new Promise(resolve => setImmediate(resolve));
+  setPressed("false");
+  listeners.click();
+  assert.equal(status.hidden, true);
 });
 
 test("keeps status hidden outside gallery mode", async () => {

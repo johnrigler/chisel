@@ -27,9 +27,14 @@
       " · MVC " + count(byChain.mvc) + " images / height " + count(mvc.indexedHeight);
   }
 
+  let galleryOverride = null;
+
   function updateVisibility() {
     const queryGallery = new URLSearchParams(window.location.search).get("view") === "gallery";
-    status.hidden = toggle.getAttribute("aria-pressed") !== "true" && !queryGallery;
+    const active = galleryOverride === null
+      ? toggle.getAttribute("aria-pressed") === "true" || queryGallery
+      : galleryOverride;
+    status.hidden = !active;
   }
 
   async function refresh() {
@@ -44,7 +49,12 @@
     }
   }
 
-  toggle.addEventListener("click", function () { window.setTimeout(updateVisibility, 0); });
+  toggle.addEventListener("click", function () {
+    window.setTimeout(function () {
+      galleryOverride = toggle.getAttribute("aria-pressed") === "true";
+      updateVisibility();
+    }, 0);
+  });
   document.addEventListener("visibilitychange", function () {
     if (!document.hidden) refresh();
   });
