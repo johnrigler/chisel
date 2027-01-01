@@ -1,0 +1,54 @@
+{
+    "status": "unsigned-draft",
+    "descriptor": {
+        "schema": "chisel-proof-of-me",
+        "version": 1,
+        "category": "Web 2.8",
+        "labels": {
+            "en": "Proof of Me",
+            "zh": "自我证明",
+            "glyph": "证"
+        },
+        "presentation": {
+            "defaultMode": "glyph+english",
+            "preferences": "local"
+        },
+        "source": {
+            "service": "proofofwork.me",
+            "network": "livenet",
+            "protocols": ["pwb1", "pwm1"],
+            "confirmedOnly": true
+        },
+        "selection": {
+            "identity": "bitcoin:livenet:txid:vout",
+            "include": [],
+            "exclude": []
+        },
+        "visualDepth": {
+            "min": 0,
+            "max": 3
+        },
+        "trust": {
+            "signatureScheme": null,
+            "signerKey": null,
+            "signature": null,
+            "provenance": null
+        },
+        "actions": {
+            "allowed": ["read-record", "render-preview"],
+            "confirmation": "required"
+        }
+    },
+    "anchor": {
+        "digest": "0a933a969a314a510e70bdee512b5e50cd99ba597c7d4ea32dce6a4f3287c444",
+        "byteLength": 581,
+        "opReturn": "CT1|+|H|0a933a969a314a510e70bdee512b5e50cd99ba597c7d4ea32dce6a4f3287c444",
+        "opReturnBytes": 72
+    },
+    "signerKey": null,
+    "signature": null,
+    "provenance": null,
+    "signing": false,
+    "spending": false,
+    "broadcast": false
+}
