@@ -164,3 +164,11 @@ digest/locator before signing. The null signature and provenance fields mean
 this fixture is not trusted and must not be broadcast. No Bitcoin transaction
 has been constructed.
 
+`tests/proof-of-me-fixture.test.mjs` verifies the fixture's canonical SHA-256,
+UTF-8 byte length, 72-byte CT1 locator, exact identity format, bilingual
+presentation defaults, read-only action allowlist and absence of executable
+fields. The exact include/exclude filtering and verifier-callback behavior
+have also passed a six-case local Node prototype, but that interpreter is not
+yet committed or wired into the browser UI. Cryptographic signature
+verification remains an external verifier boundary, not a completed Chisel
+implementation.
