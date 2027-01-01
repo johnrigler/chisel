@@ -39,11 +39,11 @@ test("renders update time, image counts and both indexed heights", async () => {
   const {status} = run(data);
   await new Promise(resolve => setImmediate(resolve));
   assert.equal(status.hidden, false);
-  assert.match(status.textContent, /348 image records/);
-  assert.match(status.textContent, /320 unique assets/);
-  assert.match(status.textContent, /22 thumbnails \\(20 unique\\)/);
-  assert.match(status.textContent, /BSV 15 images \\/ height 976,681/);
-  assert.match(status.textContent, /MVC 333 images \\/ height 202,308/);
+  assert.ok(status.textContent.includes("348 image records"));
+  assert.ok(status.textContent.includes("320 unique assets"));
+  assert.ok(status.textContent.includes("22 thumbnails (20 unique)"));
+  assert.ok(status.textContent.includes("BSV 15 images / height 976,681"));
+  assert.ok(status.textContent.includes("MVC 333 images / height 202,308"));
 });
 
 test("keeps status hidden outside gallery mode", async () => {
