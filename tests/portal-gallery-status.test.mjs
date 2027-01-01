@@ -19,6 +19,7 @@ function run(statusData, pressed = "true", search = "") {
   };
   const context = {
     document,
+    URLSearchParams,
     window: {setTimeout: fn => fn(), location: {search}},
     fetch: async () => ({ok: true, json: async () => statusData})
   };
@@ -40,9 +41,9 @@ test("renders update time, image counts and both indexed heights", async () => {
   assert.equal(status.hidden, false);
   assert.match(status.textContent, /348 image records/);
   assert.match(status.textContent, /320 unique assets/);
-  assert.match(status.textContent, /22 thumbnails \(20 unique\)/);
-  assert.match(status.textContent, /BSV 15 images \/ height 976,681/);
-  assert.match(status.textContent, /MVC 333 images \/ height 202,308/);
+  assert.match(status.textContent, /22 thumbnails \\(20 unique\\)/);
+  assert.match(status.textContent, /BSV 15 images \\/ height 976,681/);
+  assert.match(status.textContent, /MVC 333 images \\/ height 202,308/);
 });
 
 test("keeps status hidden outside gallery mode", async () => {
