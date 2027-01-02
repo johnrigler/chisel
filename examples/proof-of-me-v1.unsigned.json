@@ -16,13 +16,20 @@
         "source": {
             "service": "proofofwork.me",
             "network": "livenet",
-            "protocols": ["pwb1", "pwm1"],
+            "protocols": [
+                "pwb1",
+                "pwm1"
+            ],
             "confirmedOnly": true
         },
         "selection": {
             "identity": "bitcoin:livenet:txid:vout",
-            "include": [],
-            "exclude": []
+            "include": [
+                "bitcoin:livenet:0e2f7c5103fb641e68a2d6f25782aa88fad04eeec5df6a3ce4f1389ff6f115aa:2"
+            ],
+            "exclude": [
+                "bitcoin:livenet:0e2f7c5103fb641e68a2d6f25782aa88fad04eeec5df6a3ce4f1389ff6f115aa:1"
+            ]
         },
         "visualDepth": {
             "min": 0,
@@ -35,14 +42,17 @@
             "provenance": null
         },
         "actions": {
-            "allowed": ["read-record", "render-preview"],
+            "allowed": [
+                "read-record",
+                "render-preview"
+            ],
             "confirmation": "required"
         }
     },
     "anchor": {
-        "digest": "0a933a969a314a510e70bdee512b5e50cd99ba597c7d4ea32dce6a4f3287c444",
-        "byteLength": 581,
-        "opReturn": "CT1|+|H|0a933a969a314a510e70bdee512b5e50cd99ba597c7d4ea32dce6a4f3287c444",
+        "digest": "ed65b924e7f6d4f484dbe8d4aeb1596950c7c690655dad1dc19b3dadacba738d",
+        "byteLength": 749,
+        "opReturn": "CT1|+|H|ed65b924e7f6d4f484dbe8d4aeb1596950c7c690655dad1dc19b3dadacba738d",
         "opReturnBytes": 72
     },
     "signerKey": null,
