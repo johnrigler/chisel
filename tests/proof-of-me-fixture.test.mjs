@@ -37,6 +37,22 @@ test('source and include/exclude identities are explicit and exact', () => {
     assert.equal(d.visualDepth.max, 3);
 });
 
+function matchesIdentity(identity, selection) {
+    if (!/^bitcoin:livenet:[0-9a-f]{64}:[0-9]+$/.test(identity)) return false;
+    if (selection.exclude.includes(identity)) return false;
+    return selection.include.length === 0 || selection.include.includes(identity);
+}
+
+test('include/exclude uses exact ledger, network, txid and output identity', () => {
+    const selection = fixture.descriptor.selection;
+    const txid = '0e2f7c5103fb641e68a2d6f25782aa88fad04eeec5df6a3ce4f1389ff6f115aa';
+    assert.equal(matchesIdentity(`bitcoin:livenet:${txid}:2`, selection), true);
+    assert.equal(matchesIdentity(`bitcoin:livenet:${txid}:1`, selection), false);
+    assert.equal(matchesIdentity(`bitcoin:livenet:${txid}:0`, selection), false);
+    assert.equal(matchesIdentity(`bitcoin:testnet:${txid}:2`, selection), false);
+    assert.equal(matchesIdentity(`bitcoin:livenet:${txid.slice(0, 63)}0:2`, selection), false);
+});
+
 test('CT1 locator digest and UTF-8 byte length match canonical descriptor', () => {
     const payload = canonical(fixture.descriptor);
     const bytes = Buffer.from(payload, 'utf8');
