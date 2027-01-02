@@ -152,11 +152,23 @@ simultaneous; the reader's language preference remains local.
 Current draft byte budget (before signer key, signature and provenance are
 filled):
 
-- Canonical descriptor JSON: 581 UTF-8 bytes.
-- McDougall v1 UTF-8 frame: 590 bytes (9-byte header plus payload).
-- Base57 transport: 812 characters including `57:`.
-- Base58 transport: 809 characters including `58:`.
+- Canonical descriptor JSON: 749 UTF-8 bytes.
+- McDougall v1 UTF-8 frame: 758 bytes (9-byte header plus payload).
+- Base57 transport: 1043 characters including `57:`.
+- Base58 transport: 1038 characters including `58:`.
 - CT1 OP_RETURN locator: 72 ASCII bytes.
+
+The current exact-output fixture references the confirmed Bitcoin transaction
+`0e2f7c5103fb641e68a2d6f25782aa88fad04eeec5df6a3ce4f1389ff6f115aa`
+at block 980071 (2026-12-14 UTC). Its OP_RETURN outputs are distinct:
+vout 1 begins `pwb1:tip:`; vout 2 begins `pwm1:m:`. The fixture includes
+`bitcoin:livenet:<txid>:2` and excludes `bitcoin:livenet:<txid>:1`.
+This tests output-level identity rather than matching the shared transaction
+text or protocol label. The archived provider JSON reports `txidVerified:
+false`; the record is therefore a candidate, not trusted evidence. The
+transaction input key proves transaction authorization only, not authorship
+of the referenced ProofOfWork content. The signer key, signed attestation
+and independent key provenance remain absent.
 
 The CT1 digest in this fixture is a **draft digest only**. Adding the signer
 key and exact provenance changes the signed projection and requires a new
